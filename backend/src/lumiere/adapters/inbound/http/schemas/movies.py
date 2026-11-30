@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lumiere.domain.people import MAX_PROVIDER_ID, CatalogProvider
 
-Nonblank = Annotated[str, Field(min_length=1, pattern=r"\S")]
+Nonblank = Annotated[str, Field(min_length=1, pattern=r"[^\s\uFEFF]")]
 
 
 class MovieSearchCandidateResponse(BaseModel):

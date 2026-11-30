@@ -62,10 +62,11 @@ async def test_movie_failures_are_empty_uncached_500(api: Api, kind: str) -> Non
         assert api.movies.queries == []
 
 
-async def test_invalid_output_is_empty_500(api: Api) -> None:
+@pytest.mark.parametrize("title", ["", "\ufeff", " \ufeff \ufeff "])
+async def test_invalid_output_is_empty_500(api: Api, title: str) -> None:
 
     await api.client.post("/api/v1/guest-session")
-    api.movies.movies = (sample_movie(title=""),)
+    api.movies.movies = (sample_movie(title=title),)
     response = await api.client.get("/api/v1/movies/search?query=Tom")
     assert response.status_code == 500
     assert response.content == b"" and response.headers["cache-control"] == "no-store"

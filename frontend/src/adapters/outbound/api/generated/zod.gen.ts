@@ -24,7 +24,7 @@ export const zMovieSearchCandidateResponse = z.object({
     provider: zCatalogProvider,
     provider_id: z.int().gt(0).lte(9007199254740991),
     release_year: z.int().gte(1).lte(9999).nullable(),
-    title: z.string().min(1).regex(/\S/)
+    title: z.string().min(1).regex(/[^\s﻿]/)
 });
 
 /**

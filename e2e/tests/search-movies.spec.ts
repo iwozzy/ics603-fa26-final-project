@@ -92,3 +92,16 @@ for (const width of [375, 1280]) test('movie duplicates, long titles and actual 
   const heading = row(page).getByText(title.trim(), { exact: true });
   expect(await heading.evaluate(node => node.clientHeight > parseFloat(getComputedStyle(node).fontSize) * 2)).toBe(true);
 });
+
+test('unusable Unicode titles cannot hide later valid movies', async ({ page, request }) => {
+  await control(request, { UnicodeTitle: { results: [
+    { id: 99, title: '\ufeff' }, { id: 98, title: ' \ufeff \ufeff ' },
+    ...Array.from({ length: 8 }, (_, i) => ({ id: i + 1, title: i === 0 ? '\ufeff Valid 1 \ufeff' : 'Valid ' + (i + 1) })),
+  ] } });
+  await open(page); await input(page).fill('UnicodeTitle');
+  const completed = page.waitForResponse(r => r.url().includes('/movies/search?'));
+  await input(page).press('Enter');
+  const response = await completed; expect(response.status()).toBe(200);
+  expect((await response.json()).movies.map((movie: { provider_id: number }) => movie.provider_id)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  for (let i = 0; i < 7; i++) await expect(row(page, i)).toContainText('Valid ' + (i + 1));
+});

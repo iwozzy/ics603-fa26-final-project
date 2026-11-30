@@ -110,3 +110,12 @@ async def test_movie_reporter_failure_is_nonfatal() -> None:
     async with httpx.AsyncClient(base_url='https://catalog.test', transport=httpx.MockTransport(lambda _: httpx.Response(200, json={'results': [None] + [{'id': i, 'title': 'Title'} for i in range(1, 10)]}))) as client:
         assert len(await TMDBMovieCatalog(client, report=broken).search_first_page('Title')) == 9
     assert counts == [(7, 1)]
+
+
+async def test_unusable_unicode_title_does_not_displace_valid_movies() -> None:
+    records = [{'id': 99, 'title': '\ufeff'}, {'id': 98, 'title': ' \ufeff \ufeff '}]
+    records += [{'id': i, 'title': '\ufeff Title \ufeff' if i == 1 else 'Title'} for i in range(1, 9)]
+    async with httpx.AsyncClient(base_url='https://catalog.test', transport=httpx.MockTransport(lambda _: httpx.Response(200, json={'results': records}))) as client:
+        result = await SearchMovies(TMDBMovieCatalog(client), FakeAdmission(), FakeClock()).execute('Title', GuestContext(uuid4(), 'synthetic'))
+    assert [movie.provider_id for movie in result.movies] == [1, 2, 3, 4, 5, 6, 7]
+    assert all(movie.title == 'Title' for movie in result.movies)

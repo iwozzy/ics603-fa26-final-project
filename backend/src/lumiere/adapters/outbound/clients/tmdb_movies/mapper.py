@@ -1,3 +1,4 @@
+import re
 from datetime import date
 
 from lumiere.adapters.outbound.clients.tmdb_movies.dto import MovieDTO
@@ -18,7 +19,8 @@ def release_year(value: object) -> int | None:
 
 
 def map_movie(movie: MovieDTO) -> MovieSearchCandidate | None:
-    title = nonblank(movie.title)
+    # Include the BOM whitespace recognized by browser string validation.
+    title = nonblank(re.sub(r"^[\s\uFEFF]+|[\s\uFEFF]+$", "", movie.title))
     if title is None:
         return None
     path = profile_path(movie.poster_path)

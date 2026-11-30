@@ -112,7 +112,7 @@
           },
           "title": {
             "minLength": 1,
-            "pattern": "\\S",
+            "pattern": "[^\\s\\uFEFF]",
             "title": "Title",
             "type": "string"
           }
