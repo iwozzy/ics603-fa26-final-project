@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Connection
+from sqlalchemy import Connection, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from lumiere.adapters.outbound.persistence.filmography_unit_of_work import (
@@ -13,6 +13,9 @@ from lumiere.adapters.outbound.persistence.filmography_unit_of_work import (
 )
 from lumiere.adapters.outbound.persistence.following_unit_of_work import (
     PostgresFollowingUnitOfWork,
+)
+from lumiere.adapters.outbound.persistence.movies_unit_of_work import (
+    PostgresMoviesUnitOfWork,
 )
 from lumiere.adapters.outbound.persistence.people_unit_of_work import (
     PostgresPeopleUnitOfWork,
@@ -46,6 +49,11 @@ async def uows() -> AsyncIterator[Callable[[], PostgresAccessUnitOfWork]]:
     factory = async_sessionmaker(engine, expire_on_commit=False)
     yield lambda: PostgresAccessUnitOfWork(factory)
     async with engine.begin() as connection:
+        # Migration 0011's downgrade deliberately fails while undated movies
+        # exist; tests may leave some, so clear the catalog before tearing down.
+        await connection.execute(text(
+            "DO $$ BEGIN IF to_regclass('movies') IS NOT NULL THEN TRUNCATE credits, movies; END IF; END $$"
+        ))
         await connection.run_sync(migrate, "base")
     await engine.dispose()
 
@@ -53,6 +61,11 @@ async def uows() -> AsyncIterator[Callable[[], PostgresAccessUnitOfWork]]:
 @pytest.fixture
 def people_uows(uows: Callable[[], PostgresAccessUnitOfWork]) -> Callable[[], PostgresPeopleUnitOfWork]:
     return lambda: PostgresPeopleUnitOfWork(uows().factory)
+
+
+@pytest.fixture
+def movies_uows(uows: Callable[[], PostgresAccessUnitOfWork]) -> Callable[[], PostgresMoviesUnitOfWork]:
+    return lambda: PostgresMoviesUnitOfWork(uows().factory)
 
 
 @pytest.fixture
