@@ -1,0 +1,28 @@
+import { useState } from 'react';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import type { MovieSearchCandidate } from '../../../domain/movie-search';
+import { useThemedStyles, type ThemeColors } from './theme';
+
+export function MovieSearchRow({ movie }: { movie: MovieSearchCandidate }) {
+  const styles = useThemedStyles(createStyles);
+  const [failed, setFailed] = useState(false);
+  const overview = movie.overview?.replace(/\s+/g, ' ').trim();
+  const metadata = [movie.releaseYear, overview].filter(value => value !== null && value !== undefined && value !== '').join(' · ');
+  const usablePoster = movie.posterImageUrl && /^https?:\/\//.test(movie.posterImageUrl);
+  return <View style={styles.row}>
+    {usablePoster && !failed ? <Image testID="movie-search-poster" accessible={false} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" source={{ uri: movie.posterImageUrl! }} style={styles.poster} onError={() => setFailed(true)} /> :
+      <View testID="movie-search-poster-placeholder" accessible={false} aria-hidden style={[styles.poster, styles.placeholder]} />}
+    <View style={styles.details}>
+      <Text style={styles.title}>{movie.title}</Text>
+      {metadata ? <Text testID="movie-search-metadata" numberOfLines={1} ellipsizeMode="tail" style={styles.metadata}>{metadata}</Text> : null}
+    </View>
+  </View>;
+}
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 16, paddingVertical: 14 },
+  poster: { width: 46, height: 69, borderRadius: 4, flexShrink: 0 },
+  placeholder: { backgroundColor: colors.surface },
+  details: { flex: 1, minWidth: 0, gap: 6 },
+  title: { fontSize: 21, fontWeight: '600', color: colors.text },
+  metadata: { fontSize: 15, color: colors.muted, lineHeight: 22 },
+});
