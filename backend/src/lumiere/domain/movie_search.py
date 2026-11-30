@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import date
 
 from lumiere.domain.people import CatalogProvider
 
@@ -11,6 +12,9 @@ class MovieSearchCandidate:
     release_year: int | None
     poster_image_url: str | None
     overview: str | None
+    # Storage-only fields; never part of the HTTP response.
+    release_date: date | None = None
+    provider_poster_path: str | None = None
 
 
 @dataclass(frozen=True)

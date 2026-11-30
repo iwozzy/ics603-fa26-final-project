@@ -7,7 +7,7 @@ from lumiere.domain.movie_search import MovieSearchCandidate
 from lumiere.domain.people import CatalogProvider
 
 
-def release_year(value: object) -> int | None:
+def release_date(value: object) -> date | None:
     raw = nonblank(value)
     if raw is None:
         return None
@@ -15,7 +15,7 @@ def release_year(value: object) -> int | None:
         parsed = date.fromisoformat(raw)
     except ValueError:
         return None
-    return parsed.year if parsed.isoformat() == raw else None
+    return parsed if parsed.isoformat() == raw else None
 
 
 def map_movie(movie: MovieDTO) -> MovieSearchCandidate | None:
@@ -23,9 +23,11 @@ def map_movie(movie: MovieDTO) -> MovieSearchCandidate | None:
     title = nonblank(re.sub(r"^[\s\uFEFF]+|[\s\uFEFF]+$", "", movie.title))
     if title is None:
         return None
+    released = release_date(movie.release_date)
     path = profile_path(movie.poster_path)
     return MovieSearchCandidate(
-        CatalogProvider.TMDB, movie.id, title, release_year(movie.release_date),
+        CatalogProvider.TMDB, movie.id, title, released.year if released else None,
         "https://image.tmdb.org/t/p/w92" + path if path else None,
         nonblank(movie.overview),
+        released, path,
     )

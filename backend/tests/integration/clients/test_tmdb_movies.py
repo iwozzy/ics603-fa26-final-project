@@ -2,6 +2,7 @@ import asyncio
 import gzip
 import json
 from collections.abc import AsyncIterator
+from datetime import date as calendar_date
 from pathlib import Path
 from typing import override
 from uuid import uuid4
@@ -35,10 +36,13 @@ async def test_movie_fixture_order_metadata_and_request() -> None:
     assert movies[0].poster_image_url == 'https://image.tmdb.org/t/p/w92/ls6zswrOZVhCXQBh96DlbnLBajM.jpg'
     assert movies[0].overview == payload['results'][0]['overview'].strip()
     assert movies[5].poster_image_url is None
+    assert movies[0].release_date == calendar_date(2013, 6, 27)
+    assert movies[0].provider_poster_path == '/ls6zswrOZVhCXQBh96DlbnLBajM.jpg'
+    assert movies[5].provider_poster_path is None
 
 
-@pytest.mark.parametrize('date,year', [(None, None), (3, None), ('', None), ('2023-02-29', None), ('20240229', None), ('2024-02-29', 2024), ('9999-12-31', 9999), ('2023-13-01', None)])
-async def test_movie_required_strict_optional_tolerant(date: object, year: int | None) -> None:
+@pytest.mark.parametrize('date,year,want_date', [(None, None, None), (3, None, None), ('', None, None), ('2023-02-29', None, None), ('20240229', None, None), ('2024-02-29', 2024, calendar_date(2024, 2, 29)), ('9999-12-31', 9999, calendar_date(9999, 12, 31)), ('2023-13-01', None, None)])
+async def test_movie_required_strict_optional_tolerant(date: object, year: int | None, want_date: calendar_date | None) -> None:
     invalid = [None, {}, {'id': 1}, {'id': 1, 'title': 4}, {'id': 1, 'title': ' '}]
     invalid += [{'id': v, 'title': 'Skip'} for v in (True, '42', 0, -1, 1.5, 2**53)]
     valid: list[dict[str, object]] = [{'id': i, 'title': ' 李😀 ', 'release_date': date, 'poster_path': [], 'overview': {}, 'adult': True, 'extra': 'ignored'} for i in range(1, 9)]
@@ -46,13 +50,15 @@ async def test_movie_required_strict_optional_tolerant(date: object, year: int |
         result = await SearchMovies(TMDBMovieCatalog(client), FakeAdmission(), FakeClock()).execute('Title', GuestContext(uuid4(), 'synthetic'))
     assert [m.provider_id for m in result.movies] == [1, 2, 3, 4, 5, 6, 7]
     assert all(m.title == '李😀' and m.release_year == year and m.poster_image_url is None and m.overview is None for m in result.movies)
+    assert all(m.release_date == want_date and m.provider_poster_path is None for m in result.movies)
 
 
-@pytest.mark.parametrize('path,want', [('/a.jpg', 'https://image.tmdb.org/t/p/w92/a.jpg'), ('a.jpg', 'https://image.tmdb.org/t/p/w92/a.jpg'), ('//a.jpg', 'https://image.tmdb.org/t/p/w92/a.jpg'), (None, None), ('', None), ('/', None), ('/../a.jpg', None), ('https://evil.test/a.jpg', None), ('/a?b', None), ('/a#b', None), ('/a b.jpg', None)])
-async def test_movie_optional_poster_and_overview(path: object, want: str | None) -> None:
+@pytest.mark.parametrize('path,want,stored', [('/a.jpg', 'https://image.tmdb.org/t/p/w92/a.jpg', '/a.jpg'), ('a.jpg', 'https://image.tmdb.org/t/p/w92/a.jpg', '/a.jpg'), ('//a.jpg', 'https://image.tmdb.org/t/p/w92/a.jpg', '/a.jpg'), (None, None, None), ('', None, None), ('/', None, None), ('/../a.jpg', None, None), ('https://evil.test/a.jpg', None, None), ('/a?b', None, None), ('/a#b', None, None), ('/a b.jpg', None, None)])
+async def test_movie_optional_poster_and_overview(path: object, want: str | None, stored: str | None) -> None:
     async with httpx.AsyncClient(base_url='https://catalog.test', transport=httpx.MockTransport(lambda _: httpx.Response(200, json={'results': [{'id': 2**53-1, 'title': ' Title ', 'poster_path': path, 'overview': '  Full\noverview  '}, {'id': 2, 'title': 'Minimal', 'overview': ' '}]}))) as client:
         movies = await TMDBMovieCatalog(client).search_first_page('Title')
     assert movies[0].poster_image_url == want
+    assert movies[0].provider_poster_path == stored
     assert movies[0].overview == 'Full\noverview'
     assert movies[0].provider_id == 9007199254740991
     assert movies[1].release_year is movies[1].overview is movies[1].poster_image_url is None

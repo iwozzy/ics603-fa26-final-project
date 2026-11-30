@@ -54,7 +54,7 @@ async def api() -> AsyncIterator[Api]:
     following = MemoryFollowing()
     timeline = StubTimeline(TimelineWindow((), False, False, date(2026, 11, 26), None))
     sessions = GuestIdentityService(access, UsagePolicy(100,100,100,100,100,100,100,100,100,100))
-    movies = FakeMovieCatalog((sample_movie(),))
+    movies = FakeMovieCatalog((sample_movie(release_date=date(2013, 6, 27), provider_poster_path='/a.jpg'),))
     services = HttpServices(
         SearchPeople(catalog, admission, FakeClock(), FakePeopleQueue()), sessions, b"synthetic-test-key",
         search_movies=SearchMovies(movies, admission, FakeClock()),
