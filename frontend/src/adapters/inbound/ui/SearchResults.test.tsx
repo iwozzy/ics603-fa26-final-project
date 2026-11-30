@@ -118,4 +118,19 @@ test('first touch on hidden action cannot follow and result replacement clears s
   await h.unmount(); h.store.stop();
 });
 
+test('test_people_tab_departure_clears_touch_and_action_focus', async () => {
+  const h = await setup([1]);
+  const retained = [person(1)];
+  try {
+    await h.rerender(<FollowingContext.Provider value={h.store}><SearchResults people={retained} resultSetKey="Tom" /></FollowingContext.Provider>);
+    await tap('Person 1');
+    const action = screen.getByRole('button');
+    expect(action).toHaveStyle({ opacity: 1 });
+    await h.rerender(<FollowingContext.Provider value={h.store}><SearchResults people={retained} resultSetKey="Tom" active={false} /></FollowingContext.Provider>);
+    expect(screen.getByRole('button')).toHaveStyle({ opacity: 0 });
+    await h.rerender(<FollowingContext.Provider value={h.store}><SearchResults people={retained} resultSetKey="Tom" active /></FollowingContext.Provider>);
+    expect(screen.getByRole('button')).toHaveStyle({ opacity: 0 });
+  } finally { await h.unmount(); h.store.stop(); }
+});
+
 jest.mock('expo-router', () => ({ useFocusEffect: (effect: () => void) => { const React = jest.requireActual<typeof import('react')>('react'); React.useEffect(effect, [effect]); } }));

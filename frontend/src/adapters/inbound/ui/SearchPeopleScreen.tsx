@@ -1,23 +1,21 @@
 import { useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SearchResults } from './SearchResults';
 import { useSearchPeople } from './useSearchPeople';
 import { useThemedStyles, type ThemeColors, useTheme } from './theme';
 
-export default function SearchPeopleScreen() {
+export default function SearchPeopleScreen({ active = true }: { active?: boolean }) {
   const colors = useTheme();
   const styles = useThemedStyles(createStyles);
   const state = useSearchPeople();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const [focused, setFocused] = useState(false);
   const [buttonFocused, setButtonFocused] = useState(false);
-  const { width } = useWindowDimensions();
   const busy = state.phase === 'loading';
   const duplicate = busy && state.draft.trim() === state.submittedQuery;
-  const submit = () => { void state.submit(); input.current?.focus(); };
-  return <ScrollView style={{ backgroundColor: colors.background }} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.page, { paddingTop: width < 600 ? 56 : 120 }]}>
+  const submit = () => { void state.submit(); if (active) input.current?.focus(); };
+  return <ScrollView style={{ backgroundColor: colors.background }} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
     <View style={styles.content}>
-      <View style={styles.headingWrap}><Text accessibilityRole="header" style={styles.heading}>Cast & Crew</Text></View>
       <View style={[styles.field, focused && styles.focused]}>
         <TextInput ref={input} accessibilityLabel="Search people" placeholder="Search for actors, directors, or creative team to follow" placeholderTextColor={colors.placeholder} value={state.draft} onChangeText={state.setDraft} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={styles.input} returnKeyType="search" blurOnSubmit={false} autoCapitalize="none" onSubmitEditing={event => {
           const native = event.nativeEvent as { isComposing?: boolean; keyCode?: number };
@@ -32,7 +30,7 @@ export default function SearchPeopleScreen() {
         <Text style={styles.example}>Timothée Chalamet (Actor)</Text>
         <Text style={styles.example}>Hayao Miyazaki (Director, Writer)</Text>
         <Text style={styles.example}>Autumn Durald Arkapaw (Cinematographer)</Text>
-      </View> : <View style={styles.results}><SearchResults people={state.people} resultSetKey={state.submittedQuery} /></View>}
+      </View> : <View style={styles.results}><SearchResults active={active} people={state.people} resultSetKey={state.submittedQuery} /></View>}
     </View>
   </ScrollView>;
 }
