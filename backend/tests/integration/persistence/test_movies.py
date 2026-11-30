@@ -17,11 +17,13 @@ from tests.fakes.movie_search import sample_movie
 type MoviesUows = Callable[[], PostgresMoviesUnitOfWork]
 
 
-async def capture_statements(uow: PostgresMoviesUnitOfWork) -> list[str]:
+async def capture_statements(uow: PostgresMoviesUnitOfWork, params: list[object] | None = None) -> list[str]:
     statements: list[str] = []
     connection = await uow.session.connection()
-    def capture(conn: object, cursor: object, stmt: str, params: object, context: object, many: bool) -> None:
+    def capture(conn: object, cursor: object, stmt: str, parameters: object, context: object, many: bool) -> None:
         statements.append(stmt)
+        if params is not None:
+            params.append(parameters)
     event.listen(connection.sync_connection, 'before_cursor_execute', capture)
     return statements
 
@@ -118,3 +120,16 @@ async def test_non_tmdb_provider_is_rejected(movies_uows: MoviesUows) -> None:
         with pytest.raises(ValueError, match='unsupported provider'):
             await uow.movies.upsert_batch((sample_movie(2), foreign))
     assert await stored(movies_uows) == []
+
+
+async def test_values_are_bound_in_ascending_tmdb_id_order(movies_uows: MoviesUows) -> None:
+    # Row-lock order must follow tmdb_id regardless of provider order (deadlock avoidance).
+    params: list[object] = []
+    async with movies_uows() as uow:
+        await capture_statements(uow, params)
+        await uow.movies.upsert_batch((sample_movie(30), sample_movie(10), sample_movie(20), sample_movie(10, title='Dup')))
+        await uow.commit()
+    [bound] = params
+    assert isinstance(bound, dict)
+    tmdb_ids = [value for key, value in sorted(bound.items(), key=lambda item: int(item[0].rsplit('_m', 1)[1])) if key.startswith('tmdb_id_m')]
+    assert tmdb_ids == [10, 20, 30]
