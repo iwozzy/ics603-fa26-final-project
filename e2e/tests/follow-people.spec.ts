@@ -144,7 +144,7 @@ test('following pending save survives navigation and Search retains results on r
     await expect(followingRows(page).getByText('Tom Holland', { exact: true })).toBeVisible(); release();
     await page.getByRole('link', { name: 'Search', exact: true }).click();
     await expect(input(page)).toHaveValue('Tom'); await expect(row(page, 1)).toContainText('Tom Holland');
-    await expect(page.getByText('Example searches:')).toHaveCount(0);
+    await expect(page.getByRole('tabpanel', { name: 'Cast & Crew' }).getByText('Example searches:')).toHaveCount(0);
     await page.goBack(); await expect(followingRows(page).getByText('Tom Holland', { exact: true })).toBeVisible();
     await page.goForward(); await expect(input(page)).toHaveValue('Tom');
     await expect(row(page, 1)).toContainText('Tom Holland');

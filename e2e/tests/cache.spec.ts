@@ -57,3 +57,32 @@ test('following overlay reflects saved identities over real cached search result
   await expect(row.getByRole('status')).toBeVisible();
   expect(await counts(request)).toBe(1);
 });
+
+async function movieCounts(request: import('@playwright/test').APIRequestContext) { return (await (await request.get('http://127.0.0.1:18081/__counts')).json()).movieTotal as number; }
+async function movieSearch(page: import('@playwright/test').Page, query = 'About Time') {
+  await page.getByRole('textbox', { name: 'Search movies' }).fill(query);
+  const completed = page.waitForResponse(r => r.url().includes('/movies/search?'));
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  const response = await completed;
+  await expect(page.getByTestId('movie-search-result-0')).toBeVisible();
+  return response;
+}
+test('test_movie_real_browser_private_cache_reuse', async ({ page, request }) => {
+  await page.goto('/'); await page.getByRole('tab', { name: 'Movies' }).click();
+  const first = await movieSearch(page); expect(first.headers()['cache-control']).toBe('private, max-age=300');
+  expect(first.headers()['vary'] ?? '').not.toMatch(/cookie/i);
+  await movieSearch(page); expect(await movieCounts(request)).toBe(1);
+});
+test('movie cache expires after 10 seconds @cache-expiry', async ({ page, request }) => {
+  test.setTimeout(40000);
+  await page.goto('/'); await page.getByRole('tab', { name: 'Movies' }).click();
+  const first = await movieSearch(page); expect(first.headers()['cache-control']).toBe('private, max-age=10');
+  await movieSearch(page); expect(await movieCounts(request)).toBe(1);
+  await new Promise(resolve => setTimeout(resolve, 12000));
+  await movieSearch(page); expect(await movieCounts(request)).toBe(2);
+});
+test('test_identical_people_movie_query_uses_independent_routes_and_caches', async ({ page, request }) => {
+  await page.goto('/'); await search(page); await search(page);
+  await page.getByRole('tab', { name: 'Movies' }).click(); await movieSearch(page, 'Tom'); await movieSearch(page, 'Tom');
+  expect(await counts(request)).toBe(1); expect(await movieCounts(request)).toBe(1);
+});

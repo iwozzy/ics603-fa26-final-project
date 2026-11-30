@@ -2,15 +2,20 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
 interface Scenario { delayMs?: number; empty?: boolean; status?: number; prefix?: string; personIds?: number[] }
+interface MovieScenario { delayMs?: number; empty?: boolean; status?: number; prefix?: string; results?: object[] }
 interface Filmography { body?: object; status?: number; delayMs?: number; retryAfter?: string }
 interface Control {
   scenarios?: Record<string, Scenario>;
+  movieScenarios?: Record<string, MovieScenario>;
   filmographies?: Record<string, Filmography>;
 }
 const fixture = JSON.parse(await readFile(process.env.LUMIERE_TEST_FIXTURE_PATH ?? new URL('../../docs/samples/api/tmdb/v3/search/person.json', import.meta.url), 'utf8')) as { results: { name: string; [key: string]: unknown }[] };
 
+const movieFixture = JSON.parse(await readFile(process.env.LUMIERE_TEST_MOVIE_FIXTURE_PATH ?? new URL('../../docs/samples/api/tmdb/v3/search/movie.json', import.meta.url), 'utf8')) as { results: { title: string; [key: string]: unknown }[] };
+
 function emptyCounts() {
   return {
+    movieTotal: 0, movieCompleted: 0, moviesByQuery: {} as Record<string, number>,
     total: 0, completed: 0, byQuery: {} as Record<string, number>,
     filmographyTotal: 0, filmographyCompleted: 0, byPerson: {} as Record<string, number>,
   };
@@ -34,9 +39,10 @@ createServer(async (request, response) => {
 
   // A delayed response belongs to the test that started it, even after a fixture reset.
   const current = counts;
+  const currentControl = control;
   const person = /^\/3\/person\/(\d+)$/.exec(url.pathname)?.[1];
   if (request.method === 'GET' && person && url.searchParams.get('append_to_response') === 'movie_credits') {
-    const film = control.filmographies?.[person] ?? { status: 404 };
+    const film = currentControl.filmographies?.[person] ?? { status: 404 };
     current.filmographyTotal++;
     current.byPerson[person] = (current.byPerson[person] ?? 0) + 1;
     if (film.delayMs) await new Promise(resolve => setTimeout(resolve, film.delayMs));
@@ -46,11 +52,24 @@ createServer(async (request, response) => {
     response.end(JSON.stringify(film.body ?? {}));
     return;
   }
+  if (request.method === 'GET' && url.pathname === '/3/search/movie') {
+    const query = url.searchParams.get('query') ?? '';
+    const scenario = currentControl.movieScenarios?.[query] ?? {};
+    current.movieTotal++;
+    current.moviesByQuery[query] = (current.moviesByQuery[query] ?? 0) + 1;
+    if (scenario.delayMs) await new Promise(resolve => setTimeout(resolve, scenario.delayMs));
+    current.movieCompleted++;
+    response.statusCode = scenario.status ?? 200;
+    const selected = scenario.results ?? movieFixture.results;
+    const results = scenario.empty ? [] : selected.map(movie => ({ ...movie, ...('title' in movie && typeof movie.title === 'string' ? { title: (scenario.prefix ?? '') + movie.title } : {}) }));
+    response.end(JSON.stringify({ ...movieFixture, results }));
+    return;
+  }
   if (url.pathname !== '/3/search/person') { response.statusCode = 404; response.end('{}'); return; }
   const query = url.searchParams.get('query') ?? '';
   current.total++;
   current.byQuery[query] = (current.byQuery[query] ?? 0) + 1;
-  const scenario = control.scenarios?.[query] ?? {};
+  const scenario = currentControl.scenarios?.[query] ?? {};
   if (scenario.delayMs) await new Promise(resolve => setTimeout(resolve, scenario.delayMs));
   current.completed++;
   response.statusCode = scenario.status ?? 200;

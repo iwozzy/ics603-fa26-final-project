@@ -7,7 +7,7 @@ test.beforeEach(async ({ request }) => { await scenario(request); });
 
 test('fixture order, mixed titles, keyboard/icon and image fallback', async ({ page, request }) => {
   await page.goto('/'); await expect(page).toHaveTitle('Lumiere');
-  await expect(page.getByText('Example searches:')).toBeVisible();
+  await expect(page.getByRole('tabpanel', { name: 'Cast & Crew' }).getByText('Example searches:')).toBeVisible();
   await input(page).fill('Tom'); expect(await count(request)).toBe(0);
   const response = page.waitForResponse(r => r.url().includes('/people/search?'));
   await input(page).press('Enter');
@@ -24,10 +24,10 @@ test('fixture order, mixed titles, keyboard/icon and image fallback', async ({ p
   await expect(page.getByText('Acting · Smallville, Lucifer, The Fog', { exact:true })).toBeVisible();
   await expect(page.getByRole('img', {name: 'Tom Skerritt silhouette'})).toBeVisible();
   await expect(input(page)).toBeFocused();
-  await expect(page.getByText('Example searches:')).toHaveCount(0);
-  await expect(page.getByText('Follow', {exact:true})).toHaveCount(0); await expect(page.getByText('Movies', {exact:true})).toHaveCount(0);
+  await expect(page.getByRole('tabpanel', { name: 'Cast & Crew' }).getByText('Example searches:')).toHaveCount(0);
+  await expect(page.getByText('Follow', {exact:true})).toHaveCount(0); await expect(page.getByRole('tab', {name:'Movies'})).toBeVisible();
   await page.setViewportSize({ width: 375, height: 812 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
 });
 
 for (const kind of ['empty','error']) test(`${kind} response leaves blank results with no extra copy`, async ({ page, request }) => {
@@ -35,12 +35,12 @@ for (const kind of ['empty','error']) test(`${kind} response leaves blank result
   await page.goto('/'); await input(page).fill(kind);
   const response = page.waitForResponse(r => r.url().includes('/people/search?'));
   await page.getByRole('button', {name:'Search', exact:true}).click();
-  await expect(page.getByText('Example searches:')).toBeVisible();
+  await expect(page.getByRole('tabpanel', { name: 'Cast & Crew' }).getByText('Example searches:')).toBeVisible();
   const completed = await response;
   expect(completed.status()).toBe(kind === 'empty' ? 200 : 500);
   expect(completed.headers()['cache-control']).toBe(kind === 'empty' ? 'private, max-age=300' : 'no-store');
   await expect(page.getByRole('button', {name:'Search', exact:true})).toHaveAttribute('aria-busy','false');
-  await expect(page.getByText('Example searches:')).toHaveCount(0);
+  await expect(page.getByRole('tabpanel', { name: 'Cast & Crew' }).getByText('Example searches:')).toHaveCount(0);
   await expect(page.getByText(/no results|try again|error|unavailable/i)).toHaveCount(0);
   for (const name of names) await expect(page.getByText(name, {exact:true})).toHaveCount(0);
 });
@@ -49,7 +49,7 @@ test('slow overlapping submissions use latest result and clear invalidates pendi
   await scenario(request, { A: { delayMs: 1200, prefix: 'A ' }, B: { prefix: 'B ' }, C: { delayMs: 800, prefix: 'C ' } });
   await page.goto('/'); await input(page).fill('A'); await input(page).press('Enter');
   await expect(page.getByRole('button', {name:'Search', exact:true})).toHaveAttribute('aria-busy', 'true');
-  await expect(page.getByText('Example searches:')).toBeVisible();
+  await expect(page.getByRole('tabpanel', { name: 'Cast & Crew' }).getByText('Example searches:')).toBeVisible();
   await expect(input(page)).toBeEditable();
   await expect.poll(() => count(request)).toBe(1);
   await input(page).fill('B'); await page.getByRole('button', {name:'Search', exact:true}).click();
@@ -59,7 +59,7 @@ test('slow overlapping submissions use latest result and clear invalidates pendi
   await input(page).fill('C'); await input(page).press('Enter');
   await expect.poll(() => count(request)).toBe(3);
   await input(page).fill('');
-  await expect(page.getByText('Example searches:')).toBeVisible();
+  await expect(page.getByRole('tabpanel', { name: 'Cast & Crew' }).getByText('Example searches:')).toBeVisible();
   await expect.poll(async () => (await (await request.get('http://127.0.0.1:18081/__counts')).json()).completed).toBe(3);
   await expect(page.getByText('C Tom Skerritt', {exact:true})).toHaveCount(0);
 });
