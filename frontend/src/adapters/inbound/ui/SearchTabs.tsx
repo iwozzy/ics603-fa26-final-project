@@ -24,16 +24,20 @@ export function SearchTabs({ selected, onSelect }: { selected: SearchTab; onSele
   const tabs = (['people', 'movies'] as const).map(tab => <Pressable key={tab} ref={tab === 'people' ? people : movies}
     nativeID={'search-tab-' + tab} accessibilityRole="tab" aria-selected={selected === tab} accessibilityState={{ selected: selected === tab }}
     aria-controls={'search-panel-' + tab} tabIndex={selected === tab ? 0 : -1}
-    onPress={() => onSelect(tab)} onFocus={() => setFocused(tab)} onBlur={() => setFocused(null)}
+    onPress={() => onSelect(tab)}
+    onFocus={() => setFocused(Platform.OS !== 'web' || document.activeElement?.matches(':focus-visible') ? tab : null)}
+    onBlur={() => setFocused(null)}
     style={[styles.tab, selected === tab && styles.selected, focused === tab && styles.focused]}>
-    <Text style={styles.label}>{tab === 'people' ? 'Cast & Crew' : 'Movies'}</Text>
+    <Text style={[styles.label, selected === tab && styles.selectedLabel]}>{tab === 'people' ? 'Cast & Crew' : 'Movies'}</Text>
   </Pressable>);
-  return <View style={styles.container}>{Platform.OS === 'web' ? <div role="tablist" aria-label="Search" onKeyDown={keyDown} style={{ display: 'flex', gap: 24 }}>{tabs}</div> : <View accessibilityRole="tablist" accessibilityLabel="Search" style={styles.tabs}>{tabs}</View>}</View>;
+  return <View style={styles.container}>{Platform.OS === 'web' ? <div role="tablist" aria-label="Search" onKeyDown={keyDown} onPointerDown={() => setFocused(null)} style={{ display: 'flex', gap: 24 }}>{tabs}</div> : <View accessibilityRole="tablist" accessibilityLabel="Search" style={styles.tabs}>{tabs}</View>}</View>;
 }
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   container: { alignItems: 'center', marginBottom: 32, paddingHorizontal: 20 },
   tabs: { flexDirection: 'row', gap: 24 },
-  tab: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4, paddingBottom: 7, borderBottomWidth: 2, borderBottomColor: 'transparent', borderRadius: 2 },
-  selected: { borderBottomColor: colors.body }, focused: { outlineColor: colors.focus, outlineStyle: 'solid', outlineWidth: 2 },
-  label: { fontSize: 28, fontWeight: '600', color: colors.heading },
+  tab: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4, paddingBottom: 7, borderBottomWidth: 2, borderBottomColor: 'transparent', borderRadius: 2, outlineWidth: 0 },
+  selected: { borderBottomColor: colors.body },
+  focused: { outlineColor: colors.focus, outlineStyle: 'solid', outlineWidth: 2 },
+  label: { fontSize: 28, fontWeight: '400', color: colors.muted },
+  selectedLabel: { fontWeight: '600', color: colors.heading },
 });
