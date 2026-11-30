@@ -2,7 +2,7 @@
 
 Date: 2026-11-30
 
-Status: Draft for owner review. The owner selected approach 1 and agreed to omit future input/action affordances. Design calls below remain proposals until this document is approved.
+Status: Approved by the project owner on 2026-11-30, with scroll retention removed from the navigation requirements. The owner selected approach 1 and agreed to omit future input/action affordances. Design calls below were accepted with this approval.
 
 ## Intent and scope
 
@@ -169,7 +169,7 @@ Use the committed [TMDB movie fixture](../../samples/api/tmdb/v3/search/movie.js
 - Confirm the fixture yields its first seven records in order, with the first two distinct About Time movies from 2013 and 1962, and the null-poster movie retained. Assert title, derived years, complete overviews, identity, and exact `w92` URLs.
 - Cover invalid IDs/titles, booleans/string IDs, missing optional fields, malformed dates/paths, extra fields, individual invalid records, all-invalid/empty pages, malformed envelopes, failed/oversized/late responses, and no later-page fetches or hidden retries. Include a response with unusable early records to prove later valid records fill the seven slots without changing order.
 - Verify normalized query encoding, no keystroke dispatch, explicit Enter/icon submission, composition handling, loading/guidance, duplicate suppression, changed-query supersession, clear/unmount cancellation, late success/failure rejection, blank failures/empty results, poster fallback, and layout ellipsis with missing metadata separators.
-- Verify both search tabs remain independent across switches; switching/sidebar visits dispatch no new searches, retain selected tab/drafts/results/scroll, and allow background completion without stealing focus. Inactive controls cannot receive keyboard or accessibility focus. Clearing one tab leaves the other intact. Reload starts fresh on Cast & Crew.
+- Verify both search tabs remain independent across switches; switching/sidebar visits dispatch no new searches, retain selected tab/drafts/results, and allow background completion without stealing focus. Inactive controls cannot receive keyboard or accessibility focus. Clearing one tab leaves the other intact. Reload starts fresh on Cast & Crew.
 - Cover People row touch selection reset on tab departure, existing Follow actions, and existing sidebar/Search retention behavior so tab composition does not regress them.
 - API checks cover `200`/`500`, cache headers including empty/error responses, default validation cleanup, runtime schemas, guest bootstrap/failure, deadlines, and one shared allowance charge per admitted provider attempt. A focused mixed People/movie/hydration admission test proves shared quotas; movie search does not enqueue catalog writes or change movie/credit rows.
 - Extend the existing end-to-end TMDB fixture server with an independent movie-search fixture/scenarios/call counts while preserving People and filmography scenarios. Exercise the full browser-to-backend-to-provider-fixture path, first-seven ordering, navigation/state, failures, and private browser-cache reuse without changing existing cache assertions. Use the existing opt-in short-lifetime cache-expiry tooling if expiry coverage needs extending.
@@ -179,7 +179,7 @@ Use the committed [TMDB movie fixture](../../samples/api/tmdb/v3/search/movie.js
 
 Choose exact module/component names, whether a small provider-neutral query or TMDB field helper needs extraction, safe state ownership within the retained Search route, accessible tab mechanics, thumbnail dimensions, responsive spacing, test organization, and documentation placement beyond this spec. Preserve the contracts and behavior above. No dependencies or infrastructure are expected to be necessary.
 
-The next step after owner approval is a separate implementation plan using the writing-plans skill. Approval of the selected approach alone does not approve this draft or authorize product implementation.
+The next step is a separate implementation plan using the writing-plans skill. The owner will review the plan and choose an execution method before product implementation.
 
 ## References
 
