@@ -22,6 +22,7 @@ from lumiere.application.use_cases.following import (
 )
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.hydrate_filmography import HydrateFilmography
+from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
 from lumiere.bootstrap import AppContainer
@@ -32,8 +33,9 @@ from lumiere.domain.people import CatalogProvider
 from tests.fakes.accounting import ControlledAccess
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.hydration import ControlledFilmography, ControlledHydrationClock
+from tests.fakes.movie_search import FakeMovieCatalog
 from tests.fakes.people import ControlledPeoplePersistence
-from tests.fakes.search import FakeCatalog, sample_person
+from tests.fakes.search import FakeAdmission, FakeCatalog, FakeClock, sample_person
 from tests.fakes.timeline import UnexpectedTimeline
 
 POLICY = UsagePolicy(*(100 for _ in range(10)))
@@ -102,7 +104,7 @@ def runtime(monkeypatch: pytest.MonkeyPatch, *, attempt_timeout: float = 5) -> R
         SearchPeople(FakeCatalog(), admission, clock, writer),
         GuestIdentityService(access, POLICY),
         b'synthetic-test-key',
-        list_following=ListFollowing(following),
+        search_movies=SearchMovies(FakeMovieCatalog(), FakeAdmission(), FakeClock()), list_following=ListFollowing(following),
         follow_person=FollowPerson(following, hydrator),
         unfollow_person=UnfollowPerson(following),
         list_timeline=UnexpectedTimeline(),

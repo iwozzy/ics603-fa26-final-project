@@ -1,7 +1,10 @@
 import asyncio
 import gzip
 import json
+from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import override
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -11,15 +14,14 @@ from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.domain.access import GuestContext
 from lumiere.domain.errors import SearchFailed
 from tests.fakes.search import FakeAdmission, FakeClock
-from uuid import uuid4
 
 FIXTURE = Path(__file__).resolve().parents[4] / 'docs/samples/api/tmdb/v3/search/movie.json'
 
 
 async def test_movie_fixture_order_metadata_and_request() -> None:
-    requests = []
+    requests: list[httpx.Request] = []
     payload = json.loads(FIXTURE.read_text())
-    def respond(request):
+    def respond(request: httpx.Request) -> httpx.Response:
         requests.append(request)
         return httpx.Response(200, json=payload)
     async with httpx.AsyncClient(base_url='https://catalog.test', transport=httpx.MockTransport(respond)) as client:
@@ -36,10 +38,10 @@ async def test_movie_fixture_order_metadata_and_request() -> None:
 
 
 @pytest.mark.parametrize('date,year', [(None, None), (3, None), ('', None), ('2023-02-29', None), ('20240229', None), ('2024-02-29', 2024), ('9999-12-31', 9999), ('2023-13-01', None)])
-async def test_movie_required_strict_optional_tolerant(date, year) -> None:
+async def test_movie_required_strict_optional_tolerant(date: object, year: int | None) -> None:
     invalid = [None, {}, {'id': 1}, {'id': 1, 'title': 4}, {'id': 1, 'title': ' '}]
     invalid += [{'id': v, 'title': 'Skip'} for v in (True, '42', 0, -1, 1.5, 2**53)]
-    valid = [{'id': i, 'title': ' 李😀 ', 'release_date': date, 'poster_path': [], 'overview': {}, 'adult': True, 'extra': 'ignored'} for i in range(1, 9)]
+    valid: list[dict[str, object]] = [{'id': i, 'title': ' 李😀 ', 'release_date': date, 'poster_path': [], 'overview': {}, 'adult': True, 'extra': 'ignored'} for i in range(1, 9)]
     async with httpx.AsyncClient(base_url='https://catalog.test', transport=httpx.MockTransport(lambda _: httpx.Response(200, json={'results': invalid + valid}))) as client:
         result = await SearchMovies(TMDBMovieCatalog(client), FakeAdmission(), FakeClock()).execute('Title', GuestContext(uuid4(), 'synthetic'))
     assert [m.provider_id for m in result.movies] == [1, 2, 3, 4, 5, 6, 7]
@@ -47,7 +49,7 @@ async def test_movie_required_strict_optional_tolerant(date, year) -> None:
 
 
 @pytest.mark.parametrize('path,want', [('/a.jpg', 'https://image.tmdb.org/t/p/w92/a.jpg'), ('a.jpg', 'https://image.tmdb.org/t/p/w92/a.jpg'), ('//a.jpg', 'https://image.tmdb.org/t/p/w92/a.jpg'), (None, None), ('', None), ('/', None), ('/../a.jpg', None), ('https://evil.test/a.jpg', None), ('/a?b', None), ('/a#b', None), ('/a b.jpg', None)])
-async def test_movie_optional_poster_and_overview(path, want) -> None:
+async def test_movie_optional_poster_and_overview(path: object, want: str | None) -> None:
     async with httpx.AsyncClient(base_url='https://catalog.test', transport=httpx.MockTransport(lambda _: httpx.Response(200, json={'results': [{'id': 2**53-1, 'title': ' Title ', 'poster_path': path, 'overview': '  Full\noverview  '}, {'id': 2, 'title': 'Minimal', 'overview': ' '}]}))) as client:
         movies = await TMDBMovieCatalog(client).search_first_page('Title')
     assert movies[0].poster_image_url == want
@@ -63,26 +65,27 @@ async def test_movie_duplicates_preserve_sequence() -> None:
 
 
 @pytest.mark.parametrize('payload', [None, [], {}, {'results': None}, {'results': {}}, {'results': 'invalid'}])
-async def test_movie_invalid_envelope_is_failure(payload) -> None:
+async def test_movie_invalid_envelope_is_failure(payload: object) -> None:
     async with httpx.AsyncClient(base_url='https://catalog.test', transport=httpx.MockTransport(lambda _: httpx.Response(200, content=json.dumps(payload)))) as client:
         with pytest.raises(SearchFailed):
             await TMDBMovieCatalog(client).search_first_page('Title')
 
 
 @pytest.mark.parametrize('records', [[], [None, {}, {'id': True, 'title': 'No'}]])
-async def test_movie_empty_or_all_invalid_is_success(records) -> None:
+async def test_movie_empty_or_all_invalid_is_success(records: list[object]) -> None:
     async with httpx.AsyncClient(base_url='https://catalog.test', transport=httpx.MockTransport(lambda _: httpx.Response(200, json={'results': records}))) as client:
         assert await TMDBMovieCatalog(client).search_first_page('Title') == ()
 
 
 @pytest.mark.parametrize('kind', ['429', '503', 'transport', 'json', 'oversize', 'late'])
-async def test_movie_failures_are_single_attempt(kind) -> None:
-    requests = []
+async def test_movie_failures_are_single_attempt(kind: str) -> None:
+    requests: list[httpx.Request] = []
     class LateStream(httpx.AsyncByteStream):
-        async def __aiter__(self):
+        @override
+        async def __aiter__(self) -> AsyncIterator[bytes]:
             await asyncio.sleep(5.1)
             yield b'{"results": []}'
-    def respond(request):
+    def respond(request: httpx.Request) -> httpx.Response:
         requests.append(request)
         if kind == 'transport':
             raise httpx.ReadTimeout('private detail')
@@ -100,8 +103,8 @@ async def test_movie_failures_are_single_attempt(kind) -> None:
 
 
 async def test_movie_reporter_failure_is_nonfatal() -> None:
-    counts = []
-    def broken(selected, invalid):
+    counts: list[tuple[int, int]] = []
+    def broken(selected: int, invalid: int) -> None:
         counts.append((selected, invalid))
         raise RuntimeError('private detail')
     async with httpx.AsyncClient(base_url='https://catalog.test', transport=httpx.MockTransport(lambda _: httpx.Response(200, json={'results': [None] + [{'id': i, 'title': 'Title'} for i in range(1, 10)]}))) as client:

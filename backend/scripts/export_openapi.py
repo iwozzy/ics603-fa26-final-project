@@ -10,7 +10,7 @@ from lumiere.application.ports.following import (
     UnfollowPersonPort,
 )
 from lumiere.application.ports.guests import GuestIdentities
-from lumiere.application.ports.search import PeopleSearch
+from lumiere.application.ports.search import MoviesSearch, PeopleSearch
 from lumiere.application.ports.timeline import ListTimelinePort
 from lumiere.main import create_app
 
@@ -18,6 +18,7 @@ from lumiere.main import create_app
 def export() -> None:
     services = HttpServices(
         cast(PeopleSearch, None), cast(GuestIdentities, None), b"",
+        search_movies=cast(MoviesSearch, None),
         list_following=cast(ListFollowingPort, None),
         follow_person=cast(FollowPersonPort, None),
         unfollow_person=cast(UnfollowPersonPort, None),

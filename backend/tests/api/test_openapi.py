@@ -61,3 +61,13 @@ runpy.run_path(sys.argv[1], run_name='__main__')
     subprocess.run(command, check=True, env=sandbox_env)
     assert contract.read_bytes() == first
     assert json.loads(first)["info"]["title"] == "Lumiere"
+
+
+def test_openapi_movie_contract(api: Api) -> None:
+    document = create_app(api.services).openapi()
+    operation = document['paths']['/api/v1/movies/search']['get']
+    assert operation['operationId'] == 'searchMovies'
+    assert set(operation['responses']) == {'200', '500'}
+    assert [p['name'] for p in operation['parameters']] == ['query']
+    candidate = document['components']['schemas']['MovieSearchCandidateResponse']
+    assert set(candidate['required']) == {'provider', 'provider_id', 'title', 'release_year', 'poster_image_url', 'overview'}

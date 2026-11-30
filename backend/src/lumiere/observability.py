@@ -25,7 +25,7 @@ from lumiere.application.ports.following import (
     UnfollowPersonPort,
 )
 from lumiere.application.ports.people import PeopleWriteEvent
-from lumiere.application.ports.search import PeopleSearch
+from lumiere.application.ports.search import MoviesSearch, PeopleSearch
 from lumiere.application.ports.timeline import ListTimelinePort
 from lumiere.application.use_cases.hydrate_filmography import HydrateFilmography
 from lumiere.domain.access import GuestContext
@@ -37,6 +37,7 @@ from lumiere.domain.errors import (
 )
 from lumiere.domain.filmography import PersonFilmography
 from lumiere.domain.following import FollowingSnapshot, PersonIdentity
+from lumiere.domain.movie_search import SearchMoviesResult
 from lumiere.domain.people import SearchPeopleResult
 from lumiere.domain.timeline import TimelinePage, TimelineRequest
 
@@ -115,10 +116,27 @@ class ObservedSearch:
                 raise
 
 
+class ObservedMoviesSearch:
+    def __init__(self, inner: MoviesSearch) -> None:
+        self.inner = inner
+
+    async def execute(self, raw_query: str, context: GuestContext) -> SearchMoviesResult:
+        with safe_span("movies.search") as attributes:
+            try:
+                result = await self.inner.execute(raw_query, context)
+                attributes.update(selected_count=len(result.movies), quota_outcome="admitted")
+                return result
+            except SearchFailed as error:
+                category = error.category if error.category in _CATEGORIES else "internal"
+                attributes.update(failure_category=category, quota_outcome="rejected" if category == "quota" else "failed")
+                raise
+
+
 def observe_services(services: HttpServices) -> HttpServices:
     return replace(
         services,
         search_people=ObservedSearch(services.search_people),
+        search_movies=ObservedMoviesSearch(services.search_movies),
         list_following=ObservedListFollowing(services.list_following),
         follow_person=ObservedFollowPerson(services.follow_person),
         unfollow_person=ObservedUnfollowPerson(services.unfollow_person),
@@ -135,6 +153,7 @@ class HttpTelemetry:
             await self.app(scope, receive, send)
             return
         name = {
+            "/api/v1/movies/search": "http.movies.search",
             "/api/v1/people/search": "http.search",
             "/api/v1/guest-session": "http.bootstrap",
             "/api/v1/timeline": "http.timeline.list",

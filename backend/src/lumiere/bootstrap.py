@@ -10,6 +10,7 @@ from lumiere.adapters.inbound.http.timeline_cursor import Base64TimelineCursorCo
 from lumiere.adapters.outbound.clients.tmdb_filmography.client import (
     TMDBFilmographyCatalog,
 )
+from lumiere.adapters.outbound.clients.tmdb_movies.client import TMDBMovieCatalog
 from lumiere.adapters.outbound.clients.tmdb_people.client import TMDBPeopleCatalog
 from lumiere.adapters.outbound.persistence.filmography_unit_of_work import (
     PostgresFilmographyUnitOfWork,
@@ -35,6 +36,7 @@ from lumiere.application.use_cases.following import (
 )
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.list_timeline import ListTimeline
+from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
 from lumiere.config import Settings
@@ -154,6 +156,7 @@ def build_container(settings: Settings) -> AppContainer:
         settings.trusted_proxy_cidrs,
         ready,
         search_cache_max_age_seconds=settings.search_cache_max_age_seconds,
+        search_movies=SearchMovies(TMDBMovieCatalog(client, report=record_catalog_counts), admission, clock),
         list_following=ListFollowing(following_uows),
         follow_person=FollowPerson(following_uows, hydrator),
         unfollow_person=UnfollowPerson(following_uows),

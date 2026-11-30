@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from enum import StrEnum
 
-from lumiere.domain.search import normalize_query as normalize_query
+from lumiere.domain.search import normalize_query  # noqa: F401 — compatibility re-export
 
 MAX_PROVIDER_ID = 2**53 - 1
 

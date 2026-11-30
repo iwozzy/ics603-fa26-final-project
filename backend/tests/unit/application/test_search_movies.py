@@ -1,4 +1,5 @@
 import asyncio
+from typing import override
 from uuid import uuid4
 
 import pytest
@@ -6,6 +7,7 @@ import pytest
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.domain.access import GuestContext
 from lumiere.domain.errors import SearchFailed
+from lumiere.domain.movie_search import MovieSearchCandidate
 from tests.fakes.movie_search import FakeMovieCatalog, sample_movie
 from tests.fakes.search import FakeAdmission, FakeClock
 
@@ -19,7 +21,8 @@ async def test_movie_order_limit_and_one_charge(context: GuestContext) -> None:
     candidates = tuple(sample_movie(i + 1) for i in range(10))
     admission = FakeAdmission()
     class OrderedCatalog(FakeMovieCatalog):
-        async def search_first_page(self, query: str):
+        @override
+        async def search_first_page(self, query: str) -> tuple[MovieSearchCandidate, ...]:
             assert admission.admissions == 1
             return await super().search_first_page(query)
     catalog = OrderedCatalog(candidates)
@@ -31,7 +34,7 @@ async def test_movie_order_limit_and_one_charge(context: GuestContext) -> None:
 
 
 @pytest.mark.parametrize("movies", [(), tuple(sample_movie(i + 1) for i in range(3)), (sample_movie(), sample_movie(title="Another"))])
-async def test_movie_short_empty_and_duplicate_pages(context: GuestContext, movies) -> None:
+async def test_movie_short_empty_and_duplicate_pages(context: GuestContext, movies: tuple[MovieSearchCandidate, ...]) -> None:
     catalog = FakeMovieCatalog(movies)
     result = await SearchMovies(catalog, FakeAdmission(), FakeClock()).execute("Title", context)
     assert result.movies == movies

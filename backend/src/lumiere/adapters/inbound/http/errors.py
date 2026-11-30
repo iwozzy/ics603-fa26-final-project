@@ -25,7 +25,7 @@ async def validation_failure(request: Request, exc: RequestValidationError) -> R
     if request.url.path == "/api/v1/timeline":
         request.state.failure_category = "invalid_request"
         return failure_response()
-    if request.url.path == "/api/v1/people/search":
+    if request.url.path in {"/api/v1/people/search", "/api/v1/movies/search"}:
         return failure_response()
     return await request_validation_exception_handler(request, exc)
 
