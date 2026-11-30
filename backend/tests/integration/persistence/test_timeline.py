@@ -310,3 +310,23 @@ async def test_representative_sparse_and_overlapping_query_plans(timeline_uows: 
     )
     assert len(anchored.items) == len(set(ids(anchored))) == 40
     assert anchored.anchor_index == 20 and anchored.items[20].id == oldest.id
+
+
+async def test_undated_followed_movie_never_enters_windows_or_flags(timeline_uows: TimelineUows) -> None:
+    async with timeline_uows() as uow:
+        owner, _ = await seed_owners(uow)
+        dated = await seed_movies(uow, PAST)
+        undated = MovieRow(tmdb_id=99, title='Undated', release_date=None)
+        uow.session.add(undated)
+        await uow.session.flush()
+        uow.session.add(CreditRow(tmdb_id='cast-99', movie_id=undated.id, person_id=1, credit_type='cast'))
+        await uow.session.flush()
+
+        window = await uow.timeline.read(owner.profile_id, TimelineSelection('initial', 20))
+        assert [m.id for m in window.items] == dated
+        assert not window.has_newer and not window.has_older
+
+        window = await uow.timeline.read(
+            owner.profile_id, TimelineSelection('future_boundary', 20, boundary_date=PAST),
+        )
+        assert list(window.items) == []
