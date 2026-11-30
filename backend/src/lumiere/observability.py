@@ -25,6 +25,7 @@ from lumiere.application.ports.following import (
     UnfollowPersonPort,
 )
 from lumiere.application.ports.people import PeopleWriteEvent
+from lumiere.application.ports.persistence import WriteEvent
 from lumiere.application.ports.search import MoviesSearch, PeopleSearch
 from lumiere.application.ports.timeline import ListTimelinePort
 from lumiere.application.use_cases.hydrate_filmography import HydrateFilmography
@@ -222,9 +223,17 @@ def instrument_database(engine: Engine) -> None:
     event.listen(engine, "handle_error", failed)
 
 
-def record_people_write(event: PeopleWriteEvent) -> None:
-    with safe_span("people.persistence") as attributes:
+def _record_write(span: str, event: WriteEvent) -> None:
+    with safe_span(span) as attributes:
         attributes.update(event_kind=event.kind, outstanding=event.outstanding, in_flight=event.in_flight, attempt=event.attempt, duration_ms=event.duration_ms)
+
+
+def record_people_write(event: PeopleWriteEvent) -> None:
+    _record_write("people.persistence", event)
+
+
+def record_movies_write(event: WriteEvent) -> None:
+    _record_write("movies.persistence", event)
 
 
 class ObservedListTimeline:

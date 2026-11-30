@@ -7,6 +7,7 @@ import pytest
 
 from lumiere.adapters.inbound.http.deps import HttpServices
 from lumiere.adapters.outbound.persistence.pools import PoolRegistry
+from lumiere.application.movies_writer import MoviesWriter
 from lumiere.application.people_writer import PeopleWriter
 from lumiere.application.use_cases.following import (
     FollowPerson,
@@ -24,7 +25,11 @@ from tests.fakes.access import MemoryUow
 from tests.fakes.accounting import ControlledAccess
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.hydration import controlled_hydrator
-from tests.fakes.movie_search import FakeMovieCatalog
+from tests.fakes.movie_search import (
+    ControlledMoviesPersistence,
+    FakeMovieCatalog,
+    FakeMoviesQueue,
+)
 from tests.fakes.people import ControlledPeoplePersistence
 from tests.fakes.search import FakeAdmission, FakeCatalog, FakeClock, FakePeopleQueue
 from tests.fakes.timeline import UnexpectedTimeline
@@ -51,12 +56,12 @@ def make_container(access: ControlledAccess, admission: UsageAdmissionService, p
         SearchPeople(FakeCatalog(), admission, FakeClock(), FakePeopleQueue()),
         GuestIdentityService(access, POLICY),
         b"synthetic-test-key",
-        search_movies=SearchMovies(FakeMovieCatalog(), FakeAdmission(), FakeClock()), list_following=ListFollowing(MemoryFollowing()),
+        search_movies=SearchMovies(FakeMovieCatalog(), FakeAdmission(), FakeClock(), FakeMoviesQueue()), list_following=ListFollowing(MemoryFollowing()),
         follow_person=FollowPerson(MemoryFollowing(), hydration),
         unfollow_person=UnfollowPerson(MemoryFollowing()),
         list_timeline=UnexpectedTimeline(),
     )
-    return AppContainer(services, httpx.AsyncClient(), cast(PoolRegistry, probe), admission, PeopleWriter(ControlledPeoplePersistence()), hydration)
+    return AppContainer(services, httpx.AsyncClient(), cast(PoolRegistry, probe), admission, PeopleWriter(ControlledPeoplePersistence()), hydration, MoviesWriter(ControlledMoviesPersistence()))
 
 
 async def test_container_hydrates_before_serving_and_drains_before_disposal() -> None:

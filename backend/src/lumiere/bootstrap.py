@@ -18,6 +18,9 @@ from lumiere.adapters.outbound.persistence.filmography_unit_of_work import (
 from lumiere.adapters.outbound.persistence.following_unit_of_work import (
     PostgresFollowingUnitOfWork,
 )
+from lumiere.adapters.outbound.persistence.movies_unit_of_work import (
+    PostgresMoviesUnitOfWork,
+)
 from lumiere.adapters.outbound.persistence.people_unit_of_work import (
     PostgresPeopleUnitOfWork,
 )
@@ -27,6 +30,7 @@ from lumiere.adapters.outbound.persistence.timeline_unit_of_work import (
 )
 from lumiere.adapters.outbound.persistence.unit_of_work import PostgresAccessUnitOfWork
 from lumiere.application.filmography_hydrator import FilmographyHydrator
+from lumiere.application.movies_writer import MoviesWriter
 from lumiere.application.people_writer import PeopleWriter
 from lumiere.application.provider_dispatch import ProviderDispatch
 from lumiere.application.use_cases.following import (
@@ -49,6 +53,7 @@ from lumiere.observability import (
     observe_services,
     record_catalog_counts,
     record_hydration,
+    record_movies_write,
     record_people_write,
 )
 
@@ -72,11 +77,13 @@ class AppContainer:
     admission: UsageAdmissionService
     people_writer: PeopleWriter
     filmography_hydrator: FilmographyHydrator
+    movies_writer: MoviesWriter
     _closing: asyncio.Task[None] | None = field(default=None, init=False, repr=False)
 
     async def startup(self) -> None:
         await self.admission.start(SystemClock().now())
         self.people_writer.start()
+        self.movies_writer.start()
         self.filmography_hydrator.start()
 
     async def close(self) -> None:
@@ -94,7 +101,7 @@ class AppContainer:
             await self.filmography_hydrator.close()
         except BaseException as error:  # noqa: BLE001 — finish resource cleanup even on cancellation
             errors.append(error)
-        results = await asyncio.gather(self.admission.close(), self.people_writer.close(), return_exceptions=True)
+        results = await asyncio.gather(self.admission.close(), self.people_writer.close(), self.movies_writer.close(), return_exceptions=True)
         errors.extend(result for result in results if isinstance(result, BaseException))
         try:
             await self.client.aclose()
@@ -115,9 +122,11 @@ def build_container(settings: Settings) -> AppContainer:
     application = pools.register("application", database_url)
     people_pool = pools.register("people_writer", database_url)
     hydration_pool = pools.register("movie_hydration", database_url)
+    movies_pool = pools.register("movie_writer", database_url)
     instrument_database(application.engine.sync_engine)
     instrument_database(people_pool.engine.sync_engine)
     instrument_database(hydration_pool.engine.sync_engine)
+    instrument_database(movies_pool.engine.sync_engine)
     client = httpx.AsyncClient(base_url=settings.tmdb_base_url, headers={"Authorization": "Bearer " + settings.tmdb_access_token.get_secret_value()}, transport=ObservedTransport(httpx.AsyncHTTPTransport(http2=True, retries=0, limits=httpx.Limits(max_connections=20, max_keepalive_connections=10))), timeout=httpx.Timeout(5, connect=2), follow_redirects=False, trust_env=False)
 
     def uows() -> PostgresAccessUnitOfWork:
@@ -140,9 +149,13 @@ def build_container(settings: Settings) -> AppContainer:
     def people_uows() -> PostgresPeopleUnitOfWork:
         return PostgresPeopleUnitOfWork(people_pool.sessions)
 
+    def movies_uows() -> PostgresMoviesUnitOfWork:
+        return PostgresMoviesUnitOfWork(movies_pool.sessions)
+
     policy = settings.usage_policy()
     admission = UsageAdmissionService(uows, policy)
     people_writer = PeopleWriter(people_uows, report=record_people_write)
+    movies_writer = MoviesWriter(movies_uows, report=record_movies_write)
     clock = SystemClock()
     dispatch = ProviderDispatch(admission, clock)
     catalog = ObservedFilmographyCatalog(TMDBFilmographyCatalog(client, clock, on_throttle=dispatch.observe_throttle))
@@ -156,10 +169,10 @@ def build_container(settings: Settings) -> AppContainer:
         settings.trusted_proxy_cidrs,
         ready,
         search_cache_max_age_seconds=settings.search_cache_max_age_seconds,
-        search_movies=SearchMovies(TMDBMovieCatalog(client, report=record_catalog_counts), admission, clock),
+        search_movies=SearchMovies(TMDBMovieCatalog(client, report=record_catalog_counts), admission, clock, movies_writer),
         list_following=ListFollowing(following_uows),
         follow_person=FollowPerson(following_uows, hydrator),
         unfollow_person=UnfollowPerson(following_uows),
         list_timeline=ListTimeline(timeline_uows, Base64TimelineCursorCodec()),
     )
-    return AppContainer(observe_services(services), client, pools, admission, people_writer, hydrator)
+    return AppContainer(observe_services(services), client, pools, admission, people_writer, hydrator, movies_writer)

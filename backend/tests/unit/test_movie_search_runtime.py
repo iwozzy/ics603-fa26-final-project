@@ -17,7 +17,7 @@ from lumiere.domain.following import PersonIdentity
 from lumiere.domain.people import CatalogProvider
 from tests.fakes.access import MemoryAccess
 from tests.fakes.hydration import ControlledHydrationClock
-from tests.fakes.movie_search import FakeMovieCatalog
+from tests.fakes.movie_search import FakeMovieCatalog, FakeMoviesQueue
 from tests.fakes.search import FakeCatalog, FakePeopleQueue
 
 
@@ -43,13 +43,13 @@ async def test_people_movies_and_hydration_share_allowance() -> None:
     catalog = FakeMovieCatalog()
     try:
         await SearchPeople(FakeCatalog(), admission, clock, FakePeopleQueue()).execute('People', context)
-        await SearchMovies(catalog, admission, clock).execute('Movie', context)
+        await SearchMovies(catalog, admission, clock, FakeMoviesQueue()).execute('Movie', context)
         identity = PersonIdentity(CatalogProvider.TMDB, 1)
         async def hydration():
             return PersonFilmography(FilmographyPerson(identity, 'Person', None), ())
         await ProviderDispatch(admission, clock).run(context, hydration)
         with pytest.raises(SearchFailed, match='quota'):
-            await SearchMovies(catalog, admission, clock).execute('Rejected', context)
+            await SearchMovies(catalog, admission, clock, FakeMoviesQueue()).execute('Rejected', context)
         assert catalog.queries == ['Movie']
         await admission.drain()
         assert access.counts[CounterKey('global', 'all', 'people_provider', 'total')] == 3

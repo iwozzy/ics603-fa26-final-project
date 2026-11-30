@@ -14,6 +14,7 @@ from lumiere.adapters.outbound.clients.tmdb_movies.client import TMDBMovieCatalo
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.domain.access import GuestContext
 from lumiere.domain.errors import SearchFailed
+from tests.fakes.movie_search import FakeMoviesQueue
 from tests.fakes.search import FakeAdmission, FakeClock
 
 FIXTURE = Path(__file__).resolve().parents[4] / 'docs/samples/api/tmdb/v3/search/movie.json'
@@ -47,7 +48,7 @@ async def test_movie_required_strict_optional_tolerant(date: object, year: int |
     invalid += [{'id': v, 'title': 'Skip'} for v in (True, '42', 0, -1, 1.5, 2**53)]
     valid: list[dict[str, object]] = [{'id': i, 'title': ' 李😀 ', 'release_date': date, 'poster_path': [], 'overview': {}, 'adult': True, 'extra': 'ignored'} for i in range(1, 9)]
     async with httpx.AsyncClient(base_url='https://catalog.test', transport=httpx.MockTransport(lambda _: httpx.Response(200, json={'results': invalid + valid}))) as client:
-        result = await SearchMovies(TMDBMovieCatalog(client), FakeAdmission(), FakeClock()).execute('Title', GuestContext(uuid4(), 'synthetic'))
+        result = await SearchMovies(TMDBMovieCatalog(client), FakeAdmission(), FakeClock(), FakeMoviesQueue()).execute('Title', GuestContext(uuid4(), 'synthetic'))
     assert [m.provider_id for m in result.movies] == [1, 2, 3, 4, 5, 6, 7]
     assert all(m.title == '李😀' and m.release_year == year and m.poster_image_url is None and m.overview is None for m in result.movies)
     assert all(m.release_date == want_date and m.provider_poster_path is None for m in result.movies)
@@ -122,6 +123,6 @@ async def test_unusable_unicode_title_does_not_displace_valid_movies() -> None:
     records = [{'id': 99, 'title': '\ufeff'}, {'id': 98, 'title': ' \ufeff \ufeff '}]
     records += [{'id': i, 'title': '\ufeff Title \ufeff' if i == 1 else 'Title'} for i in range(1, 9)]
     async with httpx.AsyncClient(base_url='https://catalog.test', transport=httpx.MockTransport(lambda _: httpx.Response(200, json={'results': records}))) as client:
-        result = await SearchMovies(TMDBMovieCatalog(client), FakeAdmission(), FakeClock()).execute('Title', GuestContext(uuid4(), 'synthetic'))
+        result = await SearchMovies(TMDBMovieCatalog(client), FakeAdmission(), FakeClock(), FakeMoviesQueue()).execute('Title', GuestContext(uuid4(), 'synthetic'))
     assert [movie.provider_id for movie in result.movies] == [1, 2, 3, 4, 5, 6, 7]
     assert all(movie.title == 'Title' for movie in result.movies)

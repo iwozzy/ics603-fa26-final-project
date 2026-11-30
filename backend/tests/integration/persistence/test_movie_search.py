@@ -16,10 +16,11 @@ from lumiere.adapters.outbound.persistence.unit_of_work import PostgresAccessUni
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
 from lumiere.domain.access import GuestContext, UsagePolicy
+from tests.fakes.movie_search import FakeMoviesQueue
 from tests.fakes.search import FakeClock
 
 
-async def test_movie_search_leaves_catalog_rows_unchanged(uows: Callable[[], PostgresAccessUnitOfWork]) -> None:
+async def test_movie_search_offers_selection_without_writing_catalog_rows(uows: Callable[[], PostgresAccessUnitOfWork]) -> None:
     clock = FakeClock()
     async with uows() as uow:
         person = PersonRow(id=33, tmdb_id=401, name='Stored Person', tmdb_last_movies_hydration=clock.now())
@@ -39,13 +40,15 @@ async def test_movie_search_leaves_catalog_rows_unchanged(uows: Callable[[], Pos
     payload = {'results': [{'id': 122906, 'title': 'Changed provider title', 'overview': 'Changed overview'}, {'id': 593954, 'title': 'New result'}]}
     try:
         async with httpx.AsyncClient(base_url='https://provider.test', transport=httpx.MockTransport(lambda _: httpx.Response(200, json=payload))) as client:
-            search = SearchMovies(TMDBMovieCatalog(client), admission, clock)
+            queue = FakeMoviesQueue()
+            search = SearchMovies(TMDBMovieCatalog(client), admission, clock, queue)
             context = GuestContext(uuid4(), 'synthetic')
             for _ in range(2):
                 result = await search.execute('Title', context)
                 assert [m.provider_id for m in result.movies] == [122906, 593954]
         await admission.drain()
         assert await snapshot() == before
+        assert [[m.provider_id for m in b] for b in queue.batches] == [[122906, 593954]] * 2
         async with uows() as uow:
             total = await uow.session.scalar(select(CounterRow.count).where(CounterRow.scope == 'global', CounterRow.subject == 'all', CounterRow.feature == 'people_provider', CounterRow.window == 'total'))
             assert total == 2

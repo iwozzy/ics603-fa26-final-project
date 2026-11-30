@@ -13,6 +13,7 @@ from lumiere.adapters.outbound.clients.tmdb_filmography.client import (
 )
 from lumiere.adapters.outbound.persistence.pools import PoolRegistry
 from lumiere.application.filmography_hydrator import FilmographyHydrator
+from lumiere.application.movies_writer import MoviesWriter
 from lumiere.application.people_writer import PeopleWriter
 from lumiere.application.provider_dispatch import ProviderDispatch
 from lumiere.application.use_cases.following import (
@@ -33,7 +34,11 @@ from lumiere.domain.people import CatalogProvider
 from tests.fakes.accounting import ControlledAccess
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.hydration import ControlledFilmography, ControlledHydrationClock
-from tests.fakes.movie_search import FakeMovieCatalog
+from tests.fakes.movie_search import (
+    ControlledMoviesPersistence,
+    FakeMovieCatalog,
+    FakeMoviesQueue,
+)
 from tests.fakes.people import ControlledPeoplePersistence
 from tests.fakes.search import FakeAdmission, FakeCatalog, FakeClock, sample_person
 from tests.fakes.timeline import UnexpectedTimeline
@@ -104,12 +109,12 @@ def runtime(monkeypatch: pytest.MonkeyPatch, *, attempt_timeout: float = 5) -> R
         SearchPeople(FakeCatalog(), admission, clock, writer),
         GuestIdentityService(access, POLICY),
         b'synthetic-test-key',
-        search_movies=SearchMovies(FakeMovieCatalog(), FakeAdmission(), FakeClock()), list_following=ListFollowing(following),
+        search_movies=SearchMovies(FakeMovieCatalog(), FakeAdmission(), FakeClock(), FakeMoviesQueue()), list_following=ListFollowing(following),
         follow_person=FollowPerson(following, hydrator),
         unfollow_person=UnfollowPerson(following),
         list_timeline=UnexpectedTimeline(),
     )
-    container = AppContainer(services, client, pools, admission, writer, hydrator)
+    container = AppContainer(services, client, pools, admission, writer, hydrator, MoviesWriter(ControlledMoviesPersistence()))
     return Runtime(container, clock, store, access, requests, tuple(dispose.values()), following)
 
 

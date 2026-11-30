@@ -23,7 +23,7 @@ from lumiere.main import create_app
 from tests.fakes.access import MemoryAccess
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.hydration import RecordingFilmographyQueue
-from tests.fakes.movie_search import FakeMovieCatalog, sample_movie
+from tests.fakes.movie_search import FakeMovieCatalog, FakeMoviesQueue, sample_movie
 from tests.fakes.search import (
     FakeAdmission,
     FakeCatalog,
@@ -57,7 +57,7 @@ async def api() -> AsyncIterator[Api]:
     movies = FakeMovieCatalog((sample_movie(release_date=date(2013, 6, 27), provider_poster_path='/a.jpg'),))
     services = HttpServices(
         SearchPeople(catalog, admission, FakeClock(), FakePeopleQueue()), sessions, b"synthetic-test-key",
-        search_movies=SearchMovies(movies, admission, FakeClock()),
+        search_movies=SearchMovies(movies, admission, FakeClock(), FakeMoviesQueue()),
         list_following=ListFollowing(following),
         follow_person=FollowPerson(following, RecordingFilmographyQueue()),
         unfollow_person=UnfollowPerson(following),

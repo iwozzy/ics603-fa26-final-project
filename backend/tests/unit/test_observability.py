@@ -23,7 +23,7 @@ from lumiere.main import create_app
 from tests.fakes.access import MemoryAccess
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.hydration import RecordingFilmographyQueue
-from tests.fakes.movie_search import FakeMovieCatalog, sample_movie
+from tests.fakes.movie_search import FakeMovieCatalog, FakeMoviesQueue, sample_movie
 from tests.fakes.search import FakeAdmission, FakeClock, FakePeopleQueue
 
 
@@ -45,7 +45,7 @@ async def test_sanitized_correlated_boundary_spans(monkeypatch: pytest.MonkeyPat
     async with httpx.AsyncClient(base_url="https://provider.test", transport=httpx.MockTransport(lambda _: httpx.Response(200, json={"results": [{"id": 1, "name": "SENTINEL_PAYLOAD"}, {"id": False, "name": "invalid"}]}))) as provider:
         catalog = TMDBPeopleCatalog(provider, report=telemetry.record_catalog_counts)
         policy = UsagePolicy(100,100,100,100,100,100,100,100,100,100)
-        services = HttpServices(SearchPeople(catalog, admission, FakeClock(), FakePeopleQueue()), GuestIdentityService(MemoryAccess(), policy), b"synthetic-key", search_movies=SearchMovies(FakeMovieCatalog((sample_movie(title="SENTINEL_TITLE", overview="SENTINEL_OVERVIEW", poster_image_url="https://image.test/SENTINEL_PATH"),)), admission, FakeClock()), list_following=ListFollowing(MemoryFollowing()), follow_person=FollowPerson(MemoryFollowing(), RecordingFilmographyQueue()), unfollow_person=UnfollowPerson(MemoryFollowing()), list_timeline=RejectedTimeline())
+        services = HttpServices(SearchPeople(catalog, admission, FakeClock(), FakePeopleQueue()), GuestIdentityService(MemoryAccess(), policy), b"synthetic-key", search_movies=SearchMovies(FakeMovieCatalog((sample_movie(title="SENTINEL_TITLE", overview="SENTINEL_OVERVIEW", poster_image_url="https://image.test/SENTINEL_PATH"),)), admission, FakeClock(), FakeMoviesQueue()), list_following=ListFollowing(MemoryFollowing()), follow_person=FollowPerson(MemoryFollowing(), RecordingFilmographyQueue()), unfollow_person=UnfollowPerson(MemoryFollowing()), list_timeline=RejectedTimeline())
         app = create_app(telemetry.observe_services(services))
         telemetry.instrument_http(app)
         async with httpx.AsyncClient(base_url="https://app.test", transport=httpx.ASGITransport(app=app)) as client:
@@ -139,6 +139,24 @@ def test_people_events_are_sanitized_and_reporter_outage_is_contained(monkeypatc
         raise RuntimeError('SENTINEL_EXCEPTION')
     monkeypatch.setattr(logfire, 'span', broken)
     telemetry.record_people_write(PeopleWriteEvent('failed', 0, 0))
+    assert 'SENTINEL' not in json.dumps(attributes)
+    telemetry.configure_observability(False)
+
+
+def test_movie_events_are_sanitized_and_reporter_outage_is_contained(monkeypatch: pytest.MonkeyPatch) -> None:
+    import lumiere.observability as telemetry
+    from lumiere.application.ports.persistence import WriteEvent
+    exporter = InMemorySpanExporter()
+    logfire.configure(send_to_logfire=False, console=False, inspect_arguments=False, additional_span_processors=[SimpleSpanProcessor(exporter)])
+    monkeypatch.setattr(telemetry, '_configure_export', lambda: True)
+    telemetry.configure_observability(True)
+    telemetry.record_movies_write(WriteEvent('retry', 4, 2, 1, 17))
+    attributes = [dict(span.attributes or {}) for span in exporter.get_finished_spans() if span.name == 'movies.persistence']
+    assert any(item.get('event_kind') == 'retry' and item.get('outstanding') == 4 and item.get('in_flight') == 2 and item.get('attempt') == 1 and item.get('duration_ms') == 17 for item in attributes)
+    def broken(*args: object, **kwargs: object) -> None:
+        raise RuntimeError('SENTINEL_EXCEPTION')
+    monkeypatch.setattr(logfire, 'span', broken)
+    telemetry.record_movies_write(WriteEvent('failed', 0, 0))
     assert 'SENTINEL' not in json.dumps(attributes)
     telemetry.configure_observability(False)
 
