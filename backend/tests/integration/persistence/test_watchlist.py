@@ -1,0 +1,136 @@
+import asyncio
+from collections.abc import Callable
+from datetime import date, datetime
+from uuid import uuid4
+
+from sqlalchemy import select, text
+
+from lumiere.adapters.outbound.persistence.models import GuestProfileRow, WatchlistRow
+from lumiere.adapters.outbound.persistence.movies_repository import (
+    PostgresMoviesRepository,
+)
+from lumiere.adapters.outbound.persistence.profile_unit_of_work import (
+    PostgresProfileUnitOfWork,
+)
+from lumiere.adapters.outbound.persistence.watchlist_unit_of_work import (
+    PostgresWatchlistUnitOfWork,
+)
+from lumiere.application.use_cases.watchlist import SaveMovie
+from lumiere.domain.access import GuestContext
+from lumiere.domain.errors import WatchlistFailed
+from lumiere.domain.people import CatalogProvider
+from lumiere.domain.watchlist import MovieIdentity, WatchlistMovie, WatchlistSnapshot
+from tests.fakes.movie_search import sample_movie
+
+Factory = Callable[[], PostgresWatchlistUnitOfWork]
+
+
+def identity(i: int) -> MovieIdentity:
+    return MovieIdentity(CatalogProvider.TMDB, i)
+
+
+async def seed(factory: Factory, count: int = 12) -> GuestContext:
+    context = GuestContext(uuid4(), 'synthetic')
+    async with factory() as uow:
+        uow.session.add(GuestProfileRow(id=context.profile_id))
+        await PostgresMoviesRepository(uow.session).upsert_batch(tuple(
+            sample_movie(i, title=f'Movie {i}', release_date=date(2013, 1, i), provider_poster_path=None)
+            for i in range(1, count + 1)))
+        await uow.commit()
+    return context
+
+
+async def rows(factory: Factory) -> list[tuple[datetime, bool]]:
+    async with factory() as uow:
+        return [tuple(r) for r in (await uow.session.execute(select(WatchlistRow.saved_at, WatchlistRow.seen))).all()]
+
+
+async def test_add_is_idempotent_and_preserves_saved_at(watchlist_uows: Factory) -> None:
+    context = await seed(watchlist_uows)
+    async with watchlist_uows() as uow:
+        assert await uow.watchlist.add(context.profile_id, identity(1), False)
+        await uow.commit()
+    before = await rows(watchlist_uows)
+    async with watchlist_uows() as uow:
+        assert await uow.watchlist.add(context.profile_id, identity(1), False)
+        assert await uow.watchlist.add(context.profile_id, identity(1), True)
+        await uow.commit()
+    after = await rows(watchlist_uows)
+    assert len(before) == len(after) == 1
+    assert after[0][0] == before[0][0]
+    assert after[0][1] is True
+
+
+async def test_seen_never_cleared(watchlist_uows: Factory) -> None:
+    context = await seed(watchlist_uows)
+    save = SaveMovie(watchlist_uows)
+    await save.execute(identity(1), True, context)
+    result = await save.execute(identity(1), False, context)
+    assert result.movies[0].seen is True
+    assert [seen for _, seen in await rows(watchlist_uows)] == [True]
+
+
+async def test_add_reports_missing_movie(watchlist_uows: Factory) -> None:
+    context = await seed(watchlist_uows)
+    async with watchlist_uows() as uow:
+        assert not await uow.watchlist.add(context.profile_id, identity(999), False)
+        await uow.commit()
+    assert await rows(watchlist_uows) == []
+
+
+async def test_list_orders_newest_first_and_maps_fields(watchlist_uows: Factory) -> None:
+    context = GuestContext(uuid4(), 'synthetic')
+    async with watchlist_uows() as uow:
+        uow.session.add(GuestProfileRow(id=context.profile_id))
+        await PostgresMoviesRepository(uow.session).upsert_batch((
+            sample_movie(1, title='Dated', overview='About it', release_date=date(2013, 9, 4), provider_poster_path='/p.jpg'),
+            sample_movie(2, title='Undated', release_year=None, release_date=None, provider_poster_path=None),
+        ))
+        await uow.commit()
+    save = SaveMovie(watchlist_uows)
+    await save.execute(identity(1), False, context)
+    result = await save.execute(identity(2), True, context)
+    assert result == WatchlistSnapshot((
+        WatchlistMovie(CatalogProvider.TMDB, 2, 'Undated', None, None, None, True),
+        WatchlistMovie(CatalogProvider.TMDB, 1, 'Dated', 2013, 'https://image.tmdb.org/t/p/w92/p.jpg', 'About it', False),
+    ), 10)
+    async with watchlist_uows() as uow:
+        await uow.session.execute(text("UPDATE watchlist SET saved_at = '2026-01-01T00:00:00Z'"))
+        await uow.commit()
+    async with watchlist_uows() as uow:
+        # Equal timestamps fall back to movie_id DESC.
+        listed = await uow.watchlist.list_movies(context.profile_id)
+        ids = (await uow.session.scalars(text("SELECT tmdb_id FROM movies ORDER BY id DESC"))).all()
+    assert [m.provider_id for m in listed] == list(ids)
+
+
+async def test_concurrent_saves_never_commit_eleventh(watchlist_uows: Factory) -> None:
+    context = await seed(watchlist_uows)
+    save = SaveMovie(watchlist_uows)
+    for i in range(1, 10):
+        await save.execute(identity(i), False, context)
+    results = await asyncio.wait_for(asyncio.gather(*(save.execute(identity(i), False, context) for i in (10, 11)),
+                                                    return_exceptions=True), 3)
+    assert len([r for r in results if isinstance(r, WatchlistSnapshot)]) == 1
+    failures = [r for r in results if isinstance(r, WatchlistFailed)]
+    assert len(failures) == 1 and failures[0].category == 'watchlist_limit'
+    assert len(await rows(watchlist_uows)) == 10
+
+
+async def test_mark_seen_at_cap_succeeds(watchlist_uows: Factory) -> None:
+    context = await seed(watchlist_uows)
+    save = SaveMovie(watchlist_uows)
+    for i in range(1, 11):
+        await save.execute(identity(i), False, context)
+    result = await save.execute(identity(3), True, context)
+    assert len(result.movies) == 10
+    assert next(m for m in result.movies if m.provider_id == 3).seen is True
+    assert len(await rows(watchlist_uows)) == 10
+
+
+async def test_profile_uow_is_repeatable_read_read_only(profile_uows: Callable[[], PostgresProfileUnitOfWork]) -> None:
+    async with profile_uows() as uow:
+        assert await uow.session.scalar(text('SHOW transaction_isolation')) == 'repeatable read'
+        assert await uow.session.scalar(text('SHOW transaction_read_only')) == 'on'
+        assert await uow.follows.list_people(uuid4()) == ()
+        assert await uow.watchlist.list_movies(uuid4()) == ()

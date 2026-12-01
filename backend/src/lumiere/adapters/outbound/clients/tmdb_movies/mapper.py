@@ -18,6 +18,10 @@ def release_date(value: object) -> date | None:
     return parsed if parsed.isoformat() == raw else None
 
 
+def poster_image_url(path: str | None) -> str | None:
+    return "https://image.tmdb.org/t/p/w92" + path if path else None
+
+
 def map_movie(movie: MovieDTO) -> MovieSearchCandidate | None:
     # Include the BOM whitespace recognized by browser string validation.
     title = nonblank(re.sub(r"^[\s\uFEFF]+|[\s\uFEFF]+$", "", movie.title))
@@ -27,7 +31,7 @@ def map_movie(movie: MovieDTO) -> MovieSearchCandidate | None:
     path = profile_path(movie.poster_path)
     return MovieSearchCandidate(
         CatalogProvider.TMDB, movie.id, title, released.year if released else None,
-        "https://image.tmdb.org/t/p/w92" + path if path else None,
+        poster_image_url(path),
         nonblank(movie.overview),
         released, path,
     )

@@ -20,10 +20,16 @@ from lumiere.adapters.outbound.persistence.movies_unit_of_work import (
 from lumiere.adapters.outbound.persistence.people_unit_of_work import (
     PostgresPeopleUnitOfWork,
 )
+from lumiere.adapters.outbound.persistence.profile_unit_of_work import (
+    PostgresProfileUnitOfWork,
+)
 from lumiere.adapters.outbound.persistence.timeline_unit_of_work import (
     PostgresTimelineUnitOfWork,
 )
 from lumiere.adapters.outbound.persistence.unit_of_work import PostgresAccessUnitOfWork
+from lumiere.adapters.outbound.persistence.watchlist_unit_of_work import (
+    PostgresWatchlistUnitOfWork,
+)
 
 TEST_DATABASE_URL = "postgresql+psycopg://lumiere_test@127.0.0.1:15432/lumiere_test"
 
@@ -52,7 +58,7 @@ async def uows() -> AsyncIterator[Callable[[], PostgresAccessUnitOfWork]]:
         # Migration 0011's downgrade deliberately fails while undated movies
         # exist; tests may leave some, so clear the catalog before tearing down.
         await connection.execute(text(
-            "DO $$ BEGIN IF to_regclass('movies') IS NOT NULL THEN TRUNCATE credits, movies; END IF; END $$"
+            "DO $$ BEGIN IF to_regclass('movies') IS NOT NULL THEN TRUNCATE credits, movies CASCADE; END IF; END $$"
         ))
         await connection.run_sync(migrate, "base")
     await engine.dispose()
@@ -81,3 +87,13 @@ def filmography_uows(uows: Callable[[], PostgresAccessUnitOfWork]) -> Callable[[
 @pytest.fixture
 def timeline_uows(uows: Callable[[], PostgresAccessUnitOfWork]) -> Callable[[], PostgresTimelineUnitOfWork]:
     return lambda: PostgresTimelineUnitOfWork(uows().factory)
+
+
+@pytest.fixture
+def watchlist_uows(uows: Callable[[], PostgresAccessUnitOfWork]) -> Callable[[], PostgresWatchlistUnitOfWork]:
+    return lambda: PostgresWatchlistUnitOfWork(uows().factory)
+
+
+@pytest.fixture
+def profile_uows(uows: Callable[[], PostgresAccessUnitOfWork]) -> Callable[[], PostgresProfileUnitOfWork]:
+    return lambda: PostgresProfileUnitOfWork(uows().factory)
