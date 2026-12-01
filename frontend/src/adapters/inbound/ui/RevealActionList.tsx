@@ -12,8 +12,8 @@ interface Props<T> {
   testIdFor(item: T, position: number): string;
   actionsFor(item: T): readonly RevealAction[];
   renderContent(item: T, actionGroup: ReactNode): ReactNode;
-  /** Whether activating this item's action removes its row, so keyboard focus must be restored. */
-  restoreFocusAfter?(item: T): boolean;
+  /** Whether activating this action removes its item's row, so keyboard focus must be restored. */
+  restoreFocusAfter?(item: T, action: RevealAction): boolean;
 }
 /** Owns touch selection, outside-tap dismissal and focus restoration for reveal rows. */
 export function RevealActionList<T>({ active = true, selectionMode = 'results', items, resultSetKey, rowIdFor, testIdFor, actionsFor, renderContent, restoreFocusAfter }: Props<T>) {
@@ -57,9 +57,9 @@ export function RevealActionList<T>({ active = true, selectionMode = 'results', 
     const action = row?.querySelector<HTMLElement>('[role="button"]');
     if (action) { restoration.current = null; action.focus(); }
   }, [items, resultSetKey, active]);
-  const activate = (item: T, rowId: string, action: () => void) => {
+  const activate = (item: T, rowId: string, action: RevealAction & { kind: 'button' }) => {
     if (!active) return;
-    if (Platform.OS === 'web' && typeof document !== 'undefined' && keyboard.current && restoreFocusAfter?.(item)) {
+    if (Platform.OS === 'web' && typeof document !== 'undefined' && keyboard.current && restoreFocusAfter?.(item, action)) {
       const container = root.current as unknown as HTMLElement | null;
       const focused = document.activeElement;
       if (container && focused instanceof Element && container.contains(focused) && focused.closest('[data-reveal-row]')?.getAttribute('data-reveal-row') === rowId) {
@@ -67,12 +67,12 @@ export function RevealActionList<T>({ active = true, selectionMode = 'results', 
         container.focus();
       }
     }
-    action();
+    action.onActivate();
   };
   return <View ref={root} tabIndex={-1}>{items.map((item, position) => {
     const rowId = rowIdFor(item, position);
     const actions = actionsFor(item).map((action): RevealAction => action.kind === 'button'
-      ? { ...action, onActivate: () => activate(item, rowId, action.onActivate) } : action);
+      ? { ...action, onActivate: () => activate(item, rowId, action) } : action);
     return <View key={rowId} testID={testIdFor(item, position)}>
       <RevealActionRow active={active} rowId={rowId} actions={actions} touchSelected={selected === rowId}
         onTouchSelect={id => setSelection({ items, key: resultSetKey, rowId: id })}>

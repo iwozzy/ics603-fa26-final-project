@@ -11,6 +11,7 @@ export default function Layout() {
       <Stack.Screen name="index" dangerouslySingular />
       <Stack.Screen name="timeline" dangerouslySingular />
       <Stack.Screen name="following" dangerouslySingular />
+      <Stack.Screen name="watchlist" dangerouslySingular />
     </Stack>
   </AppShell></Providers>;
 }

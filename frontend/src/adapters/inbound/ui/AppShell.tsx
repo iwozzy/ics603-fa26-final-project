@@ -11,7 +11,7 @@ export function AppShell({ children }: PropsWithChildren) {
     <View style={[styles.sidebar, narrow && styles.topbar]}>
       <Text style={[styles.brand, narrow && styles.smallBrand]}>Lumière</Text>
       <View role="navigation" accessibilityLabel="Main navigation" style={[styles.links, narrow && styles.horizontal]}>
-        {([{ href: '/', label: 'Search' }, { href: '/timeline', label: 'Timeline' }, { href: '/following', label: 'Following' }] as const).map(({ href, label }) =>
+        {([{ href: '/', label: 'Search' }, { href: '/timeline', label: 'Timeline' }, { href: '/following', label: 'Following' }, { href: '/watchlist', label: 'Watchlist' }] as const).map(({ href, label }) =>
           <Link key={href} href={href} aria-current={pathname === href ? 'page' : undefined} style={[styles.link, narrow && styles.compactLink, pathname === href && styles.current]}>{label}</Link>)}
       </View>
     </View>
