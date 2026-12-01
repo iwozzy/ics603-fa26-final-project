@@ -23,8 +23,9 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   sidebar: { width: 220, borderRightWidth: 1, borderColor: colors.divider, padding: 20, paddingTop: 36 },
   topbar: { width: '100%', padding: 12, paddingTop: 16, borderRightWidth: 0, borderBottomWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { fontSize: 32, fontWeight: '600', color: colors.body, marginBottom: 56 }, smallBrand: { fontSize: 23, marginBottom: 0 },
-  links: { gap: 8 }, horizontal: { flexDirection: 'row', gap: 4 },
+  links: { gap: 8 }, horizontal: { flexDirection: 'row', gap: 2 },
   link: { padding: 12, borderRadius: 12, fontSize: 17, color: colors.body }, current: { backgroundColor: colors.surface, fontWeight: '600' },
-  compactLink: { paddingHorizontal: 6, paddingVertical: 8, fontSize: 15 },
+  // Four destinations must fit a 375px top bar beside the brand.
+  compactLink: { paddingHorizontal: 4, paddingVertical: 8, fontSize: 15 },
   content: { flex: 1, minWidth: 0, minHeight: 0 },
 });

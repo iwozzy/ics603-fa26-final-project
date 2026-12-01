@@ -1,6 +1,6 @@
 # F005 save movies architecture
 
-Implemented from the [approved F005 design](../superpowers/specs/2026-11-30-F005-save-movies-design.md), 2026-11-30. Guests save movies from Movies search to a watchlist of at most ten movies, optionally marking a movie seen. Seen implies saved: a watchlist movie is either **saved** or **saved and seen**. There is no Watchlist screen, removal, or un-seeing in this increment. The same increment adds `GET /api/v1/profile`, the single read the client now uses for following and watchlist. Behavior mirrors [F002 following](follow-people.md) wherever the design is silent.
+Implemented from the [approved F005 design](../superpowers/specs/2026-11-30-F005-save-movies-design.md), 2026-11-30. Guests save movies from Movies search to a watchlist of at most ten movies, optionally marking a movie seen. Seen implies saved: a watchlist movie is either **saved** or **saved and seen**. F005 itself had no Watchlist screen, removal, or un-seeing; [F006 watchlist](watchlist.md) adds them on a separate tab, and Search stays one-way. The same increment adds `GET /api/v1/profile`, the single read the client now uses for following and watchlist. Behavior mirrors [F002 following](follow-people.md) wherever the design is silent.
 
 ```mermaid
 flowchart TD
@@ -25,12 +25,12 @@ flowchart TD
 
 ```json
 {"movies": [{"provider": "tmdb", "provider_id": 122906, "title": "About Time",
-             "release_year": 2013, "poster_image_url": "https://image.tmdb.org/t/p/w92/…",
+             "release_date": "2013-06-27", "poster_image_url": "https://image.tmdb.org/t/p/w92/…",
              "overview": "…", "seen": false}],
  "limit": 10}
 ```
 
-Each movie has the search candidate's six public fields plus `seen`. `poster_image_url` expands the stored bare TMDB path with the same `w92` helper Movies search uses (`poster_image_url()` in `tmdb_movies/mapper.py`); `release_year` comes from `release_date` and is `null` when undated. Movies are ordered `saved_at DESC, movie_id DESC`. Internal IDs and `saved_at` are not exposed. There is no watchlist `GET` or `DELETE`.
+Each movie has the search candidate's six public fields plus `seen`. `poster_image_url` expands the stored bare TMDB path with the same `w92` helper Movies search uses (`poster_image_url()` in `tmdb_movies/mapper.py`); Since F006, `release_date` (ISO date, `null` when undated) replaces `release_year` here and in Movies search, and movies are ordered `release_date DESC NULLS FIRST, title ASC, movie_id DESC` (F005 shipped `release_year` and `saved_at DESC, movie_id DESC`). Internal IDs and `saved_at` are not exposed. There is no watchlist `GET`; F006 adds `DELETE` and `PATCH` (see [watchlist](watchlist.md)).
 
 `GET /api/v1/profile` (operation `getProfile`) returns both lists, each with exactly the shape of its POST response:
 
@@ -73,13 +73,13 @@ Movie rows exist only after Movies search's best-effort background writer has st
 
 ## Client: `ProfileStore`
 
-`ProfileStore` replaces `FollowingStore` (and `FollowingContext`, `FollowingProvider`, `useFollowing`, and the list-following use case). `ProfileProvider` starts it above all routes, and `useProfile()` returns `{ state, follow, unfollow, save, refresh }`. `state` is `{ following, watchlist }`. `following` keeps F002's fields exactly (`confirmed, pending, people, phase, canFollow`). `watchlist` is `{ confirmed, pending, movies, phase, canSave }`.
+`ProfileStore` replaces `FollowingStore` (and `FollowingContext`, `FollowingProvider`, `useFollowing`, and the list-following use case). `ProfileProvider` starts it above all routes, and `useProfile()` returns `{ state, follow, unfollow, save, refresh }` (F006 adds `remove` and `setSeen`). `state` is `{ following, watchlist }`. `following` keeps F002's fields exactly (`confirmed, pending, people, phase, canFollow`). `watchlist` is `{ confirmed, pending, movies, phase, canSave }`.
 
 - **Reads.** `refresh()` issues one `GET /api/v1/profile` at exactly F002's triggers: app startup, Following route entry, and new guest creation. A failed read keeps confirmed data and marks session readiness stale, as before.
 - **Per-list state.** Each list has its own confirmed snapshot, load phase, revision, and serial intent queue. A slow follow never delays a save, and the reverse also holds. Click order is preserved within each list.
 - **Staleness.** A profile read records both lists' revisions when it starts. On success it adopts each list only if that list is unchanged since then. For example, a save made during a read keeps its projection, while the read's following is still adopted. On failure, only unchanged lists become `failed`. A settling mutation changes only its own list's data and phase, so a watchlist save cannot mark following ready. A guest change aborts the read and both queues and clears both lists.
 - **Mutations.** Follow POST replaces confirmed following, and unfollow DELETE removes locally (unchanged from F002). Save POST replaces confirmed watchlist. A failure removes only that intent. There is no retry and no reconciliation read.
-- **Projection.** The watchlist view replays pending save intents over the confirmed watchlist. An absent movie is inserted at the front with the intent's `seen`. A present movie becomes `seen = existing.seen || intent.seen`. Pending movies use the search candidate summary until the server returns its own. `canSave` means the watchlist is known and has fewer than ten projected movies. `requestSave` rejects no-ops: `Add +` on a projected movie, `Seen?` on a projected seen movie, and either action on an unsaved movie at the cap.
+- **Projection.** The watchlist view replays pending save intents over the confirmed watchlist. An absent movie is added with the intent's `seen` (since F006 the projected list is then sorted by release date, so it lands in its final position). A present movie becomes `seen = existing.seen || intent.seen`. Pending movies use the search candidate summary until the server returns its own. `canSave` means the watchlist is known and has fewer than ten projected movies. `requestSave` rejects no-ops: `Add +` on a projected movie, `Seen?` on a projected seen movie, and either action on an unsaved movie at the cap.
 
 The rollback rules follow from replay. A failed `Seen?` on a saved movie restores `Seen?`. A failed `Seen?` on an unsaved movie restores both buttons, unless an `Add +` for it is still pending or confirmed. A queued `Seen?` survives a failed `Add +` before it.
 
@@ -110,4 +110,4 @@ Use `make test`, `make lint`, `make test-integration`, `make test-e2e`, `npm --p
 
 Sanitized spans `http.watchlist.save`, `watchlist.save`, `http.profile.get`, and `profile.get` carry finite failure categories, including `missing_movie` and `watchlist_limit`, and never identities or titles.
 
-Deferred: the Watchlist screen and its sidebar entry, removing or un-seeing a movie, reordering, movie details/trailers, credits hydration for saved movies, cap prompts, and cross-tab sync.
+Deferred at F005 and delivered in [F006](watchlist.md): the Watchlist screen and its sidebar entry, and removing or un-seeing a movie. Still deferred: user reordering, movie details/trailers, credits hydration for saved movies, cap prompts, and cross-tab sync.
