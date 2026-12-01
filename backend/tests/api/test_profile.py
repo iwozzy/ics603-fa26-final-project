@@ -40,7 +40,7 @@ async def test_populated_profile_returns_both_lists(api: Api) -> None:
                                               'known_for_department': None, 'profile_image_url': None,
                                               'known_for': ['Alien']}]},
         'watchlist': {'limit': 10, 'movies': [{'provider': 'tmdb', 'provider_id': 1, 'title': 'Movie 1',
-                                               'release_year': 2013, 'poster_image_url': None,
+                                               'release_date': '2013-01-01', 'poster_image_url': None,
                                                'overview': None, 'seen': True}]},
     }
 

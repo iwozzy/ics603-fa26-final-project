@@ -1,3 +1,5 @@
+from datetime import date
+
 import httpx
 import pytest
 
@@ -42,7 +44,16 @@ async def test_success_and_empty_success_headers(api: Api, empty: bool) -> None:
     if empty:
         assert response.json()["movies"] == []
     else:
-        assert set(response.json()["movies"][0]) == {"provider", "provider_id", "title", "release_year", "poster_image_url", "overview"}
+        assert set(response.json()["movies"][0]) == {"provider", "provider_id", "title", "release_date", "poster_image_url", "overview"}
+
+
+@pytest.mark.parametrize(("released", "expected"), [(date(2013, 11, 8), "2013-11-08"), (None, None)])
+async def test_movie_release_date_replaces_year(api: Api, released: date | None, expected: str | None) -> None:
+    await api.client.post("/api/v1/guest-session")
+    api.movies.movies = (sample_movie(release_date=released),)
+    movie = (await api.client.get("/api/v1/movies/search", params={"query": "Tom"})).json()["movies"][0]
+    assert movie["release_date"] == expected
+    assert "release_year" not in movie
 
 
 @pytest.mark.parametrize("kind", ["missing", "blank", "long", "session", "quota", "storage", "provider", "timeout", "unhandled"])

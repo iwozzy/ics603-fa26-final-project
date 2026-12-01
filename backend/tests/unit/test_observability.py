@@ -1,4 +1,5 @@
 import json
+from datetime import date
 
 import httpx
 import logfire
@@ -292,7 +293,7 @@ async def test_watchlist_and_profile_spans_sanitize_identity_and_errors(monkeypa
         async def execute(self, context: GuestContext) -> ProfileSnapshot:
             if self.error:
                 raise self.error
-            movie = WatchlistMovie(CatalogProvider.TMDB, 122906, 'SENTINEL_TITLE', 2013, None, 'SENTINEL_OVERVIEW', True)
+            movie = WatchlistMovie(CatalogProvider.TMDB, 122906, 'SENTINEL_TITLE', date(2013, 1, 1), None, 'SENTINEL_OVERVIEW', True)
             return ProfileSnapshot(FollowingSnapshot((), 3), WatchlistSnapshot((movie,), 10))
     try:
         context = GuestContext(uuid4(), 'SENTINEL_IP')

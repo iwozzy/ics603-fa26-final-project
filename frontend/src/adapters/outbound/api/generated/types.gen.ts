@@ -62,9 +62,9 @@ export type MovieSearchCandidateResponse = {
      */
     provider_id: number;
     /**
-     * Release Year
+     * Release Date
      */
-    release_year: number | null;
+    release_date: string | null;
     /**
      * Title
      */
@@ -249,9 +249,9 @@ export type WatchlistMovieResponse = {
      */
     provider_id: number;
     /**
-     * Release Year
+     * Release Date
      */
-    release_year: number | null;
+    release_date: string | null;
     /**
      * Seen
      */

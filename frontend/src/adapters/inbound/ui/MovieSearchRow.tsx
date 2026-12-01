@@ -7,7 +7,7 @@ export function MovieSearchRow({ movie, actionGroup }: { movie: MovieSearchCandi
   const styles = useThemedStyles(createStyles);
   const [failed, setFailed] = useState(false);
   const overview = movie.overview?.replace(/\s+/g, ' ').trim();
-  const metadata = [movie.releaseYear, overview].filter(value => value !== null && value !== undefined && value !== '').join(' · ');
+  const metadata = [movie.releaseDate?.slice(0, 4) ?? null, overview].filter(value => value !== null && value !== undefined && value !== '').join(' · ');
   const usablePoster = movie.posterImageUrl && /^https?:\/\//.test(movie.posterImageUrl);
   return <View style={styles.row}>
     {usablePoster && !failed ? <Image testID="movie-search-poster" accessible={false} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" source={{ uri: movie.posterImageUrl! }} style={styles.poster} onError={() => setFailed(true)} /> :

@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import date
 
 from lumiere.domain.people import CatalogProvider
 
@@ -14,7 +15,7 @@ class WatchlistMovie:
     provider: CatalogProvider
     provider_id: int
     title: str
-    release_year: int | None
+    release_date: date | None
     poster_image_url: str | None
     overview: str | None
     seen: bool

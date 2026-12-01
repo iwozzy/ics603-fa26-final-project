@@ -114,7 +114,7 @@ test('missing movie rolls back without a profile read', async ({ page }) => {
   let reads = 0;
   page.on('request', r => { if (r.url().endsWith('/api/v1/profile') && r.method() === 'GET') reads++; });
   await page.route('**/api/v1/movies/search*', route => route.fulfill({ json: { query: 'Absent', movies: [
-    { provider: 'tmdb', provider_id: Number.MAX_SAFE_INTEGER, title: 'Absent Movie', release_year: null, poster_image_url: null, overview: null },
+    { provider: 'tmdb', provider_id: Number.MAX_SAFE_INTEGER, title: 'Absent Movie', release_date: null, poster_image_url: null, overview: null },
   ] } }));
   await open(page); await search(page, 'Absent');
   await row(page).hover();

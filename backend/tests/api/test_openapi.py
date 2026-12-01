@@ -70,7 +70,8 @@ def test_openapi_movie_contract(api: Api) -> None:
     assert set(operation['responses']) == {'200', '500'}
     assert [p['name'] for p in operation['parameters']] == ['query']
     candidate = document['components']['schemas']['MovieSearchCandidateResponse']
-    assert set(candidate['required']) == {'provider', 'provider_id', 'title', 'release_year', 'poster_image_url', 'overview'}
+    assert set(candidate['required']) == {'provider', 'provider_id', 'title', 'release_date', 'poster_image_url', 'overview'}
+    assert 'release_year' not in candidate['properties']
 
 
 def test_openapi_watchlist_and_profile_contracts(api: Api) -> None:
@@ -92,7 +93,8 @@ def test_openapi_watchlist_and_profile_contracts(api: Api) -> None:
     assert watchlist['properties']['limit']['const'] == 10
     assert watchlist['properties']['movies']['maxItems'] == 10
     movie = schemas[watchlist['properties']['movies']['items']['$ref'].rsplit('/', 1)[1]]
-    assert set(movie['properties']) == {'provider', 'provider_id', 'title', 'release_year', 'poster_image_url', 'overview', 'seen'}
+    assert set(movie['properties']) == {'provider', 'provider_id', 'title', 'release_date', 'poster_image_url', 'overview', 'seen'}
+    assert 'release_date' in movie['required']
     response = schemas['ProfileResponse']
     assert set(response['required']) == {'following', 'watchlist'}
     assert response['properties']['following']['$ref'].endswith('/FollowingResponse')

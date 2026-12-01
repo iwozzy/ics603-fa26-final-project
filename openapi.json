@@ -97,18 +97,17 @@
             "title": "Provider Id",
             "type": "integer"
           },
-          "release_year": {
+          "release_date": {
             "anyOf": [
               {
-                "maximum": 9999.0,
-                "minimum": 1.0,
-                "type": "integer"
+                "format": "date",
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Release Year"
+            "title": "Release Date"
           },
           "title": {
             "minLength": 1,
@@ -121,7 +120,7 @@
           "provider",
           "provider_id",
           "title",
-          "release_year",
+          "release_date",
           "poster_image_url",
           "overview"
         ],
@@ -473,18 +472,17 @@
             "title": "Provider Id",
             "type": "integer"
           },
-          "release_year": {
+          "release_date": {
             "anyOf": [
               {
-                "maximum": 9999.0,
-                "minimum": 1.0,
-                "type": "integer"
+                "format": "date",
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Release Year"
+            "title": "Release Date"
           },
           "seen": {
             "title": "Seen",
@@ -501,7 +499,7 @@
           "provider",
           "provider_id",
           "title",
-          "release_year",
+          "release_date",
           "poster_image_url",
           "overview",
           "seen"

@@ -2,8 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { movieResult } from '../../../test-utils/fakes/movie-search';
 import { MovieSearchRow } from './MovieSearchRow';
 
-test.each([[2013, 'First line\n second  line', '2013 · First line second line'], [null, ' Overview ', 'Overview'], [2013, null, '2013'], [null, null, null]] as const)('movie secondary metadata %s %s', async (releaseYear, overview, expected) => {
-  const movie = { ...movieResult('Long distinguishing title').movies[0], releaseYear, overview };
+test.each([['2013-02-03', 'First line\n second  line', '2013 · First line second line'], [null, ' Overview ', 'Overview'], ['2013-02-03', null, '2013'], [null, null, null]] as const)('movie secondary metadata %s %s', async (releaseDate, overview, expected) => {
+  const movie = { ...movieResult('Long distinguishing title').movies[0], releaseDate, overview };
   await render(<MovieSearchRow movie={movie} />);
   expect(screen.getByText(movie.title).props.numberOfLines).toBeUndefined();
   if (expected) {

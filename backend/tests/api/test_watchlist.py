@@ -5,7 +5,7 @@ from lumiere.main import create_app
 from tests.api.conftest import Api
 from tests.fakes.watchlist import sample_movie
 
-ABOUT_TIME = {'provider': 'tmdb', 'provider_id': 1, 'title': 'Movie 1', 'release_year': 2013,
+ABOUT_TIME = {'provider': 'tmdb', 'provider_id': 1, 'title': 'Movie 1', 'release_date': '2013-01-01',
               'poster_image_url': None, 'overview': None}
 
 

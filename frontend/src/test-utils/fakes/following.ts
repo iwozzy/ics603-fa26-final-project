@@ -9,7 +9,7 @@ import type { ProfileSnapshot } from '../../domain/profile';
 import type { MovieIdentity, WatchlistMovie, WatchlistSnapshot } from '../../domain/watchlist';
 export const person = (providerId = 4139): PersonSummary => ({ provider: 'tmdb', providerId, name: 'Person ' + providerId, knownForDepartment: null, profileImageUrl: null, knownFor: [] });
 export const snapshot = (...ids: number[]): FollowingSnapshot => ({ people: ids.map(person), limit: 3 });
-export const movie = (providerId = 122906): MovieSearchCandidate => ({ provider: 'tmdb', providerId, title: 'Movie ' + providerId, releaseYear: 2013, posterImageUrl: null, overview: null });
+export const movie = (providerId = 122906, releaseDate: string | null = '2013-01-01'): MovieSearchCandidate => ({ provider: 'tmdb', providerId, title: 'Movie ' + providerId, releaseDate, posterImageUrl: null, overview: null });
 /** Watchlist snapshot; a negative id means that movie is seen. */
 export const watchlist = (...ids: number[]): WatchlistSnapshot => ({ movies: ids.map((id): WatchlistMovie => ({ ...movie(Math.abs(id)), seen: id < 0 })), limit: 10 });
 export const profile = (following: FollowingSnapshot = snapshot(), saved: WatchlistSnapshot = watchlist()): ProfileSnapshot => ({ following, watchlist: saved });

@@ -39,9 +39,9 @@ class PostgresWatchlistRepository:
             select(MovieRow, WatchlistRow.seen)
             .join(WatchlistRow, WatchlistRow.movie_id == MovieRow.id)
             .where(WatchlistRow.profile_id == profile_id)
-            .order_by(WatchlistRow.saved_at.desc(), WatchlistRow.movie_id.desc()))
+            .order_by(MovieRow.release_date.desc().nulls_first(), MovieRow.title.asc(), WatchlistRow.movie_id.desc()))
         return tuple(WatchlistMovie(provider=CatalogProvider.TMDB, provider_id=row.tmdb_id, title=row.title,
-                                    release_year=row.release_date.year if row.release_date else None,
+                                    release_date=row.release_date,
                                     poster_image_url=poster_image_url(row.tmdb_poster_path),
                                     overview=row.overview, seen=seen)
                      for row, seen in rows.tuples())

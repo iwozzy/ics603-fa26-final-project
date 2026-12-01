@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Any, cast
 from uuid import uuid4
 
@@ -35,7 +36,7 @@ def ids(snapshot: WatchlistSnapshot) -> list[tuple[int, bool]]:
 
 async def test_add_saves_unseen_and_returns_snapshot(store: MemoryWatchlist, context: GuestContext) -> None:
     result = await SaveMovie(store).execute(identity(), False, context)
-    assert result == WatchlistSnapshot(movies=(WatchlistMovie(CatalogProvider.TMDB, 1, 'Movie 1', 2013, None, None, False),),
+    assert result == WatchlistSnapshot(movies=(WatchlistMovie(CatalogProvider.TMDB, 1, 'Movie 1', date(2013, 1, 1), None, None, False),),
                                        limit=10)
     assert GUEST_WATCHLIST_LIMIT == 10
     assert store.commits == 1
@@ -52,7 +53,8 @@ async def test_seen_after_add_marks_seen_without_reordering(store: MemoryWatchli
     await use_case.execute(identity(1), False, context)
     await use_case.execute(identity(2), False, context)
     result = await use_case.execute(identity(1), True, context)
-    assert ids(result) == [(2, False), (1, True)]
+    # Same release date: listed by title, and seen never moves a movie.
+    assert ids(result) == [(1, True), (2, False)]
 
 
 async def test_add_after_seen_keeps_seen(store: MemoryWatchlist, context: GuestContext) -> None:

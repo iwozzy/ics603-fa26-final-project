@@ -3,7 +3,7 @@ import { FakeSessions } from '../../../test-utils/fakes/following';
 import { HttpWatchlistRepository } from './watchlist-repository';
 import { mapWatchlistSnapshot } from './watchlist-mappers';
 
-const movie = { provider: 'tmdb', provider_id: 5, title: 'About Time', release_year: null, poster_image_url: null, overview: null, seen: true };
+const movie = { provider: 'tmdb', provider_id: 5, title: 'About Time', release_date: null, poster_image_url: null, overview: null, seen: true };
 const payload = { movies: [movie], limit: 10 };
 const signal = () => new AbortController().signal;
 const response = (body: unknown = payload, ok = true) => ({ ok, status: ok ? 200 : 500, json: async () => body }) as Response;
@@ -11,7 +11,7 @@ const response = (body: unknown = payload, ok = true) => ({ ok, status: ok ? 200
 test('watchlist POST sends exactly provider, provider_id and seen and maps the response', async () => {
   const fetcher = jest.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => response());
   const snapshot = await new HttpWatchlistRepository(fetcher, new FakeSessions()).save({ provider: 'tmdb', providerId: 5 }, true, signal());
-  expect(snapshot).toEqual({ limit: 10, movies: [{ provider: 'tmdb', providerId: 5, title: 'About Time', releaseYear: null, posterImageUrl: null, overview: null, seen: true }] });
+  expect(snapshot).toEqual({ limit: 10, movies: [{ provider: 'tmdb', providerId: 5, title: 'About Time', releaseDate: null, posterImageUrl: null, overview: null, seen: true }] });
   const [url, init] = fetcher.mock.calls[0];
   expect(url).toBe('/api/v1/watchlist');
   expect(init).toMatchObject({ method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' } });

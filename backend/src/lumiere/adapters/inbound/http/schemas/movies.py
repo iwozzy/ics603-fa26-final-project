@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -12,7 +13,7 @@ class MovieSearchCandidateResponse(BaseModel):
     provider: CatalogProvider
     provider_id: Annotated[int, Field(strict=True, gt=0, le=MAX_PROVIDER_ID)]
     title: Nonblank
-    release_year: Annotated[int, Field(strict=True, ge=1, le=9999)] | None
+    release_date: date | None
     poster_image_url: str | None
     overview: str | None
 

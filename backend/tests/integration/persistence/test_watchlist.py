@@ -78,7 +78,7 @@ async def test_add_reports_missing_movie(watchlist_uows: Factory) -> None:
     assert await rows(watchlist_uows) == []
 
 
-async def test_list_orders_newest_first_and_maps_fields(watchlist_uows: Factory) -> None:
+async def test_list_maps_fields(watchlist_uows: Factory) -> None:
     context = GuestContext(uuid4(), 'synthetic')
     async with watchlist_uows() as uow:
         uow.session.add(GuestProfileRow(id=context.profile_id))
@@ -92,16 +92,31 @@ async def test_list_orders_newest_first_and_maps_fields(watchlist_uows: Factory)
     result = await save.execute(identity(2), True, context)
     assert result == WatchlistSnapshot((
         WatchlistMovie(CatalogProvider.TMDB, 2, 'Undated', None, None, None, True),
-        WatchlistMovie(CatalogProvider.TMDB, 1, 'Dated', 2013, 'https://image.tmdb.org/t/p/w92/p.jpg', 'About it', False),
+        WatchlistMovie(CatalogProvider.TMDB, 1, 'Dated', date(2013, 9, 4), 'https://image.tmdb.org/t/p/w92/p.jpg',
+                       'About it', False),
     ), 10)
+
+
+async def test_list_orders_undated_first_then_newest_then_title_then_id(watchlist_uows: Factory) -> None:
+    context = GuestContext(uuid4(), 'synthetic')
+    seeded = ((1, 'Old', date(2013, 1, 1)), (2, 'Zed', date(2020, 5, 1)), (3, 'B', None), (4, 'Alpha', date(2020, 5, 1)),
+              (5, 'A', None), (6, 'Twin', date(2010, 1, 1)), (7, 'Twin', date(2010, 1, 1)))
     async with watchlist_uows() as uow:
-        await uow.session.execute(text("UPDATE watchlist SET saved_at = '2026-01-01T00:00:00Z'"))
+        uow.session.add(GuestProfileRow(id=context.profile_id))
+        await PostgresMoviesRepository(uow.session).upsert_batch(tuple(
+            sample_movie(i, title=title, release_date=released, provider_poster_path=None) for i, title, released in seeded))
         await uow.commit()
+    save = SaveMovie(watchlist_uows)
+    for i, _, _ in seeded:
+        await save.execute(identity(i), False, context)
     async with watchlist_uows() as uow:
-        # Equal timestamps fall back to movie_id DESC.
         listed = await uow.watchlist.list_movies(context.profile_id)
-        ids = (await uow.session.scalars(text("SELECT tmdb_id FROM movies ORDER BY id DESC"))).all()
-    assert [m.provider_id for m in listed] == list(ids)
+        twins = (await uow.session.scalars(text(
+            "SELECT tmdb_id FROM movies WHERE tmdb_id IN (6, 7) ORDER BY id DESC"))).all()
+    assert [m.title for m in listed] == ['A', 'B', 'Alpha', 'Zed', 'Old', 'Twin', 'Twin']
+    assert [m.provider_id for m in listed][5:] == list(twins)
+    assert [m.release_date for m in listed] == [None, None, date(2020, 5, 1), date(2020, 5, 1), date(2013, 1, 1),
+                                                date(2010, 1, 1), date(2010, 1, 1)]
 
 
 async def test_concurrent_saves_never_commit_eleventh(watchlist_uows: Factory) -> None:
