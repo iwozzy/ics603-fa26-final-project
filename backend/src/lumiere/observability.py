@@ -26,8 +26,10 @@ from lumiere.application.ports.following import (
 )
 from lumiere.application.ports.people import PeopleWriteEvent
 from lumiere.application.ports.persistence import WriteEvent
+from lumiere.application.ports.profile import GetProfilePort
 from lumiere.application.ports.search import MoviesSearch, PeopleSearch
 from lumiere.application.ports.timeline import ListTimelinePort
+from lumiere.application.ports.watchlist import SaveMoviePort
 from lumiere.application.use_cases.hydrate_filmography import HydrateFilmography
 from lumiere.domain.access import GuestContext
 from lumiere.domain.errors import (
@@ -35,16 +37,19 @@ from lumiere.domain.errors import (
     HydrationFailed,
     SearchFailed,
     TimelineFailed,
+    WatchlistFailed,
 )
 from lumiere.domain.filmography import PersonFilmography
 from lumiere.domain.following import FollowingSnapshot, PersonIdentity
 from lumiere.domain.movie_search import SearchMoviesResult
 from lumiere.domain.people import SearchPeopleResult
+from lumiere.domain.profile import ProfileSnapshot
 from lumiere.domain.timeline import TimelinePage, TimelineRequest
+from lumiere.domain.watchlist import MovieIdentity, WatchlistSnapshot
 
 _enabled = False
 _ALLOWED = {"selected_count", "invalid_count", "failure_category", "quota_outcome", "status_code", "correlation_id", "db.query.text", "event_kind", "outstanding", "in_flight", "attempt", "duration_ms"}
-_CATEGORIES = {"invalid_query", "quota", "bootstrap_quota", "session", "storage", "provider", "provider_response", "provider_oversize", "deadline", "cancelled", "missing_person", "follow_limit", "invalid_identity", "origin"} | TIMELINE_FAILURE_CATEGORIES
+_CATEGORIES = {"invalid_query", "quota", "bootstrap_quota", "session", "storage", "provider", "provider_response", "provider_oversize", "deadline", "cancelled", "missing_person", "follow_limit", "invalid_identity", "origin", "missing_movie", "watchlist_limit"} | TIMELINE_FAILURE_CATEGORIES
 
 _HYDRATION_PROVIDER_CATEGORIES = {
     "provider_status", "provider_transport", "provider_throttled", "provider_response",
@@ -142,6 +147,8 @@ def observe_services(services: HttpServices) -> HttpServices:
         follow_person=ObservedFollowPerson(services.follow_person),
         unfollow_person=ObservedUnfollowPerson(services.unfollow_person),
         list_timeline=ObservedListTimeline(services.list_timeline),
+        save_movie=ObservedSaveMovie(services.save_movie),
+        get_profile=ObservedGetProfile(services.get_profile),
     )
 
 
@@ -158,6 +165,8 @@ class HttpTelemetry:
             "/api/v1/people/search": "http.search",
             "/api/v1/guest-session": "http.bootstrap",
             "/api/v1/timeline": "http.timeline.list",
+            "/api/v1/profile": "http.profile.get",
+            "/api/v1/watchlist": "http.watchlist.save",
         }.get(scope["path"], "http.other")
         if scope["path"] == "/api/v1/following":
             name = {"GET": "http.following.list", "POST": "http.following.follow", "DELETE": "http.following.unfollow"}.get(scope["method"], "http.other")
@@ -293,6 +302,39 @@ class ObservedUnfollowPerson:
             try:
                 await self.inner.execute(identity, context)
             except (FollowingFailed, SearchFailed) as error:
+                attributes['failure_category'] = error.category if error.category in _CATEGORIES else 'internal'
+                raise
+            except TimeoutError:
+                attributes['failure_category'] = 'deadline'
+                raise
+
+
+
+class ObservedSaveMovie:
+    def __init__(self, inner: SaveMoviePort) -> None:
+        self.inner = inner
+
+    async def execute(self, identity: MovieIdentity, seen: bool, context: GuestContext) -> WatchlistSnapshot:
+        with safe_span('watchlist.save') as attributes:
+            try:
+                return await self.inner.execute(identity, seen, context)
+            except (WatchlistFailed, SearchFailed) as error:
+                attributes['failure_category'] = error.category if error.category in _CATEGORIES else 'internal'
+                raise
+            except TimeoutError:
+                attributes['failure_category'] = 'deadline'
+                raise
+
+
+class ObservedGetProfile:
+    def __init__(self, inner: GetProfilePort) -> None:
+        self.inner = inner
+
+    async def execute(self, context: GuestContext) -> ProfileSnapshot:
+        with safe_span('profile.get') as attributes:
+            try:
+                return await self.inner.execute(context)
+            except (FollowingFailed, WatchlistFailed, SearchFailed) as error:
                 attributes['failure_category'] = error.category if error.category in _CATEGORIES else 'internal'
                 raise
             except TimeoutError:

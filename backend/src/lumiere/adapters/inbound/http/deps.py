@@ -7,8 +7,10 @@ from lumiere.application.ports.following import (
     UnfollowPersonPort,
 )
 from lumiere.application.ports.guests import GuestIdentities
+from lumiere.application.ports.profile import GetProfilePort
 from lumiere.application.ports.search import MoviesSearch, PeopleSearch
 from lumiere.application.ports.timeline import ListTimelinePort
+from lumiere.application.ports.watchlist import SaveMoviePort
 
 
 @dataclass(frozen=True)
@@ -21,6 +23,8 @@ class HttpServices:
     follow_person: FollowPersonPort = field(kw_only=True)
     unfollow_person: UnfollowPersonPort = field(kw_only=True)
     list_timeline: ListTimelinePort = field(kw_only=True)
+    save_movie: SaveMoviePort = field(kw_only=True)
+    get_profile: GetProfilePort = field(kw_only=True)
     trusted_proxy_cidrs: tuple[str, ...] = ()
     ready: Callable[[], Awaitable[None]] | None = None
     search_cache_max_age_seconds: int = 300

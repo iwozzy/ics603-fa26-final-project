@@ -15,9 +15,11 @@ from lumiere.application.use_cases.following import (
     UnfollowPerson,
 )
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
+from lumiere.application.use_cases.profile import GetProfile
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
+from lumiere.application.use_cases.watchlist import SaveMovie
 from lumiere.bootstrap import AppContainer
 from lumiere.domain.access import CounterKey, GuestContext, UsagePolicy
 from lumiere.domain.errors import SearchFailed
@@ -31,8 +33,10 @@ from tests.fakes.movie_search import (
     FakeMoviesQueue,
 )
 from tests.fakes.people import ControlledPeoplePersistence
+from tests.fakes.profile import MemoryProfile
 from tests.fakes.search import FakeAdmission, FakeCatalog, FakeClock, FakePeopleQueue
 from tests.fakes.timeline import UnexpectedTimeline
+from tests.fakes.watchlist import MemoryWatchlist
 
 POLICY = UsagePolicy(*(100 for _ in range(10)))
 TOTAL = CounterKey("global", "all", "people_provider", "total")
@@ -60,6 +64,8 @@ def make_container(access: ControlledAccess, admission: UsageAdmissionService, p
         follow_person=FollowPerson(MemoryFollowing(), hydration),
         unfollow_person=UnfollowPerson(MemoryFollowing()),
         list_timeline=UnexpectedTimeline(),
+        save_movie=SaveMovie(MemoryWatchlist()),
+        get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())),
     )
     return AppContainer(services, httpx.AsyncClient(), cast(PoolRegistry, probe), admission, PeopleWriter(ControlledPeoplePersistence()), hydration, MoviesWriter(ControlledMoviesPersistence()))
 

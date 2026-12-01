@@ -23,9 +23,11 @@ from lumiere.application.use_cases.following import (
 )
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.hydrate_filmography import HydrateFilmography
+from lumiere.application.use_cases.profile import GetProfile
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
+from lumiere.application.use_cases.watchlist import SaveMovie
 from lumiere.bootstrap import AppContainer
 from lumiere.domain.access import CounterKey, GuestContext, UsagePolicy
 from lumiere.domain.errors import SearchFailed
@@ -40,8 +42,10 @@ from tests.fakes.movie_search import (
     FakeMoviesQueue,
 )
 from tests.fakes.people import ControlledPeoplePersistence
+from tests.fakes.profile import MemoryProfile
 from tests.fakes.search import FakeAdmission, FakeCatalog, FakeClock, sample_person
 from tests.fakes.timeline import UnexpectedTimeline
+from tests.fakes.watchlist import MemoryWatchlist
 
 POLICY = UsagePolicy(*(100 for _ in range(10)))
 TOTAL = CounterKey('global', 'all', 'people_provider', 'total')
@@ -113,6 +117,8 @@ def runtime(monkeypatch: pytest.MonkeyPatch, *, attempt_timeout: float = 5) -> R
         follow_person=FollowPerson(following, hydrator),
         unfollow_person=UnfollowPerson(following),
         list_timeline=UnexpectedTimeline(),
+        save_movie=SaveMovie(MemoryWatchlist()),
+        get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())),
     )
     container = AppContainer(services, client, pools, admission, writer, hydrator, MoviesWriter(ControlledMoviesPersistence()))
     return Runtime(container, clock, store, access, requests, tuple(dispose.values()), following)
