@@ -11,7 +11,7 @@ import { MoviesSearchContext } from '../adapters/inbound/ui/MoviesSearchContext'
 import { ProfileContext } from '../adapters/inbound/ui/ProfileContext';
 import { FakeSessions, profile, snapshot, watchlist } from './fakes/following';
 function startedProfileStore() {
-  const repository = { unfollow: async () => {}, get: async () => profile(), follow: async () => snapshot(), save: async () => watchlist() };
+  const repository = { unfollow: async () => {}, get: async () => profile(), follow: async () => snapshot(), save: async () => watchlist(), remove: async () => {}, setSeen: async () => {} };
   const store = new ProfileStore(new GetProfile(repository), new FollowPerson(repository), new UnfollowPerson(repository), new SaveMovie(repository), new FakeSessions());
   store.start();
   return store;

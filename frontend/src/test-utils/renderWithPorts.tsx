@@ -12,7 +12,7 @@ import { SearchPeople } from '../application/use-cases/search-people';
 import { PeopleSearchContext } from '../adapters/inbound/ui/PeopleSearchContext';
 export function portsWrapper(repository: PeopleSearchRepository) {
   const searchPeople = new SearchPeople(repository);
-  const profileRepository = { unfollow: async () => {}, get: async () => profile(), follow: async () => snapshot(), save: async () => watchlist() };
+  const profileRepository = { unfollow: async () => {}, get: async () => profile(), follow: async () => snapshot(), save: async () => watchlist(), remove: async () => {}, setSeen: async () => {} };
   const profileStore = new ProfileStore(new GetProfile(profileRepository), new FollowPerson(profileRepository), new UnfollowPerson(profileRepository), new SaveMovie(profileRepository), new FakeSessions());
   profileStore.start();
   return function Wrapper({ children }: PropsWithChildren) { return <PeopleSearchContext.Provider value={{ searchPeople }}><ProfileContext.Provider value={profileStore}>{children}</ProfileContext.Provider></PeopleSearchContext.Provider>; };

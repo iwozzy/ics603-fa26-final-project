@@ -26,8 +26,8 @@ test('profile and save use cases delegate identity, seen and cancellation', asyn
   const save = jest.fn(async (_identity: { provider: 'tmdb'; providerId: number }, _seen: boolean, _signal: AbortSignal) => profile.watchlist);
   expect(await new GetProfile({ get }).execute(signal)).toBe(profile);
   expect(get).toHaveBeenCalledWith(signal);
-  expect(await new SaveMovie({ save }).execute({ provider: 'tmdb', providerId: 5 }, true, signal)).toBe(profile.watchlist);
+  expect(await new SaveMovie({ save, remove: jest.fn(), setSeen: jest.fn() }).execute({ provider: 'tmdb', providerId: 5 }, true, signal)).toBe(profile.watchlist);
   expect(save).toHaveBeenCalledWith({ provider: 'tmdb', providerId: 5 }, true, signal);
   save.mockRejectedValueOnce(new Error('save'));
-  await expect(new SaveMovie({ save }).execute({ provider: 'tmdb', providerId: 5 }, false, signal)).rejects.toThrow('save');
+  await expect(new SaveMovie({ save, remove: jest.fn(), setSeen: jest.fn() }).execute({ provider: 'tmdb', providerId: 5 }, false, signal)).rejects.toThrow('save');
 });

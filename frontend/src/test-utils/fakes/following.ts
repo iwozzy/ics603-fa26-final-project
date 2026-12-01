@@ -27,6 +27,10 @@ export class DeferredFollowing implements FollowingRepository, ProfileRepository
   }
   follow(identity: PersonIdentity, signal: AbortSignal): Promise<FollowingSnapshot> { return new Promise((resolve, reject) => this.followCalls.push({ identity, signal, resolve, reject })); }
   save(identity: MovieIdentity, seen: boolean, signal: AbortSignal): Promise<WatchlistSnapshot> { return new Promise((resolve, reject) => this.saveCalls.push({ identity, seen, signal, resolve, reject })); }
+  readonly removeCalls: { identity: MovieIdentity; signal: AbortSignal; resolve(): void; reject(error: Error): void }[] = [];
+  readonly setSeenCalls: { identity: MovieIdentity; seen: boolean; signal: AbortSignal; resolve(): void; reject(error: Error): void }[] = [];
+  remove(identity: MovieIdentity, signal: AbortSignal): Promise<void> { return new Promise((resolve, reject) => this.removeCalls.push({ identity, signal, resolve, reject })); }
+  setSeen(identity: MovieIdentity, seen: boolean, signal: AbortSignal): Promise<void> { return new Promise((resolve, reject) => this.setSeenCalls.push({ identity, seen, signal, resolve, reject })); }
 }
 export class FakeSessions implements GuestSessionRepository {
   identityGeneration = 0;
