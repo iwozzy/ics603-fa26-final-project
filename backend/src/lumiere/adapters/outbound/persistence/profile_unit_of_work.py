@@ -22,7 +22,13 @@ class PostgresProfileUnitOfWork(PostgresUnitOfWork):
     @override
     async def __aenter__(self) -> Self:
         await super().__aenter__()
-        await self.session.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY'))
+        try:
+            await self.session.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY'))
+        except BaseException as error:
+            # `async with` skips __aexit__ when __aenter__ raises; apply the
+            # base cleanup (rollback/close, invalidate on cancel, storage error).
+            await self.__aexit__(type(error), error, error.__traceback__)
+            raise
         self.follows = PostgresFollowingRepository(self.session)
         self.watchlist = PostgresWatchlistRepository(self.session)
         return self
