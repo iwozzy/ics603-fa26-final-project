@@ -39,3 +39,5 @@ test.each(['empty', 'error'])('movie %s is silent and blank', async kind => {
   expect(screen.queryByText(/error|no results|try again/i)).toBeNull();
   expect(screen.getByRole('button', { name: 'Search' })).not.toBeBusy();
 });
+
+jest.mock('expo-router', () => ({ useFocusEffect: (effect: () => void) => { const React = jest.requireActual<typeof import('react')>('react'); React.useEffect(effect, [effect]); } }));
