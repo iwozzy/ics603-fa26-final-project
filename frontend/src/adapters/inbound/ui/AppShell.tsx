@@ -21,7 +21,8 @@ export function AppShell({ children }: PropsWithChildren) {
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   shell: { flex: 1, flexDirection: 'row', backgroundColor: colors.background }, narrow: { flexDirection: 'column' },
   sidebar: { width: 220, borderRightWidth: 1, borderColor: colors.divider, padding: 20, paddingTop: 36 },
-  topbar: { width: '100%', padding: 12, paddingTop: 16, borderRightWidth: 0, borderBottomWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  // Below ~370px the links wrap beneath the brand instead of scrolling the page sideways.
+  topbar: { width: '100%', padding: 12, paddingTop: 16, borderRightWidth: 0, borderBottomWidth: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', rowGap: 8 },
   brand: { fontSize: 32, fontWeight: '600', color: colors.body, marginBottom: 56 }, smallBrand: { fontSize: 23, marginBottom: 0 },
   links: { gap: 8 }, horizontal: { flexDirection: 'row', gap: 2 },
   link: { padding: 12, borderRadius: 12, fontSize: 17, color: colors.body }, current: { backgroundColor: colors.surface, fontWeight: '600' },
