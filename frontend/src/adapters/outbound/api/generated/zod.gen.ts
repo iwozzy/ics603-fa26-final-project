@@ -59,6 +59,14 @@ export const zFollowingResponse = z.object({
 });
 
 /**
+ * RemoveMovieRequest
+ */
+export const zRemoveMovieRequest = z.object({
+    provider: zCatalogProvider,
+    provider_id: z.int().gt(0).lte(9007199254740991)
+});
+
+/**
  * SaveMovieRequest
  */
 export const zSaveMovieRequest = z.object({

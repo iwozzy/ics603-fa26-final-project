@@ -29,7 +29,11 @@ from lumiere.application.ports.persistence import WriteEvent
 from lumiere.application.ports.profile import GetProfilePort
 from lumiere.application.ports.search import MoviesSearch, PeopleSearch
 from lumiere.application.ports.timeline import ListTimelinePort
-from lumiere.application.ports.watchlist import SaveMoviePort
+from lumiere.application.ports.watchlist import (
+    RemoveMoviePort,
+    SaveMoviePort,
+    SetMovieSeenPort,
+)
 from lumiere.application.use_cases.hydrate_filmography import HydrateFilmography
 from lumiere.domain.access import GuestContext
 from lumiere.domain.errors import (
@@ -148,6 +152,8 @@ def observe_services(services: HttpServices) -> HttpServices:
         unfollow_person=ObservedUnfollowPerson(services.unfollow_person),
         list_timeline=ObservedListTimeline(services.list_timeline),
         save_movie=ObservedSaveMovie(services.save_movie),
+        remove_movie=ObservedRemoveMovie(services.remove_movie),
+        set_movie_seen=ObservedSetMovieSeen(services.set_movie_seen),
         get_profile=ObservedGetProfile(services.get_profile),
     )
 
@@ -166,10 +172,11 @@ class HttpTelemetry:
             "/api/v1/guest-session": "http.bootstrap",
             "/api/v1/timeline": "http.timeline.list",
             "/api/v1/profile": "http.profile.get",
-            "/api/v1/watchlist": "http.watchlist.save",
         }.get(scope["path"], "http.other")
         if scope["path"] == "/api/v1/following":
             name = {"GET": "http.following.list", "POST": "http.following.follow", "DELETE": "http.following.unfollow"}.get(scope["method"], "http.other")
+        if scope["path"] == "/api/v1/watchlist":
+            name = {"POST": "http.watchlist.save", "DELETE": "http.watchlist.remove", "PATCH": "http.watchlist.set_seen"}.get(scope["method"], "http.other")
         with safe_span(name) as attributes:
             attributes["correlation_id"] = str(uuid4())
 
@@ -318,6 +325,38 @@ class ObservedSaveMovie:
         with safe_span('watchlist.save') as attributes:
             try:
                 return await self.inner.execute(identity, seen, context)
+            except (WatchlistFailed, SearchFailed) as error:
+                attributes['failure_category'] = error.category if error.category in _CATEGORIES else 'internal'
+                raise
+            except TimeoutError:
+                attributes['failure_category'] = 'deadline'
+                raise
+
+
+class ObservedRemoveMovie:
+    def __init__(self, inner: RemoveMoviePort) -> None:
+        self.inner = inner
+
+    async def execute(self, identity: MovieIdentity, context: GuestContext) -> None:
+        with safe_span('watchlist.remove') as attributes:
+            try:
+                await self.inner.execute(identity, context)
+            except (WatchlistFailed, SearchFailed) as error:
+                attributes['failure_category'] = error.category if error.category in _CATEGORIES else 'internal'
+                raise
+            except TimeoutError:
+                attributes['failure_category'] = 'deadline'
+                raise
+
+
+class ObservedSetMovieSeen:
+    def __init__(self, inner: SetMovieSeenPort) -> None:
+        self.inner = inner
+
+    async def execute(self, identity: MovieIdentity, seen: bool, context: GuestContext) -> None:
+        with safe_span('watchlist.set_seen') as attributes:
+            try:
+                await self.inner.execute(identity, seen, context)
             except (WatchlistFailed, SearchFailed) as error:
                 attributes['failure_category'] = error.category if error.category in _CATEGORIES else 'internal'
                 raise

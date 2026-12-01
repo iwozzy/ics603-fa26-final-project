@@ -133,6 +133,17 @@ export type ProfileResponse = {
 };
 
 /**
+ * RemoveMovieRequest
+ */
+export type RemoveMovieRequest = {
+    provider: CatalogProvider;
+    /**
+     * Provider Id
+     */
+    provider_id: number;
+};
+
+/**
  * SaveMovieRequest
  */
 export type SaveMovieRequest = {
@@ -488,6 +499,52 @@ export type ListTimelineResponses = {
 };
 
 export type ListTimelineResponse = ListTimelineResponses[keyof ListTimelineResponses];
+
+export type RemoveMovieData = {
+    body: RemoveMovieRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/watchlist';
+};
+
+export type RemoveMovieErrors = {
+    /**
+     * Watchlist failed
+     */
+    500: unknown;
+};
+
+export type RemoveMovieResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RemoveMovieResponse = RemoveMovieResponses[keyof RemoveMovieResponses];
+
+export type SetMovieSeenData = {
+    body: SaveMovieRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/watchlist';
+};
+
+export type SetMovieSeenErrors = {
+    /**
+     * Watchlist failed
+     */
+    500: unknown;
+};
+
+export type SetMovieSeenResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type SetMovieSeenResponse = SetMovieSeenResponses[keyof SetMovieSeenResponses];
 
 export type SaveMovieData = {
     body: SaveMovieRequest;

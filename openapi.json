@@ -254,6 +254,26 @@
         "title": "ProfileResponse",
         "type": "object"
       },
+      "RemoveMovieRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/CatalogProvider"
+          },
+          "provider_id": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 9007199254740991.0,
+            "title": "Provider Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "provider",
+          "provider_id"
+        ],
+        "title": "RemoveMovieRequest",
+        "type": "object"
+      },
       "SaveMovieRequest": {
         "additionalProperties": false,
         "properties": {
@@ -824,6 +844,50 @@
       }
     },
     "/api/v1/watchlist": {
+      "delete": {
+        "operationId": "removeMovie",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveMovieRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "500": {
+            "description": "Watchlist failed"
+          }
+        },
+        "summary": "Remove Movie"
+      },
+      "patch": {
+        "operationId": "setMovieSeen",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveMovieRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "500": {
+            "description": "Watchlist failed"
+          }
+        },
+        "summary": "Set Movie Seen"
+      },
       "post": {
         "operationId": "saveMovie",
         "requestBody": {

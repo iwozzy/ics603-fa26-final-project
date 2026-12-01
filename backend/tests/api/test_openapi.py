@@ -80,7 +80,7 @@ def test_openapi_watchlist_and_profile_contracts(api: Api) -> None:
     profile = document['paths']['/api/v1/profile']['get']
     assert save['operationId'] == 'saveMovie'
     assert profile['operationId'] == 'getProfile'
-    assert set(document['paths']['/api/v1/watchlist']) == {'post'}
+    assert set(document['paths']['/api/v1/watchlist']) == {'post', 'delete', 'patch'}
     for operation in (save, profile):
         assert set(operation['responses']) == {'200', '500'}
         assert 'content' not in operation['responses']['500']
@@ -99,3 +99,21 @@ def test_openapi_watchlist_and_profile_contracts(api: Api) -> None:
     assert set(response['required']) == {'following', 'watchlist'}
     assert response['properties']['following']['$ref'].endswith('/FollowingResponse')
     assert response['properties']['watchlist']['$ref'].endswith('/WatchlistResponse')
+
+
+def test_openapi_watchlist_mutation_contracts(api: Api) -> None:
+    document = create_app(api.services).openapi()
+    path = document['paths']['/api/v1/watchlist']
+    for method, operation_id, request in (('delete', 'removeMovie', 'RemoveMovieRequest'),
+                                          ('patch', 'setMovieSeen', 'SaveMovieRequest')):
+        op = path[method]
+        assert op['operationId'] == operation_id
+        assert set(op['responses']) == {'204', '500'}
+        assert 'content' not in op['responses']['204']
+        assert 'content' not in op['responses']['500']
+        assert op['requestBody']['required'] is True
+        assert op['requestBody']['content']['application/json']['schema']['$ref'].endswith('/' + request)
+    remove = document['components']['schemas']['RemoveMovieRequest']
+    assert set(remove['required']) == {'provider', 'provider_id'}
+    assert set(remove['properties']) == {'provider', 'provider_id'}
+    assert remove['additionalProperties'] is False

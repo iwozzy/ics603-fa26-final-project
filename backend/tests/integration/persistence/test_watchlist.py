@@ -15,7 +15,7 @@ from lumiere.adapters.outbound.persistence.profile_unit_of_work import (
 from lumiere.adapters.outbound.persistence.watchlist_unit_of_work import (
     PostgresWatchlistUnitOfWork,
 )
-from lumiere.application.use_cases.watchlist import SaveMovie
+from lumiere.application.use_cases.watchlist import RemoveMovie, SaveMovie, SetMovieSeen
 from lumiere.domain.access import GuestContext
 from lumiere.domain.errors import WatchlistFailed
 from lumiere.domain.people import CatalogProvider
@@ -141,6 +141,63 @@ async def test_mark_seen_at_cap_succeeds(watchlist_uows: Factory) -> None:
     assert len(result.movies) == 10
     assert next(m for m in result.movies if m.provider_id == 3).seen is True
     assert len(await rows(watchlist_uows)) == 10
+
+
+async def saved(factory: Factory) -> dict[int, tuple[datetime, bool]]:
+    async with factory() as uow:
+        rows = await uow.session.execute(text(
+            'SELECT m.tmdb_id, w.saved_at, w.seen FROM watchlist w JOIN movies m ON m.id = w.movie_id'))
+        return {tmdb_id: (saved_at, seen) for tmdb_id, saved_at, seen in rows.all()}
+
+
+async def test_remove_is_durable_repeatable_and_isolated(watchlist_uows: Factory) -> None:
+    first = await seed(watchlist_uows)
+    second = GuestContext(uuid4(), 'synthetic')
+    async with watchlist_uows() as uow:
+        uow.session.add(GuestProfileRow(id=second.profile_id))
+        await uow.commit()
+    save, remove = SaveMovie(watchlist_uows), RemoveMovie(watchlist_uows)
+    await save.execute(identity(1), False, first)
+    await save.execute(identity(1), True, second)
+    await remove.execute(identity(1), first)
+    await remove.execute(identity(1), first)
+    await remove.execute(identity(999), first)
+    async with watchlist_uows() as uow:
+        assert await uow.watchlist.list_movies(first.profile_id) == ()
+        assert [m.provider_id for m in await uow.watchlist.list_movies(second.profile_id)] == [1]
+
+
+async def test_set_seen_toggles_and_preserves_saved_at(watchlist_uows: Factory) -> None:
+    context = await seed(watchlist_uows)
+    save, set_seen = SaveMovie(watchlist_uows), SetMovieSeen(watchlist_uows)
+    await save.execute(identity(1), False, context)
+    await save.execute(identity(2), False, context)
+    before = await saved(watchlist_uows)
+    await set_seen.execute(identity(1), True, context)
+    assert (await saved(watchlist_uows))[1] == (before[1][0], True)
+    await set_seen.execute(identity(1), False, context)
+    await set_seen.execute(identity(1), False, context)
+    assert await saved(watchlist_uows) == before
+
+
+async def test_set_seen_never_inserts(watchlist_uows: Factory) -> None:
+    context = await seed(watchlist_uows)
+    set_seen = SetMovieSeen(watchlist_uows)
+    await set_seen.execute(identity(1), True, context)
+    await set_seen.execute(identity(999), True, context)
+    await set_seen.execute(identity(1), True, GuestContext(uuid4(), 'synthetic'))
+    assert await rows(watchlist_uows) == []
+
+
+async def test_remove_frees_a_slot_at_cap(watchlist_uows: Factory) -> None:
+    context = await seed(watchlist_uows)
+    save = SaveMovie(watchlist_uows)
+    for i in range(1, 11):
+        await save.execute(identity(i), False, context)
+    await RemoveMovie(watchlist_uows).execute(identity(3), context)
+    result = await save.execute(identity(11), False, context)
+    assert len(result.movies) == 10
+    assert 3 not in {m.provider_id for m in result.movies} and 11 in {m.provider_id for m in result.movies}
 
 
 async def test_profile_uow_is_repeatable_read_read_only(profile_uows: Callable[[], PostgresProfileUnitOfWork]) -> None:
