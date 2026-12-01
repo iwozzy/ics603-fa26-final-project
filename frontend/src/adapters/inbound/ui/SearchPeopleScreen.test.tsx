@@ -61,7 +61,7 @@ test('entering and returning to Search uses local follows without another list r
 test('wireframe copy and keyboard/pointer submission without typing dispatch', async () => {
   const repository = new DeferredRepository();
   await renderWithPorts(<SearchPeopleScreen />, repository);
-  for (const text of ['Cast & Crew', 'Example searches:', 'Timothée Chalamet (Actor)', 'Hayao Miyazaki (Director, Writer)', 'Autumn Durald Arkapaw (Cinematographer)']) expect(screen.queryByText(text)).not.toBeNull();
+  for (const text of ['Example searches:', 'Timothée Chalamet (Actor)', 'Hayao Miyazaki (Director, Writer)', 'Autumn Durald Arkapaw (Cinematographer)']) expect(screen.queryByText(text)).not.toBeNull();
   expect(screen.queryByText('Movies')).toBeNull(); expect(screen.queryByText(/Follow/)).toBeNull();
   const input = screen.getByPlaceholderText(placeholder);
   await fireEvent.changeText(input, 'A');

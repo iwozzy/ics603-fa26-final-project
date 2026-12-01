@@ -45,6 +45,33 @@ export type HttpValidationError = {
 };
 
 /**
+ * MovieSearchCandidateResponse
+ */
+export type MovieSearchCandidateResponse = {
+    /**
+     * Overview
+     */
+    overview: string | null;
+    /**
+     * Poster Image Url
+     */
+    poster_image_url: string | null;
+    provider: CatalogProvider;
+    /**
+     * Provider Id
+     */
+    provider_id: number;
+    /**
+     * Release Year
+     */
+    release_year: number | null;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
  * MovieSummaryResponse
  */
 export type MovieSummaryResponse = {
@@ -95,6 +122,20 @@ export type PersonResponse = {
      * Provider Id
      */
     provider_id: number;
+};
+
+/**
+ * SearchMoviesResponse
+ */
+export type SearchMoviesResponse = {
+    /**
+     * Movies
+     */
+    movies: Array<MovieSearchCandidateResponse>;
+    /**
+     * Query
+     */
+    query: string;
 };
 
 /**
@@ -256,6 +297,34 @@ export type BootstrapGuestSessionResponses = {
      */
     200: unknown;
 };
+
+export type SearchMoviesData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Query
+         */
+        query: string;
+    };
+    url: '/api/v1/movies/search';
+};
+
+export type SearchMoviesErrors = {
+    /**
+     * Search failed
+     */
+    500: unknown;
+};
+
+export type SearchMoviesResponses = {
+    /**
+     * Successful Response
+     */
+    200: SearchMoviesResponse;
+};
+
+export type SearchMoviesResponse2 = SearchMoviesResponses[keyof SearchMoviesResponses];
 
 export type SearchPeopleData = {
     body?: never;

@@ -1,7 +1,7 @@
-from dataclasses import dataclass
 from types import TracebackType
-from typing import Literal, Protocol, Self
+from typing import Protocol, Self
 
+from lumiere.application.ports.persistence import WriteEvent
 from lumiere.domain.people import PersonSummary
 
 
@@ -23,13 +23,7 @@ class PeopleUnitOfWorkFactory(Protocol):
 
 
 class PeoplePersistenceQueue(Protocol):
-    def enqueue(self, people: tuple[PersonSummary, ...]) -> bool: ...
+    def enqueue(self, people: tuple[PersonSummary, ...], /) -> bool: ...
 
 
-@dataclass(frozen=True)
-class PeopleWriteEvent:
-    kind: Literal['accepted', 'dropped', 'started', 'succeeded', 'retry', 'failed']
-    outstanding: int
-    in_flight: int
-    attempt: int = 0
-    duration_ms: int = 0
+PeopleWriteEvent = WriteEvent

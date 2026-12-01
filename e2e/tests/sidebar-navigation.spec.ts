@@ -57,11 +57,11 @@ for (const phase of ['completed', 'pending'] as const) {
       await expect(result).toContainText(person.name);
       await input.fill('');
       await expect(result).toHaveCount(0);
-      await expect(page.getByText('Example searches:')).toBeVisible();
+      await expect(page.getByRole('tabpanel', { name: 'Cast & Crew' }).getByText('Example searches:')).toBeVisible();
       await input.fill('Unsubmitted draft');
       await page.reload();
       await expect(input).toHaveValue('');
-      await expect(page.getByText('Example searches:')).toBeVisible();
+      await expect(page.getByRole('tabpanel', { name: 'Cast & Crew' }).getByText('Example searches:')).toBeVisible();
       expect(searches).toBe(1);
     } finally { completion.release(); }
   });

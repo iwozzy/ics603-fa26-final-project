@@ -1,3 +1,5 @@
+import { SearchMovies } from '../application/use-cases/search-movies';
+import { HttpMovieSearchRepository } from '../adapters/outbound/api/movie-search-repository';
 import { TimelineStore } from '../application/timeline-store';
 import { ListTimeline } from '../application/use-cases/list-timeline';
 import { HttpTimelineRepository } from '../adapters/outbound/api/timeline-repository';
@@ -14,5 +16,5 @@ export function createContainer(fetchImpl: typeof fetch) {
   const following = new HttpFollowingRepository(fetchImpl, sessions);
   const followingStore = new FollowingStore(new ListFollowing(following), new FollowPerson(following), new UnfollowPerson(following), sessions);
   const timelineStore = new TimelineStore(new ListTimeline(new HttpTimelineRepository(fetchImpl, sessions)), sessions);
-  return { followingStore, timelineStore, sessions, searchPeople: new SearchPeople(new HttpPeopleSearchRepository(fetchImpl, sessions)) };
+  return { searchMovies: new SearchMovies(new HttpMovieSearchRepository(fetchImpl, sessions)), followingStore, timelineStore, sessions, searchPeople: new SearchPeople(new HttpPeopleSearchRepository(fetchImpl, sessions)) };
 }

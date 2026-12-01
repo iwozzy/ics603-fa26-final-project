@@ -14,7 +14,7 @@ from lumiere.domain.timeline import (
 )
 
 _ELIGIBLE = """
-    EXISTS (
+    movies.release_date IS NOT NULL AND EXISTS (
         SELECT 1
         FROM credits
         JOIN follows ON follows.person_id = credits.person_id

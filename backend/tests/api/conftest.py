@@ -15,6 +15,7 @@ from lumiere.application.use_cases.following import (
 )
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.list_timeline import ListTimeline
+from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.domain.access import UsagePolicy
 from lumiere.domain.timeline import TimelineWindow
@@ -22,6 +23,7 @@ from lumiere.main import create_app
 from tests.fakes.access import MemoryAccess
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.hydration import RecordingFilmographyQueue
+from tests.fakes.movie_search import FakeMovieCatalog, FakeMoviesQueue, sample_movie
 from tests.fakes.search import (
     FakeAdmission,
     FakeCatalog,
@@ -41,6 +43,7 @@ class Api:
     following: MemoryFollowing
     access: MemoryAccess
     timeline: StubTimeline
+    movies: FakeMovieCatalog
 
 
 @pytest.fixture
@@ -51,8 +54,10 @@ async def api() -> AsyncIterator[Api]:
     following = MemoryFollowing()
     timeline = StubTimeline(TimelineWindow((), False, False, date(2026, 11, 26), None))
     sessions = GuestIdentityService(access, UsagePolicy(100,100,100,100,100,100,100,100,100,100))
+    movies = FakeMovieCatalog((sample_movie(release_date=date(2013, 6, 27), provider_poster_path='/a.jpg'),))
     services = HttpServices(
         SearchPeople(catalog, admission, FakeClock(), FakePeopleQueue()), sessions, b"synthetic-test-key",
+        search_movies=SearchMovies(movies, admission, FakeClock(), FakeMoviesQueue()),
         list_following=ListFollowing(following),
         follow_person=FollowPerson(following, RecordingFilmographyQueue()),
         unfollow_person=UnfollowPerson(following),
@@ -60,4 +65,4 @@ async def api() -> AsyncIterator[Api]:
     )
     app = create_app(services)
     async with LifespanManager(app), httpx.AsyncClient(transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="https://app.test") as client:
-        yield Api(client, catalog, admission, services, following, access, timeline)
+        yield Api(client, catalog, admission, services, following, access, timeline, movies)

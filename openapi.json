@@ -64,6 +64,70 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "MovieSearchCandidateResponse": {
+        "properties": {
+          "overview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overview"
+          },
+          "poster_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster Image Url"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/CatalogProvider"
+          },
+          "provider_id": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 9007199254740991.0,
+            "title": "Provider Id",
+            "type": "integer"
+          },
+          "release_year": {
+            "anyOf": [
+              {
+                "maximum": 9999.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Year"
+          },
+          "title": {
+            "minLength": 1,
+            "pattern": "[^\\s\\uFEFF]",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "provider_id",
+          "title",
+          "release_year",
+          "poster_image_url",
+          "overview"
+        ],
+        "title": "MovieSearchCandidateResponse",
+        "type": "object"
+      },
       "MovieSummaryResponse": {
         "properties": {
           "id": {
@@ -173,6 +237,30 @@
           "known_for"
         ],
         "title": "PersonResponse",
+        "type": "object"
+      },
+      "SearchMoviesResponse": {
+        "properties": {
+          "movies": {
+            "items": {
+              "$ref": "#/components/schemas/MovieSearchCandidateResponse"
+            },
+            "maxItems": 7,
+            "title": "Movies",
+            "type": "array"
+          },
+          "query": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query",
+          "movies"
+        ],
+        "title": "SearchMoviesResponse",
         "type": "object"
       },
       "SearchPeopleResponse": {
@@ -415,6 +503,38 @@
           }
         },
         "summary": "Bootstrap"
+      }
+    },
+    "/api/v1/movies/search": {
+      "get": {
+        "operationId": "searchMovies",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "query",
+            "required": true,
+            "schema": {
+              "title": "Query",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchMoviesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "500": {
+            "description": "Search failed"
+          }
+        },
+        "summary": "Search"
       }
     },
     "/api/v1/people/search": {

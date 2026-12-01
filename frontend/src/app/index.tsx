@@ -1,2 +1,2 @@
-import SearchPeopleScreen from '../adapters/inbound/ui/SearchPeopleScreen';
-export default SearchPeopleScreen;
+import SearchScreen from '../adapters/inbound/ui/SearchScreen';
+export default SearchScreen;

@@ -81,7 +81,7 @@ class MovieRow(Base):
     title: Mapped[str] = mapped_column(Text, nullable=False)
     overview: Mapped[str | None] = mapped_column(Text)
     tmdb_poster_path: Mapped[str | None] = mapped_column(Text)
-    release_date: Mapped[date] = mapped_column(Date, nullable=False)
+    release_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     tmdb_last_credits_hydration: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (

@@ -187,3 +187,45 @@ async def test_movies_and_credits_enforce_catalog_constraints(
 
     async with uows() as uow:
         await (await uow.session.connection()).run_sync(verify_constraints)
+
+
+def nullable_release_date_revision() -> Script:
+    scripts = ScriptDirectory(str(Path(__file__).parents[3] / "migrations"))
+    revision = scripts.get_revision("0011_nullable_movie_release_date")
+    assert revision is not None
+    assert revision.down_revision == "0010_movies_credits"
+    return revision
+
+
+def release_date_nullable(connection: Connection) -> bool:
+    return next(
+        column["nullable"] for column in inspect(connection).get_columns("movies")
+        if column["name"] == "release_date"
+    )
+
+
+async def test_release_date_nullable_roundtrip(
+    uows: Callable[[], PostgresAccessUnitOfWork],
+) -> None:
+    revision = nullable_release_date_revision()
+
+    def roundtrip(session: Session) -> None:
+        connection = session.connection()
+        with Operations.context(MigrationContext.configure(connection)):
+            connection.execute(text("INSERT INTO movies(tmdb_id, title) VALUES (1, 'Undated')"))
+            assert release_date_nullable(connection) is True
+
+            with pytest.raises(IntegrityError), connection.begin_nested():
+                revision.module.downgrade()
+            assert connection.execute(text("SELECT tmdb_id, title, release_date FROM movies")).one() == (
+                1, "Undated", None,
+            )
+
+            connection.execute(text("DELETE FROM movies WHERE tmdb_id = 1"))
+            revision.module.downgrade()
+            assert release_date_nullable(connection) is False
+            revision.module.upgrade()
+            assert release_date_nullable(connection) is True
+
+    async with uows() as uow:
+        await uow.session.run_sync(roundtrip)
