@@ -1,3 +1,10 @@
+import { ProfileStore } from '../../application/profile-store';
+import { FollowPerson } from '../../application/use-cases/follow-person';
+import { GetProfile } from '../../application/use-cases/get-profile';
+import { RemoveMovie } from '../../application/use-cases/remove-movie';
+import { SaveMovie } from '../../application/use-cases/save-movie';
+import { SetMovieSeen } from '../../application/use-cases/set-movie-seen';
+import { UnfollowPerson } from '../../application/use-cases/unfollow-person';
 import type { FollowingRepository } from '../../application/ports/following-repository';
 import type { GuestSessionRepository } from '../../application/ports/guest-session-repository';
 import type { ProfileRepository } from '../../application/ports/profile-repository';
@@ -40,4 +47,9 @@ export class FakeSessions implements GuestSessionRepository {
   invalidate(): void {}
   subscribeIdentityCreated(listener: (generation: number) => void): () => void { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
   createGuest(): void { this.identityGeneration++; for (const listener of this.listeners) listener(this.identityGeneration); }
+}
+/** A profile store whose every port is backed by one fake repository. */
+export function profileStoreFor(fake: FollowingRepository & ProfileRepository & WatchlistRepository, sessions: GuestSessionRepository = new FakeSessions()): ProfileStore {
+  return new ProfileStore(new GetProfile(fake), new FollowPerson(fake), new UnfollowPerson(fake), new SaveMovie(fake),
+    new RemoveMovie(fake), new SetMovieSeen(fake), sessions);
 }

@@ -2,19 +2,14 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react-n
 import { Platform } from 'react-native';
 import { SearchResults } from './SearchResults';
 import { ProfileContext } from './ProfileContext';
-import { ProfileStore } from '../../../application/profile-store';
-import { FollowPerson } from '../../../application/use-cases/follow-person';
-import { UnfollowPerson } from '../../../application/use-cases/unfollow-person';
-import { GetProfile } from '../../../application/use-cases/get-profile';
-import { SaveMovie } from '../../../application/use-cases/save-movie';
-import { DeferredFollowing, FakeSessions, person, snapshot } from '../../../test-utils/fakes/following';
+import { DeferredFollowing, person, profileStoreFor, snapshot } from '../../../test-utils/fakes/following';
 
 beforeEach(() => { jest.replaceProperty(Platform, 'OS', 'web'); });
 afterEach(() => { jest.restoreAllMocks(); });
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 async function setup(ids = [1, 2, 3, 4], saved: number[] | null = []) {
   const fake = new DeferredFollowing();
-  const store = new ProfileStore(new GetProfile(fake), new FollowPerson(fake), new UnfollowPerson(fake), new SaveMovie(fake), new FakeSessions());
+  const store = profileStoreFor(fake);
   store.start();
   if (saved) { fake.profileCalls[0].resolve(snapshot(...saved)); await flush(); }
   const view = await render(<ProfileContext.Provider value={store}><SearchResults people={ids.map(person)} resultSetKey="Tom" /></ProfileContext.Provider>);

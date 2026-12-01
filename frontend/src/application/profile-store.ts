@@ -1,16 +1,21 @@
 import { personKey, type FollowingSnapshot } from '../domain/following';
 import type { MovieSearchCandidate } from '../domain/movie-search';
 import type { PersonSummary } from '../domain/people';
-import { movieKey, type WatchlistMovie, type WatchlistSnapshot } from '../domain/watchlist';
+import { compareWatchlistMovies, movieKey, type MovieIdentity, type WatchlistMovie, type WatchlistSnapshot } from '../domain/watchlist';
 import type { GuestSessionRepository } from './ports/guest-session-repository';
 import type { FollowPerson } from './use-cases/follow-person';
 import type { GetProfile } from './use-cases/get-profile';
+import type { RemoveMovie } from './use-cases/remove-movie';
 import type { SaveMovie } from './use-cases/save-movie';
+import type { SetMovieSeen } from './use-cases/set-movie-seen';
 import type { UnfollowPerson } from './use-cases/unfollow-person';
 
 type Phase = 'idle' | 'loading' | 'ready' | 'failed';
 interface FollowingIntent { readonly id: number; readonly kind: 'follow' | 'unfollow'; readonly person: PersonSummary; }
-interface SaveIntent { readonly id: number; readonly movie: MovieSearchCandidate; readonly seen: boolean; }
+type WatchlistIntent =
+  | { readonly id: number; readonly kind: 'save'; readonly movie: MovieSearchCandidate; readonly seen: boolean }
+  | { readonly id: number; readonly kind: 'remove'; readonly movie: MovieIdentity }
+  | { readonly id: number; readonly kind: 'setSeen'; readonly movie: MovieIdentity; readonly seen: boolean };
 
 export interface FollowingViewState {
   readonly confirmed: FollowingSnapshot | null;
@@ -50,9 +55,9 @@ export class ProfileStore {
   private unsubscribeIdentity?: () => void;
   private reading?: { controller: AbortController; promise: Promise<void>; following: number; watchlist: number };
   private readonly following: Lane<FollowingSnapshot, FollowingIntent> = { confirmed: null, phase: 'idle', revision: 0, intents: [] };
-  private readonly watchlist: Lane<WatchlistSnapshot, SaveIntent> = { confirmed: null, phase: 'idle', revision: 0, intents: [] };
+  private readonly watchlist: Lane<WatchlistSnapshot, WatchlistIntent> = { confirmed: null, phase: 'idle', revision: 0, intents: [] };
   private nextIntentId = 0;
-  constructor(private readonly getProfile: GetProfile, private readonly follow: FollowPerson, private readonly unfollow: UnfollowPerson, private readonly save: SaveMovie, private readonly sessions: GuestSessionRepository) { this.identityGeneration = sessions.identityGeneration; }
+  constructor(private readonly getProfile: GetProfile, private readonly follow: FollowPerson, private readonly unfollow: UnfollowPerson, private readonly save: SaveMovie, private readonly removeMovie: RemoveMovie, private readonly setMovieSeen: SetMovieSeen, private readonly sessions: GuestSessionRepository) { this.identityGeneration = sessions.identityGeneration; }
   getSnapshot = (): ProfileViewState => this.state;
   subscribe = (listener: () => void): (() => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
 
@@ -147,7 +152,18 @@ export class ProfileStore {
     const existing = view.movies.find(m => movieKey(m) === movieKey(movie));
     // Seen implies saved; neither action can be undone, so repeats are no-ops.
     if (existing ? !seen || existing.seen : !view.canSave) return false;
-    return this.accept(this.watchlist, { id: this.nextIntentId++, movie, seen }, this.drainWatchlist);
+    return this.accept(this.watchlist, { id: this.nextIntentId++, kind: 'save', movie, seen }, this.drainWatchlist);
+  };
+  requestRemove = (movie: MovieIdentity): boolean => {
+    const view = this.state.watchlist;
+    if (!this.active || !view.confirmed || !view.movies.some(m => movieKey(m) === movieKey(movie))) return false;
+    return this.accept(this.watchlist, { id: this.nextIntentId++, kind: 'remove', movie }, this.drainWatchlist);
+  };
+  requestSetSeen = (movie: MovieIdentity, seen: boolean): boolean => {
+    const view = this.state.watchlist;
+    const existing = view.movies.find(m => movieKey(m) === movieKey(movie));
+    if (!this.active || !view.confirmed || !existing || existing.seen === seen) return false;
+    return this.accept(this.watchlist, { id: this.nextIntentId++, kind: 'setSeen', movie, seen }, this.drainWatchlist);
   };
   private accept<S, I>(lane: Lane<S, I>, intent: I, drain: () => Promise<void>): boolean {
     lane.revision++;
@@ -163,8 +179,19 @@ export class ProfileStore {
       return previous && { ...previous, people: previous.people.filter(p => personKey(p) !== personKey(intent.person)) };
     });
   });
-  private drainWatchlist = (): Promise<void> => this.drain(this.watchlist, this.drainWatchlist,
-    (intent, signal) => this.save.execute(intent.movie, intent.seen, signal));
+  private drainWatchlist = (): Promise<void> => this.drain(this.watchlist, this.drainWatchlist, (intent, signal) => {
+    if (intent.kind === 'save') return this.save.execute(intent.movie, intent.seen, signal);
+    const key = movieKey(intent.movie);
+    // Empty 204s: apply the change to whatever is confirmed when the request settles.
+    if (intent.kind === 'remove') return this.removeMovie.execute(intent.movie, signal).then(() => {
+      const previous = this.watchlist.confirmed;
+      return previous && { ...previous, movies: previous.movies.filter(m => movieKey(m) !== key) };
+    });
+    return this.setMovieSeen.execute(intent.movie, intent.seen, signal).then(() => {
+      const previous = this.watchlist.confirmed;
+      return previous && { ...previous, movies: previous.movies.map(m => movieKey(m) === key ? { ...m, seen: intent.seen } : m) };
+    });
+  });
   private async drain<S, I extends { readonly id: number }>(lane: Lane<S, I>, again: () => Promise<void>, send: (intent: I, signal: AbortSignal) => Promise<S | null>): Promise<void> {
     if (!this.active || lane.sending || !lane.intents.length) return;
     const intent = lane.intents[0];
@@ -214,15 +241,26 @@ export class ProfileStore {
   }
   private watchlistView(): WatchlistViewState {
     const { confirmed, phase, intents } = this.watchlist;
-    const movies = [...(confirmed?.movies ?? [])];
+    let movies = [...(confirmed?.movies ?? [])];
     const pending = new Map<string, WatchlistMovie>();
     for (const intent of intents) {
       const key = movieKey(intent.movie);
       const index = movies.findIndex(m => movieKey(m) === key);
-      if (index < 0) movies.unshift({ ...intent.movie, seen: intent.seen });
-      else movies[index] = { ...movies[index], seen: movies[index].seen || intent.seen };
-      pending.set(key, movies[index < 0 ? 0 : index]);
+      if (intent.kind === 'remove') {
+        movies = movies.filter(m => movieKey(m) !== key);
+        pending.delete(key);
+      } else if (intent.kind === 'setSeen') {
+        if (index < 0) continue;
+        movies[index] = { ...movies[index], seen: intent.seen };
+        if (pending.has(key)) pending.set(key, movies[index]);
+      } else {
+        if (index < 0) movies.push({ ...intent.movie, seen: intent.seen });
+        else movies[index] = { ...movies[index], seen: movies[index].seen || intent.seen };
+        pending.set(key, movies[index < 0 ? movies.length - 1 : index]);
+      }
     }
+    // Same order as the server, so pending saves land where they will stay.
+    movies.sort(compareWatchlistMovies);
     return { confirmed, pending: [...pending.values()], movies, phase, canSave: confirmed !== null && movies.length < confirmed.limit };
   }
 }

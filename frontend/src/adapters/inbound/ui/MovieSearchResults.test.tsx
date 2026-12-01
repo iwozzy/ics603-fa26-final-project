@@ -1,13 +1,8 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { Platform } from 'react-native';
-import { ProfileStore } from '../../../application/profile-store';
-import { FollowPerson } from '../../../application/use-cases/follow-person';
-import { GetProfile } from '../../../application/use-cases/get-profile';
-import { SaveMovie } from '../../../application/use-cases/save-movie';
-import { UnfollowPerson } from '../../../application/use-cases/unfollow-person';
 import type { MovieSearchCandidate } from '../../../domain/movie-search';
 import type { WatchlistSnapshot } from '../../../domain/watchlist';
-import { DeferredFollowing, FakeSessions, movie, profile, snapshot, watchlist } from '../../../test-utils/fakes/following';
+import { DeferredFollowing, movie, profile, profileStoreFor, snapshot, watchlist } from '../../../test-utils/fakes/following';
 import { movieResult } from '../../../test-utils/fakes/movie-search';
 import { MovieSearchResults } from './MovieSearchResults';
 import { ProfileContext } from './ProfileContext';
@@ -18,7 +13,7 @@ const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve()
 const pointer = (pointerType = 'touch') => ({ pointerType, clientX: 0, clientY: 0, pointerId: 1 });
 async function setup(movies: readonly MovieSearchCandidate[] = [movie(1), movie(2)], saved: WatchlistSnapshot | null = watchlist()) {
   const fake = new DeferredFollowing();
-  const store = new ProfileStore(new GetProfile(fake), new FollowPerson(fake), new UnfollowPerson(fake), new SaveMovie(fake), new FakeSessions());
+  const store = profileStoreFor(fake);
   store.start();
   if (saved) { fake.profileCalls[0].resolve(profile(snapshot(), saved)); await flush(); }
   const view = await render(<ProfileContext.Provider value={store}><MovieSearchResults movies={movies} resultSetKey="query" /></ProfileContext.Provider>);
