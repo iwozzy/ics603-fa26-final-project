@@ -1,5 +1,6 @@
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
 import { gate, nav } from '../support/timeline.ts';
+import { profileJson } from '../support/profile.ts';
 const tab = (page: Page, name: string) => page.getByRole('tab', { name });
 const people = (page: Page) => page.getByRole('textbox', { name: 'Search people' });
 const movies = (page: Page) => page.getByRole('textbox', { name: 'Search movies' });
@@ -57,9 +58,10 @@ for (const phase of ['completed', 'pending'] as const) test('independent tabs re
 
 test('test_background_follow_cannot_restore_focus_in_hidden_people_pane', async ({ page, request }) => {
   const completion = gate(); let followingStarted = false;
+  await page.route('**/api/v1/profile', route => route.fulfill({ json: profileJson() }));
   await page.route('**/api/v1/following', async route => {
     if (route.request().method() === 'POST') { followingStarted = true; await completion.wait; await route.fulfill({ status: 500, body: '' }); }
-    else await route.fulfill({ json: { people: [], limit: 3 } });
+    else await route.continue();
   });
   try {
     await page.goto('/'); await people(page).fill('Focus'); await people(page).press('Enter');
@@ -87,7 +89,7 @@ test('test_background_follow_cannot_restore_focus_in_hidden_people_pane', async 
 });
 
 test('touch selection resets on tab departure while following remains', async ({ page }) => {
-  await page.route('**/api/v1/following', route => route.fulfill({ json: { people: [], limit: 3 } }));
+  await page.route('**/api/v1/profile', route => route.fulfill({ json: profileJson() }));
   await page.goto('/'); await people(page).fill('Touch'); await people(page).press('Enter');
   const row = page.getByTestId('search-result-0'); await expect(row).toBeVisible();
   const send = async (type: string) => row.getByText('Tom Skerritt', { exact: true }).dispatchEvent(type, { pointerType: 'touch', pointerId: 1, clientX: 10, clientY: 10 });

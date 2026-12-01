@@ -125,6 +125,29 @@ export type PersonResponse = {
 };
 
 /**
+ * ProfileResponse
+ */
+export type ProfileResponse = {
+    following: FollowingResponse;
+    watchlist: WatchlistResponse;
+};
+
+/**
+ * SaveMovieRequest
+ */
+export type SaveMovieRequest = {
+    provider: CatalogProvider;
+    /**
+     * Provider Id
+     */
+    provider_id: number;
+    /**
+     * Seen
+     */
+    seen: boolean;
+};
+
+/**
  * SearchMoviesResponse
  */
 export type SearchMoviesResponse = {
@@ -206,6 +229,51 @@ export type ValidationError = {
      * Error Type
      */
     type: string;
+};
+
+/**
+ * WatchlistMovieResponse
+ */
+export type WatchlistMovieResponse = {
+    /**
+     * Overview
+     */
+    overview: string | null;
+    /**
+     * Poster Image Url
+     */
+    poster_image_url: string | null;
+    provider: CatalogProvider;
+    /**
+     * Provider Id
+     */
+    provider_id: number;
+    /**
+     * Release Year
+     */
+    release_year: number | null;
+    /**
+     * Seen
+     */
+    seen: boolean;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * WatchlistResponse
+ */
+export type WatchlistResponse = {
+    /**
+     * Limit
+     */
+    limit: 10;
+    /**
+     * Movies
+     */
+    movies: Array<WatchlistMovieResponse>;
 };
 
 export type UnfollowPersonData = {
@@ -354,6 +422,29 @@ export type SearchPeopleResponses = {
 
 export type SearchPeopleResponse2 = SearchPeopleResponses[keyof SearchPeopleResponses];
 
+export type GetProfileData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/profile';
+};
+
+export type GetProfileErrors = {
+    /**
+     * Profile failed
+     */
+    500: unknown;
+};
+
+export type GetProfileResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileResponse;
+};
+
+export type GetProfileResponse = GetProfileResponses[keyof GetProfileResponses];
+
 export type ListTimelineData = {
     body?: never;
     path?: never;
@@ -397,3 +488,26 @@ export type ListTimelineResponses = {
 };
 
 export type ListTimelineResponse = ListTimelineResponses[keyof ListTimelineResponses];
+
+export type SaveMovieData = {
+    body: SaveMovieRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/watchlist';
+};
+
+export type SaveMovieErrors = {
+    /**
+     * Watchlist failed
+     */
+    500: unknown;
+};
+
+export type SaveMovieResponses = {
+    /**
+     * Successful Response
+     */
+    200: WatchlistResponse;
+};
+
+export type SaveMovieResponse = SaveMovieResponses[keyof SaveMovieResponses];

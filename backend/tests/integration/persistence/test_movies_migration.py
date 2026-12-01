@@ -54,9 +54,14 @@ async def test_movies_migration_roundtrip_preserves_existing_data(
     followed_at = datetime(2026, 10, 3, tzinfo=UTC)
     release_date = date(2026, 8, 20)
 
+    watchlist = ScriptDirectory(str(Path(__file__).parents[3] / "migrations")).get_revision("0012_watchlist")
+    assert watchlist is not None
+
     def roundtrip(session: Session) -> None:
         connection = session.connection()
         with Operations.context(MigrationContext.configure(connection)):
+            # The later watchlist table references movies; peel it off first.
+            watchlist.module.downgrade()
             revision.module.downgrade()
             old_tables = set(inspect(connection).get_table_names())
             old_people_columns = {column["name"] for column in inspect(connection).get_columns("people")}
@@ -143,6 +148,7 @@ async def test_movies_migration_roundtrip_preserves_existing_data(
             )
             assert connection.scalar(text("SELECT count FROM usage_counters")) == 7
             revision.module.upgrade()
+            watchlist.module.upgrade()
 
     async with uows() as uow:
         await uow.session.run_sync(roundtrip)

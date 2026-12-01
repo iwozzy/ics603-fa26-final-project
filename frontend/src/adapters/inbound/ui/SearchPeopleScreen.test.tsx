@@ -3,12 +3,13 @@ import { DeferredRepository, result } from '../../../test-utils/fakes/people-sea
 import { renderWithPorts } from '../../../test-utils/renderWithPorts';
 import SearchPeopleScreen from './SearchPeopleScreen';
 import { PersonRow } from './PersonRow';
-import { FollowingContext } from './FollowingContext';
+import { ProfileContext } from './ProfileContext';
 import { PeopleSearchContext } from './PeopleSearchContext';
-import { FollowingStore } from '../../../application/following-store';
+import { ProfileStore } from '../../../application/profile-store';
 import { FollowPerson } from '../../../application/use-cases/follow-person';
 import { UnfollowPerson } from '../../../application/use-cases/unfollow-person';
-import { ListFollowing } from '../../../application/use-cases/list-following';
+import { GetProfile } from '../../../application/use-cases/get-profile';
+import { SaveMovie } from '../../../application/use-cases/save-movie';
 import { SearchPeople } from '../../../application/use-cases/search-people';
 import { DeferredFollowing, FakeSessions, snapshot } from '../../../test-utils/fakes/following';
 const placeholder = 'Search for actors, directors, or creative team to follow';
@@ -37,13 +38,13 @@ test.each(['completed', 'pending'])('a %s search survives leaving and returning 
 
 test('entering and returning to Search uses local follows without another list request', async () => {
   const following = new DeferredFollowing();
-  const store = new FollowingStore(new ListFollowing(following), new FollowPerson(following), new UnfollowPerson(following), new FakeSessions());
+  const store = new ProfileStore(new GetProfile(following), new FollowPerson(following), new UnfollowPerson(following), new SaveMovie(following), new FakeSessions());
   store.start();
-  following.listCalls[0].resolve(snapshot(4139));
+  following.profileCalls[0].resolve(snapshot(4139));
   await act(async () => { await store.refresh(); });
   const repository = new DeferredRepository();
   const searchPeople = new SearchPeople(repository);
-  const content = <PeopleSearchContext.Provider value={{ searchPeople }}><FollowingContext.Provider value={store}><SearchPeopleScreen /></FollowingContext.Provider></PeopleSearchContext.Provider>;
+  const content = <PeopleSearchContext.Provider value={{ searchPeople }}><ProfileContext.Provider value={store}><SearchPeopleScreen /></ProfileContext.Provider></PeopleSearchContext.Provider>;
   try {
     for (let entry = 0; entry < 2; entry++) {
       const view = await render(content);
@@ -52,7 +53,7 @@ test('entering and returning to Search uses local follows without another list r
         await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
         await act(() => repository.calls[entry].resolve(result('Tom')));
         expect(screen.getByRole('status')).toBeTruthy();
-        expect(following.listCalls).toHaveLength(1);
+        expect(following.profileCalls).toHaveLength(1);
       } finally { await view.unmount(); }
     }
   } finally { store.stop(); }

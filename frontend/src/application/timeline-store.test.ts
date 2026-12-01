@@ -1,11 +1,12 @@
 import type { MovieSummary, TimelineAnchor, TimelinePage } from '../domain/timeline';
 import { DeferredFollowing, FakeSessions, person, snapshot } from '../test-utils/fakes/following';
 import { DeferredTimeline } from '../test-utils/fakes/timeline';
-import { FollowingStore } from './following-store';
+import { ProfileStore } from './profile-store';
 import { initialTimelineState, TimelineStore } from './timeline-store';
 import { FollowPerson } from './use-cases/follow-person';
-import { ListFollowing } from './use-cases/list-following';
+import { GetProfile } from './use-cases/get-profile';
 import { ListTimeline } from './use-cases/list-timeline';
+import { SaveMovie } from './use-cases/save-movie';
 import { UnfollowPerson } from './use-cases/unfollow-person';
 
 const saved: TimelineAnchor = { releaseDate: '2022-08-03', id: 123, offset: -37 };
@@ -427,17 +428,17 @@ test('subscriptions_timers_and_following_changes_do_not_refresh_the_route', asyn
     unsubscribe();
     const unsubscribeRemount = store.subscribe(() => {});
     const following = new DeferredFollowing();
-    const followingStore = new FollowingStore(
-      new ListFollowing(following), new FollowPerson(following), new UnfollowPerson(following), sessions,
+    const followingStore = new ProfileStore(
+      new GetProfile(following), new FollowPerson(following), new UnfollowPerson(following), new SaveMovie(following), sessions,
     );
     followingStore.start();
-    following.listCalls[0].resolve(snapshot());
+    following.profileCalls[0].resolve(snapshot());
     await Promise.resolve();
     expect(followingStore.requestFollow(person(19))).toBe(true);
     await Promise.resolve();
     following.followCalls[0].resolve(snapshot(19));
     await Promise.resolve();
-    expect(followingStore.getSnapshot().confirmed?.people).toEqual([person(19)]);
+    expect(followingStore.getSnapshot().following.confirmed?.people).toEqual([person(19)]);
     jest.advanceTimersByTime(60_000);
     await store.enter();
     expect(repository.calls).toHaveLength(1);

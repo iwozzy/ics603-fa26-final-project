@@ -28,7 +28,7 @@ export default function SearchMoviesScreen({ active = true }: { active?: boolean
       {state.phase === 'initial' || busy ? <View style={styles.examples}>
         <Text style={styles.examplesTitle}>Example searches:</Text>
         <Text style={styles.example}>Type a movie title</Text>
-      </View> : <View style={styles.results}><MovieSearchResults movies={state.movies} resultSetKey={state.submittedQuery} /></View>}
+      </View> : <View style={styles.results}><MovieSearchResults active={active} movies={state.movies} resultSetKey={state.submittedQuery} /></View>}
     </View>
   </ScrollView>;
 }

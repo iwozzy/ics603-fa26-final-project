@@ -14,8 +14,10 @@ from lumiere.application.use_cases.following import (
     UnfollowPerson,
 )
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
+from lumiere.application.use_cases.profile import GetProfile
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
+from lumiere.application.use_cases.watchlist import SaveMovie
 from lumiere.domain.access import GuestContext, UsagePolicy
 from lumiere.domain.errors import SearchFailed, TimelineFailed
 from lumiere.domain.timeline import TimelinePage, TimelineRequest
@@ -24,7 +26,9 @@ from tests.fakes.access import MemoryAccess
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.hydration import RecordingFilmographyQueue
 from tests.fakes.movie_search import FakeMovieCatalog, FakeMoviesQueue, sample_movie
-from tests.fakes.search import FakeAdmission, FakeClock, FakePeopleQueue
+from tests.fakes.profile import MemoryProfile
+from tests.fakes.search import FakeAdmission, FakeCatalog, FakeClock, FakePeopleQueue
+from tests.fakes.watchlist import MemoryWatchlist
 
 
 class RejectedTimeline:
@@ -45,7 +49,7 @@ async def test_sanitized_correlated_boundary_spans(monkeypatch: pytest.MonkeyPat
     async with httpx.AsyncClient(base_url="https://provider.test", transport=httpx.MockTransport(lambda _: httpx.Response(200, json={"results": [{"id": 1, "name": "SENTINEL_PAYLOAD"}, {"id": False, "name": "invalid"}]}))) as provider:
         catalog = TMDBPeopleCatalog(provider, report=telemetry.record_catalog_counts)
         policy = UsagePolicy(100,100,100,100,100,100,100,100,100,100)
-        services = HttpServices(SearchPeople(catalog, admission, FakeClock(), FakePeopleQueue()), GuestIdentityService(MemoryAccess(), policy), b"synthetic-key", search_movies=SearchMovies(FakeMovieCatalog((sample_movie(title="SENTINEL_TITLE", overview="SENTINEL_OVERVIEW", poster_image_url="https://image.test/SENTINEL_PATH"),)), admission, FakeClock(), FakeMoviesQueue()), list_following=ListFollowing(MemoryFollowing()), follow_person=FollowPerson(MemoryFollowing(), RecordingFilmographyQueue()), unfollow_person=UnfollowPerson(MemoryFollowing()), list_timeline=RejectedTimeline())
+        services = HttpServices(SearchPeople(catalog, admission, FakeClock(), FakePeopleQueue()), GuestIdentityService(MemoryAccess(), policy), b"synthetic-key", search_movies=SearchMovies(FakeMovieCatalog((sample_movie(title="SENTINEL_TITLE", overview="SENTINEL_OVERVIEW", poster_image_url="https://image.test/SENTINEL_PATH"),)), admission, FakeClock(), FakeMoviesQueue()), list_following=ListFollowing(MemoryFollowing()), follow_person=FollowPerson(MemoryFollowing(), RecordingFilmographyQueue()), unfollow_person=UnfollowPerson(MemoryFollowing()), list_timeline=RejectedTimeline(), save_movie=SaveMovie(MemoryWatchlist()), get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())))
         app = create_app(telemetry.observe_services(services))
         telemetry.instrument_http(app)
         async with httpx.AsyncClient(base_url="https://app.test", transport=httpx.ASGITransport(app=app)) as client:
@@ -252,5 +256,86 @@ async def test_hydration_telemetry_sanitizes_events_and_fetch_failures(
         assert attributes['filmography.hydrate']['failure_category'] == 'quota'
         encoded = json.dumps(attributes)
         assert 'SENTINEL' not in encoded and '4139' not in encoded and str(context.profile_id) not in encoded
+    finally:
+        telemetry.configure_observability(False)
+
+
+@pytest.mark.parametrize('category', ['missing_movie', 'watchlist_limit', 'invalid_identity', 'session', 'storage', 'deadline'])
+async def test_watchlist_and_profile_spans_sanitize_identity_and_errors(monkeypatch: pytest.MonkeyPatch, category: str) -> None:
+    from uuid import uuid4
+
+    import lumiere.observability as telemetry
+    from lumiere.domain.access import GuestContext
+    from lumiere.domain.errors import WatchlistFailed
+    from lumiere.domain.following import FollowingSnapshot
+    from lumiere.domain.people import CatalogProvider
+    from lumiere.domain.profile import ProfileSnapshot
+    from lumiere.domain.watchlist import (
+        MovieIdentity,
+        WatchlistMovie,
+        WatchlistSnapshot,
+    )
+
+    exporter = InMemorySpanExporter()
+    logfire.configure(send_to_logfire=False, console=False, inspect_arguments=False, additional_span_processors=[SimpleSpanProcessor(exporter)])
+    monkeypatch.setattr(telemetry, '_configure_export', lambda: True)
+    telemetry.configure_observability(True)
+
+    class Save:
+        async def execute(self, identity: MovieIdentity, seen: bool, context: GuestContext) -> WatchlistSnapshot:
+            raise WatchlistFailed(category)
+
+    class Profile:
+        def __init__(self, error: Exception | None) -> None:
+            self.error = error
+
+        async def execute(self, context: GuestContext) -> ProfileSnapshot:
+            if self.error:
+                raise self.error
+            movie = WatchlistMovie(CatalogProvider.TMDB, 122906, 'SENTINEL_TITLE', 2013, None, 'SENTINEL_OVERVIEW', True)
+            return ProfileSnapshot(FollowingSnapshot((), 3), WatchlistSnapshot((movie,), 10))
+    try:
+        context = GuestContext(uuid4(), 'SENTINEL_IP')
+        with pytest.raises(WatchlistFailed):
+            await telemetry.ObservedSaveMovie(Save()).execute(MovieIdentity(CatalogProvider.TMDB, 122906), True, context)
+        await telemetry.ObservedGetProfile(Profile(None)).execute(context)
+        with pytest.raises(SearchFailed):
+            await telemetry.ObservedGetProfile(Profile(SearchFailed('storage'))).execute(context)
+        spans = exporter.get_finished_spans()
+        assert {s.name for s in spans} >= {'watchlist.save', 'profile.get'}
+        attributes = [dict(s.attributes or {}) for s in spans]
+        assert any(a.get('failure_category') == category for a in attributes)
+        assert any(a.get('failure_category') == 'storage' for a in attributes)
+        encoded = json.dumps(attributes)
+        assert 'SENTINEL' not in encoded and '122906' not in encoded and str(context.profile_id) not in encoded
+    finally:
+        telemetry.configure_observability(False)
+
+
+async def test_http_spans_name_watchlist_and_profile(monkeypatch: pytest.MonkeyPatch) -> None:
+    import lumiere.observability as telemetry
+
+    exporter = InMemorySpanExporter()
+    logfire.configure(send_to_logfire=False, console=False, inspect_arguments=False, additional_span_processors=[SimpleSpanProcessor(exporter)])
+    monkeypatch.setattr(telemetry, '_configure_export', lambda: True)
+    telemetry.configure_observability(True)
+    admission = FakeAdmission()
+    policy = UsagePolicy(100,100,100,100,100,100,100,100,100,100)
+    following = MemoryFollowing()
+    services = HttpServices(SearchPeople(FakeCatalog(), admission, FakeClock(), FakePeopleQueue()), GuestIdentityService(MemoryAccess(), policy), b'synthetic-key', search_movies=SearchMovies(FakeMovieCatalog(), admission, FakeClock(), FakeMoviesQueue()), list_following=ListFollowing(following), follow_person=FollowPerson(following, RecordingFilmographyQueue()), unfollow_person=UnfollowPerson(following), list_timeline=RejectedTimeline(), save_movie=SaveMovie(MemoryWatchlist()), get_profile=GetProfile(MemoryProfile(following, MemoryWatchlist())))
+    app = create_app(telemetry.observe_services(services))
+    telemetry.instrument_http(app)
+    try:
+        async with httpx.AsyncClient(base_url='https://app.test', transport=httpx.ASGITransport(app=app)) as client:
+            await client.post('/api/v1/guest-session')
+            assert (await client.get('/api/v1/profile')).status_code == 200
+            assert (await client.post('/api/v1/watchlist', json={'provider': 'tmdb', 'provider_id': 122906, 'seen': False})).status_code == 500
+            assert (await client.post('/api/v1/watchlist', json={'provider': 'tmdb', 'provider_id': 122906, 'seen': 'SENTINEL'})).status_code == 500
+        spans = {s.name: [] for s in exporter.get_finished_spans()}
+        for span in exporter.get_finished_spans():
+            spans[span.name].append(dict(span.attributes or {}))
+        assert {'http.profile.get', 'profile.get', 'http.watchlist.save', 'watchlist.save'} <= set(spans)
+        assert [a.get('failure_category') for a in spans['http.watchlist.save']] == ['session', 'invalid_identity']
+        assert 'SENTINEL' not in json.dumps(spans) and '122906' not in json.dumps(spans)
     finally:
         telemetry.configure_observability(False)

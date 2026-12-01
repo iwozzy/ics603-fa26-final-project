@@ -10,8 +10,10 @@ from lumiere.application.ports.following import (
     UnfollowPersonPort,
 )
 from lumiere.application.ports.guests import GuestIdentities
+from lumiere.application.ports.profile import GetProfilePort
 from lumiere.application.ports.search import MoviesSearch, PeopleSearch
 from lumiere.application.ports.timeline import ListTimelinePort
+from lumiere.application.ports.watchlist import SaveMoviePort
 from lumiere.main import create_app
 
 
@@ -23,6 +25,8 @@ def export() -> None:
         follow_person=cast(FollowPersonPort, None),
         unfollow_person=cast(UnfollowPersonPort, None),
         list_timeline=cast(ListTimelinePort, None),
+        save_movie=cast(SaveMoviePort, None),
+        get_profile=cast(GetProfilePort, None),
     )
     document = create_app(services).openapi()
     path = Path(__file__).resolve().parents[2] / "openapi.json"

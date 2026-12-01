@@ -25,10 +25,16 @@ from lumiere.adapters.outbound.persistence.people_unit_of_work import (
     PostgresPeopleUnitOfWork,
 )
 from lumiere.adapters.outbound.persistence.pools import PoolRegistry
+from lumiere.adapters.outbound.persistence.profile_unit_of_work import (
+    PostgresProfileUnitOfWork,
+)
 from lumiere.adapters.outbound.persistence.timeline_unit_of_work import (
     PostgresTimelineUnitOfWork,
 )
 from lumiere.adapters.outbound.persistence.unit_of_work import PostgresAccessUnitOfWork
+from lumiere.adapters.outbound.persistence.watchlist_unit_of_work import (
+    PostgresWatchlistUnitOfWork,
+)
 from lumiere.application.filmography_hydrator import FilmographyHydrator
 from lumiere.application.movies_writer import MoviesWriter
 from lumiere.application.people_writer import PeopleWriter
@@ -40,9 +46,11 @@ from lumiere.application.use_cases.following import (
 )
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.list_timeline import ListTimeline
+from lumiere.application.use_cases.profile import GetProfile
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
+from lumiere.application.use_cases.watchlist import SaveMovie
 from lumiere.config import Settings
 from lumiere.observability import (
     ObservedFilmographyCatalog,
@@ -140,6 +148,12 @@ def build_container(settings: Settings) -> AppContainer:
     def following_uows() -> PostgresFollowingUnitOfWork:
         return PostgresFollowingUnitOfWork(application.sessions)
 
+    def watchlist_uows() -> PostgresWatchlistUnitOfWork:
+        return PostgresWatchlistUnitOfWork(application.sessions)
+
+    def profile_uows() -> PostgresProfileUnitOfWork:
+        return PostgresProfileUnitOfWork(application.sessions)
+
     def timeline_uows() -> PostgresTimelineUnitOfWork:
         return PostgresTimelineUnitOfWork(application.sessions)
 
@@ -174,5 +188,7 @@ def build_container(settings: Settings) -> AppContainer:
         follow_person=FollowPerson(following_uows, hydrator),
         unfollow_person=UnfollowPerson(following_uows),
         list_timeline=ListTimeline(timeline_uows, Base64TimelineCursorCodec()),
+        save_movie=SaveMovie(watchlist_uows),
+        get_profile=GetProfile(profile_uows),
     )
     return AppContainer(observe_services(services), client, pools, admission, people_writer, hydrator, movies_writer)

@@ -1,0 +1,78 @@
+from dataclasses import replace
+from types import TracebackType
+from typing import Self
+from uuid import UUID
+
+from lumiere.application.ports.watchlist import WatchlistRepository
+from lumiere.domain.people import CatalogProvider
+from lumiere.domain.watchlist import MovieIdentity, WatchlistMovie
+
+
+def sample_movie(provider_id: int) -> WatchlistMovie:
+    return WatchlistMovie(CatalogProvider.TMDB, provider_id, f'Movie {provider_id}', 2013, None, None, False)
+
+
+class MemoryWatchlist:
+    def __init__(self) -> None:
+        self.profiles: set[UUID] = set()
+        self.movies: dict[int, WatchlistMovie] = {}
+        self.memberships: dict[tuple[UUID, int], tuple[int, bool]] = {}
+        self.operations: list[str] = []
+        self.commits = 0
+        self.rollbacks = 0
+        self.sequence = 0
+
+    def __call__(self) -> 'MemoryWatchlistTransaction':
+        return MemoryWatchlistTransaction(self)
+
+
+class MemoryWatchlistTransaction:
+    def __init__(self, store: MemoryWatchlist) -> None:
+        self.store = store
+        self.memberships = dict(store.memberships)
+        self.watchlist: WatchlistRepository = self
+        self.committed = False
+
+    async def __aenter__(self) -> Self:
+        self.store.operations.append('enter')
+        return self
+
+    async def __aexit__(self, exc_type: type[BaseException] | None,
+                        exc: BaseException | None, tb: TracebackType | None) -> None:
+        if not self.committed:
+            await self.rollback()
+
+    async def commit(self) -> None:
+        self.store.operations.append('commit')
+        self.store.memberships = dict(self.memberships)
+        self.store.commits += 1
+        self.committed = True
+
+    async def rollback(self) -> None:
+        self.store.operations.append('rollback')
+        self.store.rollbacks += 1
+
+    async def lock_profile(self, profile_id: UUID) -> bool:
+        self.store.operations.append('lock_profile')
+        return profile_id in self.store.profiles
+
+    async def add(self, profile_id: UUID, identity: MovieIdentity, seen: bool) -> bool:
+        self.store.operations.append('add')
+        movie_id = next((key for key, movie in self.store.movies.items()
+                         if (movie.provider, movie.provider_id) == (identity.provider, identity.provider_id)), None)
+        if movie_id is None:
+            return False
+        existing = self.memberships.get((profile_id, movie_id))
+        if existing is None:
+            self.store.sequence += 1
+            self.memberships[profile_id, movie_id] = (self.store.sequence, seen)
+        else:
+            self.memberships[profile_id, movie_id] = (existing[0], existing[1] or seen)
+        return True
+
+    async def list_movies(self, profile_id: UUID) -> tuple[WatchlistMovie, ...]:
+        self.store.operations.append('list_movies')
+        rows = sorted(((sequence, movie_id, seen) for (owner, movie_id), (sequence, seen) in self.memberships.items()
+                       if owner == profile_id), reverse=True)
+        return tuple(replace(self.store.movies[movie_id], seen=seen)
+                     for _, movie_id, seen in rows)

@@ -3,6 +3,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -109,3 +110,11 @@ class CreditRow(Base):
     credit_order: Mapped[int | None]
     credit_department: Mapped[str | None] = mapped_column(Text)
     credit_job: Mapped[str | None] = mapped_column(Text)
+
+
+class WatchlistRow(Base):
+    __tablename__ = 'watchlist'
+    profile_id: Mapped[UUID] = mapped_column(ForeignKey('guest_profiles.id'), primary_key=True)
+    movie_id: Mapped[int] = mapped_column(BigInteger, ForeignKey('movies.id'), primary_key=True)
+    saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text('clock_timestamp()'))
+    seen: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text('false'))

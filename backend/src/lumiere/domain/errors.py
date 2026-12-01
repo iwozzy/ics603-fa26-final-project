@@ -10,6 +10,12 @@ class FollowingFailed(Exception):
         super().__init__(category)
 
 
+class WatchlistFailed(Exception):
+    def __init__(self, category: str) -> None:
+        self.category = category
+        super().__init__(category)
+
+
 class HydrationFailed(Exception):
     def __init__(self, category: str, *, retryable: bool = False) -> None:
         self.category = category

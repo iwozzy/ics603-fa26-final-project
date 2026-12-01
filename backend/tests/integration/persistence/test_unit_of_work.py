@@ -37,7 +37,7 @@ async def test_uncommitted_exit_rolls_back(uows: Callable[[], PostgresAccessUnit
         tables = [table for table in tables if table != "alembic_version"]
         assert set(tables) == {
             "guest_profiles", "guest_credentials", "usage_counters", "usage_flush_checkpoints",
-            "people", "follows", "movies", "credits",
+            "people", "follows", "movies", "credits", "watchlist",
         }
         assert set(Base.metadata.tables) == set(tables)
 

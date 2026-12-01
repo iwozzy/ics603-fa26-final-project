@@ -15,7 +15,9 @@ from lumiere.adapters.inbound.http.routers.v1.following import following_router
 from lumiere.adapters.inbound.http.routers.v1.guest_session import session_router
 from lumiere.adapters.inbound.http.routers.v1.movies import movies_router
 from lumiere.adapters.inbound.http.routers.v1.people import people_router
+from lumiere.adapters.inbound.http.routers.v1.profile import profile_router
 from lumiere.adapters.inbound.http.routers.v1.timeline import timeline_router
+from lumiere.adapters.inbound.http.routers.v1.watchlist import watchlist_router
 
 
 def create_app(services: HttpServices) -> FastAPI:
@@ -23,6 +25,8 @@ def create_app(services: HttpServices) -> FastAPI:
     app.include_router(people_router(services))
     app.include_router(movies_router(services))
     app.include_router(following_router(services))
+    app.include_router(watchlist_router(services))
+    app.include_router(profile_router(services))
     app.include_router(timeline_router(services))
     app.include_router(session_router(services))
     app.add_exception_handler(RequestValidationError, validation_failure)  # type: ignore[arg-type]
@@ -46,6 +50,8 @@ def create_app(services: HttpServices) -> FastAPI:
         ("/api/v1/movies/search", ("get",)),
         ("/api/v1/people/search", ("get",)),
         ("/api/v1/following", ("get", "post", "delete")),
+        ("/api/v1/watchlist", ("post",)),
+        ("/api/v1/profile", ("get",)),
         ("/api/v1/timeline", ("get",)),
     ):
         for method in methods:

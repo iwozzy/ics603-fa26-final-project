@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { gate, nav, region, settledLayout, visibleAnchor, wheel } from '../support/timeline.ts';
+import { profileJson } from '../support/profile.ts';
 
 test('sidebar returns reuse the timeline and preserve its viewport before refresh completes', async ({ page }) => {
   const films = Array.from({ length: 80 }, (_, index) => ({
@@ -11,7 +12,7 @@ test('sidebar returns reuse the timeline and preserve its viewport before refres
   await page.route('**/api/v1/guest-session', route => route.fulfill({
     status: 204, headers: { 'X-Lumiere-Guest-Created': 'false' },
   }));
-  await page.route('**/api/v1/following', route => route.fulfill({ json: { people: [], limit: 3 } }));
+  await page.route('**/api/v1/profile', route => route.fulfill({ json: profileJson() }));
   await page.route('**/api/v1/timeline*', async route => {
     const anchor = Number(new URL(route.request().url()).searchParams.get('anchor_id'));
     const index = films.findIndex(movie => movie.id === anchor);

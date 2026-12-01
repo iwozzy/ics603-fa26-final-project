@@ -71,3 +71,29 @@ def test_openapi_movie_contract(api: Api) -> None:
     assert [p['name'] for p in operation['parameters']] == ['query']
     candidate = document['components']['schemas']['MovieSearchCandidateResponse']
     assert set(candidate['required']) == {'provider', 'provider_id', 'title', 'release_year', 'poster_image_url', 'overview'}
+
+
+def test_openapi_watchlist_and_profile_contracts(api: Api) -> None:
+    document = create_app(api.services).openapi()
+    save = document['paths']['/api/v1/watchlist']['post']
+    profile = document['paths']['/api/v1/profile']['get']
+    assert save['operationId'] == 'saveMovie'
+    assert profile['operationId'] == 'getProfile'
+    assert set(document['paths']['/api/v1/watchlist']) == {'post'}
+    for operation in (save, profile):
+        assert set(operation['responses']) == {'200', '500'}
+        assert 'content' not in operation['responses']['500']
+    schemas = document['components']['schemas']
+    request = schemas['SaveMovieRequest']
+    assert set(request['required']) == {'provider', 'provider_id', 'seen'}
+    assert request['additionalProperties'] is False
+    assert request['properties']['seen']['type'] == 'boolean'
+    watchlist = schemas['WatchlistResponse']
+    assert watchlist['properties']['limit']['const'] == 10
+    assert watchlist['properties']['movies']['maxItems'] == 10
+    movie = schemas[watchlist['properties']['movies']['items']['$ref'].rsplit('/', 1)[1]]
+    assert set(movie['properties']) == {'provider', 'provider_id', 'title', 'release_year', 'poster_image_url', 'overview', 'seen'}
+    response = schemas['ProfileResponse']
+    assert set(response['required']) == {'following', 'watchlist'}
+    assert response['properties']['following']['$ref'].endswith('/FollowingResponse')
+    assert response['properties']['watchlist']['$ref'].endswith('/WatchlistResponse')

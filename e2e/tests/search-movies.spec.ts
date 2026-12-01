@@ -24,7 +24,9 @@ test('movie fixture order, explicit Enter/icon, paste and optional poster', asyn
   await expect(row(page, 5).getByTestId('movie-search-poster-placeholder')).toBeVisible();
   await expect(input(page)).toBeFocused();
   await expect(page.getByRole('tabpanel', { name: 'Movies' }).getByText('Example searches:')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Add|Seen|Watchlist|Play|Details|Attach/ })).toHaveCount(0);
+  // F005 adds only Add +/Seen? row actions; no other movie actions exist.
+  await expect(page.getByRole('button', { name: /Watchlist|Play|Details|Attach/ })).toHaveCount(0);
+  await expect(row(page, 0).getByRole('button')).toHaveText(['Add +', 'Seen?']);
   await expect(page.getByText(/movie list note|Attach photo/)).toHaveCount(0);
   await input(page).fill('Second title'); await page.getByRole('button', { name: 'Search', exact: true }).click();
   await expect.poll(async () => (await counts(request)).movieTotal).toBe(2);

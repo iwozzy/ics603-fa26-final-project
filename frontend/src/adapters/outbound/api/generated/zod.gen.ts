@@ -59,6 +59,15 @@ export const zFollowingResponse = z.object({
 });
 
 /**
+ * SaveMovieRequest
+ */
+export const zSaveMovieRequest = z.object({
+    provider: zCatalogProvider,
+    provider_id: z.int().gt(0).lte(9007199254740991),
+    seen: z.boolean()
+});
+
+/**
  * SearchMoviesResponse
  */
 export const zSearchMoviesResponse = z.object({
@@ -103,4 +112,33 @@ export const zValidationError = z.object({
  */
 export const zHttpValidationError = z.object({
     detail: z.array(zValidationError).optional()
+});
+
+/**
+ * WatchlistMovieResponse
+ */
+export const zWatchlistMovieResponse = z.object({
+    overview: z.string().nullable(),
+    poster_image_url: z.string().nullable(),
+    provider: zCatalogProvider,
+    provider_id: z.int().gt(0).lte(9007199254740991),
+    release_year: z.int().gte(1).lte(9999).nullable(),
+    seen: z.boolean(),
+    title: z.string().min(1).regex(/[^\s﻿]/)
+});
+
+/**
+ * WatchlistResponse
+ */
+export const zWatchlistResponse = z.object({
+    limit: z.literal(10),
+    movies: z.array(zWatchlistMovieResponse).max(10)
+});
+
+/**
+ * ProfileResponse
+ */
+export const zProfileResponse = z.object({
+    following: zFollowingResponse,
+    watchlist: zWatchlistResponse
 });

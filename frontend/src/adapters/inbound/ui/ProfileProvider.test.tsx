@@ -1,13 +1,14 @@
 import { act, render, screen } from '@testing-library/react-native';
 import { Platform, Text } from 'react-native';
-import { FollowingProvider } from './FollowingProvider';
-import { useFollowing } from './useFollowing';
-import { FollowingStore } from '../../../application/following-store';
+import { ProfileProvider } from './ProfileProvider';
+import { useProfile } from './useProfile';
+import { ProfileStore } from '../../../application/profile-store';
 import { FollowPerson } from '../../../application/use-cases/follow-person';
 import { UnfollowPerson } from '../../../application/use-cases/unfollow-person';
-import { ListFollowing } from '../../../application/use-cases/list-following';
+import { GetProfile } from '../../../application/use-cases/get-profile';
+import { SaveMovie } from '../../../application/use-cases/save-movie';
 import { DeferredFollowing, FakeSessions, snapshot } from '../../../test-utils/fakes/following';
-function Consumer() { const { state } = useFollowing(); return <Text>{state.phase}</Text>; }
+function Consumer() { const { state } = useProfile(); return <Text>{state.following.phase}</Text>; }
 
 test('browser focus and visibility changes preserve local follows without refreshing', async () => {
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
@@ -18,15 +19,15 @@ test('browser focus and visibility changes preserve local follows without refres
   Object.defineProperty(globalThis, 'document', { configurable: true, value: browserDocument });
   jest.replaceProperty(Platform, 'OS', 'web');
   const fake = new DeferredFollowing();
-  const store = new FollowingStore(new ListFollowing(fake), new FollowPerson(fake), new UnfollowPerson(fake), new FakeSessions());
+  const store = new ProfileStore(new GetProfile(fake), new FollowPerson(fake), new UnfollowPerson(fake), new SaveMovie(fake), new FakeSessions());
   let view: Awaited<ReturnType<typeof render>> | undefined;
   try {
-    view = await render(<FollowingProvider store={store}><Consumer /></FollowingProvider>);
-    await act(async () => { fake.listCalls[0].resolve(snapshot(1)); });
+    view = await render(<ProfileProvider store={store}><Consumer /></ProfileProvider>);
+    await act(async () => { fake.profileCalls[0].resolve(snapshot(1)); });
     for (const target of [browserWindow, browserDocument]) {
       await act(() => { target.dispatchEvent(new Event(target === browserWindow ? 'focus' : 'visibilitychange')); });
-      expect(fake.listCalls).toHaveLength(1);
-      expect(store.getSnapshot().people.map(person => person.providerId)).toEqual([1]);
+      expect(fake.profileCalls).toHaveLength(1);
+      expect(store.getSnapshot().following.people.map(person => person.providerId)).toEqual([1]);
       expect(screen.getByText('ready')).toBeTruthy();
     }
   } finally {
@@ -39,15 +40,15 @@ test('browser focus and visibility changes preserve local follows without refres
 
 test('provider starts after render and aborts its owned work on unmount', async () => {
   const fake = new DeferredFollowing();
-  const store = new FollowingStore(new ListFollowing(fake), new FollowPerson(fake), new UnfollowPerson(fake), new FakeSessions());
-  expect(fake.listCalls).toHaveLength(0);
-  const view = await render(<FollowingProvider store={store}><Consumer /></FollowingProvider>);
+  const store = new ProfileStore(new GetProfile(fake), new FollowPerson(fake), new UnfollowPerson(fake), new SaveMovie(fake), new FakeSessions());
+  expect(fake.profileCalls).toHaveLength(0);
+  const view = await render(<ProfileProvider store={store}><Consumer /></ProfileProvider>);
   expect(screen.getByText('loading')).toBeTruthy();
-  await act(async () => { fake.listCalls[0].resolve(snapshot()); });
+  await act(async () => { fake.profileCalls[0].resolve(snapshot()); });
   expect(screen.getByText('ready')).toBeTruthy();
   let request!: Promise<void>;
   await act(() => { request = store.refresh(); });
   await view.unmount();
-  expect(fake.listCalls[1].signal.aborted).toBe(true);
-  fake.listCalls[1].resolve(snapshot()); await request;
+  expect(fake.profileCalls[1].signal.aborted).toBe(true);
+  fake.profileCalls[1].resolve(snapshot()); await request;
 });

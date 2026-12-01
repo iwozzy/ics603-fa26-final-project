@@ -239,6 +239,47 @@
         "title": "PersonResponse",
         "type": "object"
       },
+      "ProfileResponse": {
+        "properties": {
+          "following": {
+            "$ref": "#/components/schemas/FollowingResponse"
+          },
+          "watchlist": {
+            "$ref": "#/components/schemas/WatchlistResponse"
+          }
+        },
+        "required": [
+          "following",
+          "watchlist"
+        ],
+        "title": "ProfileResponse",
+        "type": "object"
+      },
+      "SaveMovieRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/CatalogProvider"
+          },
+          "provider_id": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 9007199254740991.0,
+            "title": "Provider Id",
+            "type": "integer"
+          },
+          "seen": {
+            "title": "Seen",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "provider",
+          "provider_id",
+          "seen"
+        ],
+        "title": "SaveMovieRequest",
+        "type": "object"
+      },
       "SearchMoviesResponse": {
         "properties": {
           "movies": {
@@ -397,6 +438,98 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "WatchlistMovieResponse": {
+        "properties": {
+          "overview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overview"
+          },
+          "poster_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster Image Url"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/CatalogProvider"
+          },
+          "provider_id": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 9007199254740991.0,
+            "title": "Provider Id",
+            "type": "integer"
+          },
+          "release_year": {
+            "anyOf": [
+              {
+                "maximum": 9999.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Year"
+          },
+          "seen": {
+            "title": "Seen",
+            "type": "boolean"
+          },
+          "title": {
+            "minLength": 1,
+            "pattern": "[^\\s\\uFEFF]",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "provider_id",
+          "title",
+          "release_year",
+          "poster_image_url",
+          "overview",
+          "seen"
+        ],
+        "title": "WatchlistMovieResponse",
+        "type": "object"
+      },
+      "WatchlistResponse": {
+        "properties": {
+          "limit": {
+            "const": 10,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "movies": {
+            "items": {
+              "$ref": "#/components/schemas/WatchlistMovieResponse"
+            },
+            "maxItems": 10,
+            "title": "Movies",
+            "type": "array"
+          }
+        },
+        "required": [
+          "movies",
+          "limit"
+        ],
+        "title": "WatchlistResponse",
         "type": "object"
       }
     }
@@ -569,6 +702,27 @@
         "summary": "Search"
       }
     },
+    "/api/v1/profile": {
+      "get": {
+        "operationId": "getProfile",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "500": {
+            "description": "Profile failed"
+          }
+        },
+        "summary": "Get Profile"
+      }
+    },
     "/api/v1/timeline": {
       "get": {
         "operationId": "listTimeline",
@@ -669,6 +823,37 @@
           }
         },
         "summary": "List Timeline"
+      }
+    },
+    "/api/v1/watchlist": {
+      "post": {
+        "operationId": "saveMovie",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveMovieRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchlistResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "500": {
+            "description": "Watchlist failed"
+          }
+        },
+        "summary": "Save Movie"
       }
     }
   }
