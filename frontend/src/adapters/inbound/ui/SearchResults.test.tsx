@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 import { SearchResults } from './SearchResults';
-import { FollowingContext } from './FollowingContext';
-import { FollowingStore } from '../../../application/following-store';
+import { ProfileContext } from './ProfileContext';
+import { ProfileStore } from '../../../application/profile-store';
 import { FollowPerson } from '../../../application/use-cases/follow-person';
 import { UnfollowPerson } from '../../../application/use-cases/unfollow-person';
-import { ListFollowing } from '../../../application/use-cases/list-following';
+import { GetProfile } from '../../../application/use-cases/get-profile';
+import { SaveMovie } from '../../../application/use-cases/save-movie';
 import { DeferredFollowing, FakeSessions, person, snapshot } from '../../../test-utils/fakes/following';
 
 beforeEach(() => { jest.replaceProperty(Platform, 'OS', 'web'); });
@@ -13,10 +14,10 @@ afterEach(() => { jest.restoreAllMocks(); });
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 async function setup(ids = [1, 2, 3, 4], saved: number[] | null = []) {
   const fake = new DeferredFollowing();
-  const store = new FollowingStore(new ListFollowing(fake), new FollowPerson(fake), new UnfollowPerson(fake), new FakeSessions());
+  const store = new ProfileStore(new GetProfile(fake), new FollowPerson(fake), new UnfollowPerson(fake), new SaveMovie(fake), new FakeSessions());
   store.start();
-  if (saved) { fake.listCalls[0].resolve(snapshot(...saved)); await flush(); }
-  const view = await render(<FollowingContext.Provider value={store}><SearchResults people={ids.map(person)} resultSetKey="Tom" /></FollowingContext.Provider>);
+  if (saved) { fake.profileCalls[0].resolve(snapshot(...saved)); await flush(); }
+  const view = await render(<ProfileContext.Provider value={store}><SearchResults people={ids.map(person)} resultSetKey="Tom" /></ProfileContext.Provider>);
   return { store, fake, ...view };
 }
 const pointer = (pointerType = 'touch', clientX = 0, clientY = 0) => ({ pointerType, clientX, clientY, pointerId: 1 });
@@ -104,7 +105,7 @@ test('unknown and third pending state hide remaining actions; failure releases s
   expect(screen.queryByRole('button')).toBeNull();
   await act(flush); h.fake.followCalls[0].reject(new Error('failed')); await act(flush);
   expect(within(screen.getByTestId('search-result-2')).getByRole('button')).toBeTruthy();
-  expect(h.fake.listCalls).toHaveLength(1); await h.unmount(); h.store.stop();
+  expect(h.fake.profileCalls).toHaveLength(1); await h.unmount(); h.store.stop();
 });
 
 test('first touch on hidden action cannot follow and result replacement clears selection', async () => {
@@ -113,7 +114,7 @@ test('first touch on hidden action cannot follow and result replacement clears s
   await fireEvent(action, 'pointerDown', pointer()); await fireEvent(action, 'pointerUp', pointer()); await fireEvent.press(action);
   await act(flush); expect(h.fake.followCalls).toHaveLength(0);
   expect(action).toHaveStyle({ opacity: 1 });
-  await h.rerender(<FollowingContext.Provider value={h.store}><SearchResults people={[person(2)]} resultSetKey="Other" /></FollowingContext.Provider>);
+  await h.rerender(<ProfileContext.Provider value={h.store}><SearchResults people={[person(2)]} resultSetKey="Other" /></ProfileContext.Provider>);
   expect(within(screen.getByTestId('search-result-0')).getByRole('button')).toHaveStyle({ opacity: 0 });
   await h.unmount(); h.store.stop();
 });
@@ -122,13 +123,13 @@ test('test_people_tab_departure_clears_touch_and_action_focus', async () => {
   const h = await setup([1]);
   const retained = [person(1)];
   try {
-    await h.rerender(<FollowingContext.Provider value={h.store}><SearchResults people={retained} resultSetKey="Tom" /></FollowingContext.Provider>);
+    await h.rerender(<ProfileContext.Provider value={h.store}><SearchResults people={retained} resultSetKey="Tom" /></ProfileContext.Provider>);
     await tap('Person 1');
     const action = screen.getByRole('button');
     expect(action).toHaveStyle({ opacity: 1 });
-    await h.rerender(<FollowingContext.Provider value={h.store}><SearchResults people={retained} resultSetKey="Tom" active={false} /></FollowingContext.Provider>);
+    await h.rerender(<ProfileContext.Provider value={h.store}><SearchResults people={retained} resultSetKey="Tom" active={false} /></ProfileContext.Provider>);
     expect(screen.getByRole('button')).toHaveStyle({ opacity: 0 });
-    await h.rerender(<FollowingContext.Provider value={h.store}><SearchResults people={retained} resultSetKey="Tom" active /></FollowingContext.Provider>);
+    await h.rerender(<ProfileContext.Provider value={h.store}><SearchResults people={retained} resultSetKey="Tom" active /></ProfileContext.Provider>);
     expect(screen.getByRole('button')).toHaveStyle({ opacity: 0 });
   } finally { await h.unmount(); h.store.stop(); }
 });

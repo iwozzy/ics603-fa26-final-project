@@ -1,5 +1,6 @@
 import { ProfileFailed } from '../../../domain/errors';
 import { FakeSessions } from '../../../test-utils/fakes/following';
+import { HttpGuestSessionRepository } from './guest-session-repository';
 import { HttpProfileRepository } from './profile-repository';
 import { mapProfileSnapshot } from './watchlist-mappers';
 
@@ -54,4 +55,26 @@ test('profile mapper validates limits and identities', () => {
   expect(() => mapProfileSnapshot({ ...payload, watchlist: { movies: [{ ...movie, seen: 'yes' }], limit: 10 } })).toThrow();
   expect(mapProfileSnapshot({ following: { people: [], limit: 3 }, watchlist: { movies: [], limit: 10 } }))
     .toEqual({ following: { people: [], limit: 3 }, watchlist: { movies: [], limit: 10 } });
+});
+
+test('failed ordinary profile read marks readiness stale so the next read can discover a new guest', async () => {
+  let bootstraps = 0, gets = 0;
+  const empty = { following: { people: [], limit: 3 }, watchlist: { movies: [], limit: 10 } };
+  const fetcher = jest.fn(async (url: RequestInfo | URL, _init?: RequestInit) => {
+    if (url === '/api/v1/guest-session') {
+      bootstraps++;
+      return { ok: true, status: 200, headers: new Headers({ 'X-Lumiere-Guest-Created': bootstraps > 1 ? 'true' : 'false' }), json: async () => ({}) } as Response;
+    }
+    gets++;
+    return gets === 2 ? response({}, false) : response(gets > 2 ? empty : payload);
+  });
+  const sessions = new HttpGuestSessionRepository(fetcher);
+  const created = jest.fn(); sessions.subscribeIdentityCreated(created);
+  const repository = new HttpProfileRepository(fetcher, sessions);
+  expect((await repository.get(signal())).following.people).toHaveLength(1);
+  await expect(repository.get(signal())).rejects.toThrow();
+  expect(bootstraps).toBe(1); expect(created).not.toHaveBeenCalled();
+  expect(await repository.get(signal())).toEqual(empty);
+  expect(bootstraps).toBe(2); expect(created.mock.calls).toEqual([[1]]);
+  expect(gets).toBe(3);
 });

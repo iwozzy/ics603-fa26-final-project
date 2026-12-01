@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
+import { profileJson } from '../support/profile.ts';
 const row = (page: Page, index = 0) => page.getByTestId('search-result-' + index);
 const followingRows = (page: Page) => page.getByTestId(/^following-person-/).filter({ visible: true });
 const input = (page: Page) => page.getByRole('textbox', { name: 'Search people' });
@@ -26,9 +27,9 @@ test.beforeEach(async ({ request }) => { await request.post('http://127.0.0.1:18
 for (const phase of ['delayed', 'empty', 'failed']) test(`following sidebar is unconditional and initial ${phase} content is blank`, async ({ page }) => {
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
-  await page.route('**/api/v1/following', async route => {
+  await page.route('**/api/v1/profile', async route => {
     if (phase === 'delayed') await gate;
-    await route.fulfill({ status: phase === 'failed' ? 500 : 200, contentType: 'application/json', body: phase === 'failed' ? '' : JSON.stringify({ people: [], limit: 3 }) });
+    await route.fulfill({ status: phase === 'failed' ? 500 : 200, contentType: 'application/json', body: phase === 'failed' ? '' : JSON.stringify(profileJson()) });
   });
   try {
     await page.goto('/following');
@@ -93,7 +94,7 @@ test('mouse following status hides on leave and keeps its outline after reload',
 
 test('following lost third response rolls back without GET and manual retry succeeds at cap', async ({ page, request }) => {
   let followingGets = 0;
-  page.on('request', r => { if (r.url().endsWith('/following') && r.method() === 'GET') followingGets++; });
+  page.on('request', r => { if (r.url().endsWith('/profile') && r.method() === 'GET') followingGets++; });
   await page.goto('/'); await search(page); await save(page, 0); await save(page, 1);
   let failedDelivery = false;
   await page.route('**/api/v1/following', async route => {
@@ -113,7 +114,7 @@ test('following lost third response rolls back without GET and manual retry succ
 
 test('following missing catalog person rolls back preserving query and does not reconcile', async ({ page }) => {
   let gets = 0;
-  page.on('request', r => { if (r.url().endsWith('/following') && r.method() === 'GET') gets++; });
+  page.on('request', r => { if (r.url().endsWith('/profile') && r.method() === 'GET') gets++; });
   await page.route('**/api/v1/people/search?*', route => route.fulfill({ json: { query: 'Tom', people: [{ provider: 'tmdb', provider_id: Number.MAX_SAFE_INTEGER, name: 'Absent Person', known_for_department: null, profile_image_url: null, known_for: [] }] } }));
   await page.goto('/'); await search(page); await row(page).hover();
   const button = row(page).getByRole('button', { name: 'Follow +' }); await expect(button).toBeVisible();

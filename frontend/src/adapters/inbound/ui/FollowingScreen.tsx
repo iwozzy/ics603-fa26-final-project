@@ -3,11 +3,11 @@ import { useFocusEffect } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { personKey } from '../../../domain/following';
 import { PersonActionList } from './PersonActionList';
-import { useFollowing } from './useFollowing';
+import { useProfile } from './useProfile';
 import { useThemedStyles, type ThemeColors } from './theme';
 export default function FollowingScreen() {
   const styles = useThemedStyles(createStyles);
-  const { state, refresh, unfollow } = useFollowing();
+  const { state: { following: state }, refresh, unfollow } = useProfile();
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
   return <ScrollView style={styles.background} contentContainerStyle={styles.page}><View style={styles.list}>
     <PersonActionList selectionMode="membership" people={state.people} resultSetKey={state.confirmed ? 'following' : 'unknown'} actionFor={() => 'unfollow'}

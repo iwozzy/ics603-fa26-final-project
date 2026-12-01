@@ -83,8 +83,8 @@ test('a newly bootstrapped guest returns to a blank timeline', async ({ page, co
   await expect(region(page).getByRole('heading')).toHaveCount(4);
   await nav(page, 'Search').click();
   await context.clearCookies({ name: 'lumiere_guest' });
-  // The first ordinary Following read detects the expired guest and invalidates readiness.
-  const failed = page.waitForResponse(r => r.url().endsWith('/api/v1/following') && r.status() === 500);
+  // The first ordinary profile read (Following route entry) detects the expired guest and invalidates readiness.
+  const failed = page.waitForResponse(r => r.url().endsWith('/api/v1/profile') && r.status() === 500);
   await nav(page, 'Following').click();
   await failed;
   const created = page.waitForResponse(r => r.url().endsWith('/guest-session') && r.headers()['x-lumiere-guest-created'] === 'true');

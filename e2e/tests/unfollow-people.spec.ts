@@ -30,7 +30,7 @@ test.beforeEach(async ({ request }) => { await request.post('http://127.0.0.1:18
 
 test('unfollow mouse reveal, durable empty 204, no GET and final blank row', async ({ page, request }) => {
   let gets = 0;
-  page.on('request', r => { if (r.url().endsWith('/following') && r.method() === 'GET') gets++; });
+  page.on('request', r => { if (r.url().endsWith('/profile') && r.method() === 'GET') gets++; });
   await seed(page);
   const beforeProvider = await providerCount(request);
   const row = followingRow(page, 'Tom Skerritt'); const action = row.getByRole('button', { name: 'Unfollow' });
@@ -52,7 +52,7 @@ test('unfollow mouse reveal, durable empty 204, no GET and final blank row', asy
 
 for (const moveAway of [false, true]) test(`unfollow lost delivery restores keyboard access and respects movement ${moveAway}`, async ({ page }) => {
   let gets = 0;
-  page.on('request', r => { if (r.url().endsWith('/following') && r.method() === 'GET') gets++; });
+  page.on('request', r => { if (r.url().endsWith('/profile') && r.method() === 'GET') gets++; });
   await seed(page, 2);
   const row = followingRow(page, 'Tom Holland'), button = row.getByRole('button', { name: 'Unfollow' });
   let release!: () => void, committed!: () => void;
@@ -190,14 +190,13 @@ test('unfollow touch selection survives an ordinary identical refresh', async ({
   const waiting = new Promise<void>(resolve => { entered = resolve; });
   try {
     await seed(page, 2); await nav(page, 'Search').tap();
-    await page.route('**/api/v1/following', async route => {
-      if (route.request().method() !== 'GET') return route.continue();
+    await page.route('**/api/v1/profile', async route => {
       entered(); await gate; await route.continue();
     });
     await nav(page, 'Following').tap(); await waiting;
     const row = followingRow(page, 'Tom Holland'), action = row.getByRole('button');
     await row.getByText('Tom Holland', { exact: true }).tap(); await expect(action).toHaveCSS('opacity', '1');
-    const refreshed = page.waitForResponse(r => r.url().endsWith('/following') && r.request().method() === 'GET');
+    const refreshed = page.waitForResponse(r => r.url().endsWith('/profile') && r.request().method() === 'GET');
     release(); expect((await refreshed).status()).toBe(200);
     await expect(action).toHaveCSS('opacity', '1');
     const completed = deletes(page); await action.tap(); expect((await completed).status()).toBe(204);
