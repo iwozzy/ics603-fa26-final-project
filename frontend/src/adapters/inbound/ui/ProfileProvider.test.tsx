@@ -2,12 +2,7 @@ import { act, render, screen } from '@testing-library/react-native';
 import { Platform, Text } from 'react-native';
 import { ProfileProvider } from './ProfileProvider';
 import { useProfile } from './useProfile';
-import { ProfileStore } from '../../../application/profile-store';
-import { FollowPerson } from '../../../application/use-cases/follow-person';
-import { UnfollowPerson } from '../../../application/use-cases/unfollow-person';
-import { GetProfile } from '../../../application/use-cases/get-profile';
-import { SaveMovie } from '../../../application/use-cases/save-movie';
-import { DeferredFollowing, FakeSessions, snapshot } from '../../../test-utils/fakes/following';
+import { DeferredFollowing, profileStoreFor, snapshot } from '../../../test-utils/fakes/following';
 function Consumer() { const { state } = useProfile(); return <Text>{state.following.phase}</Text>; }
 
 test('browser focus and visibility changes preserve local follows without refreshing', async () => {
@@ -19,7 +14,7 @@ test('browser focus and visibility changes preserve local follows without refres
   Object.defineProperty(globalThis, 'document', { configurable: true, value: browserDocument });
   jest.replaceProperty(Platform, 'OS', 'web');
   const fake = new DeferredFollowing();
-  const store = new ProfileStore(new GetProfile(fake), new FollowPerson(fake), new UnfollowPerson(fake), new SaveMovie(fake), new FakeSessions());
+  const store = profileStoreFor(fake);
   let view: Awaited<ReturnType<typeof render>> | undefined;
   try {
     view = await render(<ProfileProvider store={store}><Consumer /></ProfileProvider>);
@@ -40,7 +35,7 @@ test('browser focus and visibility changes preserve local follows without refres
 
 test('provider starts after render and aborts its owned work on unmount', async () => {
   const fake = new DeferredFollowing();
-  const store = new ProfileStore(new GetProfile(fake), new FollowPerson(fake), new UnfollowPerson(fake), new SaveMovie(fake), new FakeSessions());
+  const store = profileStoreFor(fake);
   expect(fake.profileCalls).toHaveLength(0);
   const view = await render(<ProfileProvider store={store}><Consumer /></ProfileProvider>);
   expect(screen.getByText('loading')).toBeTruthy();

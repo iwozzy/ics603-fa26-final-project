@@ -1,13 +1,8 @@
 import type { MovieSummary, TimelineAnchor, TimelinePage } from '../domain/timeline';
-import { DeferredFollowing, FakeSessions, person, snapshot } from '../test-utils/fakes/following';
+import { DeferredFollowing, FakeSessions, person, profileStoreFor, snapshot } from '../test-utils/fakes/following';
 import { DeferredTimeline } from '../test-utils/fakes/timeline';
-import { ProfileStore } from './profile-store';
 import { initialTimelineState, TimelineStore } from './timeline-store';
-import { FollowPerson } from './use-cases/follow-person';
-import { GetProfile } from './use-cases/get-profile';
 import { ListTimeline } from './use-cases/list-timeline';
-import { SaveMovie } from './use-cases/save-movie';
-import { UnfollowPerson } from './use-cases/unfollow-person';
 
 const saved: TimelineAnchor = { releaseDate: '2022-08-03', id: 123, offset: -37 };
 
@@ -428,9 +423,7 @@ test('subscriptions_timers_and_following_changes_do_not_refresh_the_route', asyn
     unsubscribe();
     const unsubscribeRemount = store.subscribe(() => {});
     const following = new DeferredFollowing();
-    const followingStore = new ProfileStore(
-      new GetProfile(following), new FollowPerson(following), new UnfollowPerson(following), new SaveMovie(following), sessions,
-    );
+    const followingStore = profileStoreFor(following, sessions);
     followingStore.start();
     following.profileCalls[0].resolve(snapshot());
     await Promise.resolve();

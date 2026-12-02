@@ -18,7 +18,7 @@ from lumiere.application.use_cases.list_timeline import ListTimeline
 from lumiere.application.use_cases.profile import GetProfile
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
-from lumiere.application.use_cases.watchlist import SaveMovie
+from lumiere.application.use_cases.watchlist import RemoveMovie, SaveMovie, SetMovieSeen
 from lumiere.domain.access import UsagePolicy
 from lumiere.domain.timeline import TimelineWindow
 from lumiere.main import create_app
@@ -71,6 +71,8 @@ async def api() -> AsyncIterator[Api]:
         unfollow_person=UnfollowPerson(following),
         list_timeline=ListTimeline(timeline, Base64TimelineCursorCodec()),
         save_movie=SaveMovie(watchlist),
+        remove_movie=RemoveMovie(watchlist),
+        set_movie_seen=SetMovieSeen(watchlist),
         get_profile=GetProfile(profile),
     )
     app = create_app(services)

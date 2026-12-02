@@ -39,7 +39,7 @@ async def http_failure(request: Request, exc: HTTPException) -> Response:
     # FastAPI raises HTTPException(400) when a JSON body cannot be decoded.
     if exc.status_code == 400 and (
             (request.url.path == '/api/v1/following' and request.method in {'POST', 'DELETE'})
-            or (request.url.path == '/api/v1/watchlist' and request.method == 'POST')):
+            or (request.url.path == '/api/v1/watchlist' and request.method in {'POST', 'DELETE', 'PATCH'})):
         request.state.failure_category = 'invalid_identity'
         return failure_response()
     return await http_exception_handler(request, exc)

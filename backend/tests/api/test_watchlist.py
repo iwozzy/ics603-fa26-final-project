@@ -5,7 +5,7 @@ from lumiere.main import create_app
 from tests.api.conftest import Api
 from tests.fakes.watchlist import sample_movie
 
-ABOUT_TIME = {'provider': 'tmdb', 'provider_id': 1, 'title': 'Movie 1', 'release_year': 2013,
+ABOUT_TIME = {'provider': 'tmdb', 'provider_id': 1, 'title': 'Movie 1', 'release_date': '2013-01-01',
               'poster_image_url': None, 'overview': None}
 
 
@@ -83,7 +83,94 @@ async def test_cookie_ownership_and_origin(api: Api) -> None:
     assert not api.watchlist.memberships
 
 
-async def test_only_post_is_served(api: Api) -> None:
+async def test_only_post_delete_and_patch_are_served(api: Api) -> None:
     await bootstrap(api)
-    for method in ('GET', 'DELETE'):
+    for method in ('GET', 'PUT'):
         assert (await api.client.request(method, '/api/v1/watchlist')).status_code == 405
+
+
+def movie_body(provider_id: int = 1, **extra: object) -> dict[str, object]:
+    return {'provider': 'tmdb', 'provider_id': provider_id, **extra}
+
+
+def assert_empty_204(response: httpx.Response) -> None:
+    assert response.status_code == 204
+    assert response.content == b''
+    assert response.headers['cache-control'] == 'no-store'
+
+
+async def test_remove_returns_empty_204_no_store(api: Api) -> None:
+    await bootstrap(api)
+    assert (await api.client.post('/api/v1/watchlist', json=movie_body(seen=False))).status_code == 200
+    assert_empty_204(await api.client.request('DELETE', '/api/v1/watchlist', json=movie_body()))
+    assert not api.watchlist.memberships
+    assert_empty_204(await api.client.request('DELETE', '/api/v1/watchlist', json=movie_body()))
+    assert (await api.client.get('/api/v1/profile')).json()['watchlist']['movies'] == []
+
+
+async def test_set_seen_returns_empty_204_no_store(api: Api) -> None:
+    await bootstrap(api)
+    assert (await api.client.post('/api/v1/watchlist', json=movie_body(seen=False))).status_code == 200
+    assert_empty_204(await api.client.patch('/api/v1/watchlist', json=movie_body(seen=True)))
+    assert (await api.client.get('/api/v1/profile')).json()['watchlist']['movies'] == [{**ABOUT_TIME, 'seen': True}]
+    assert_empty_204(await api.client.patch('/api/v1/watchlist', json=movie_body(seen=False)))
+    assert (await api.client.get('/api/v1/profile')).json()['watchlist']['movies'] == [{**ABOUT_TIME, 'seen': False}]
+
+
+async def test_remove_and_set_seen_on_absent_movie_succeed(api: Api) -> None:
+    await bootstrap(api)
+    for provider_id in (2, 999):
+        assert_empty_204(await api.client.request('DELETE', '/api/v1/watchlist', json=movie_body(provider_id)))
+        assert_empty_204(await api.client.patch('/api/v1/watchlist', json=movie_body(provider_id, seen=True)))
+    assert not api.watchlist.memberships
+
+
+MUTATION_FAILURES: list[tuple[str, dict[str, object]]] = [
+    ('DELETE', {'provider': 'tmdb', 'provider_id': 1, 'title': 'unexpected'}),
+    ('DELETE', {'provider': 'tmdb', 'provider_id': 1, 'seen': True}),
+    ('DELETE', {'provider': 'tmdb', 'provider_id': '1'}),
+    ('DELETE', {'provider': 'other', 'provider_id': 1}),
+    ('DELETE', {'provider': 'tmdb', 'provider_id': 2**53}),
+    ('DELETE', {}),
+    ('PATCH', {'provider': 'tmdb', 'provider_id': 1}),
+    ('PATCH', {'provider': 'tmdb', 'provider_id': 1, 'seen': 1}),
+    ('PATCH', {'provider': 'tmdb', 'provider_id': 1, 'seen': 'true'}),
+    ('PATCH', {'provider': 'tmdb', 'provider_id': 1, 'seen': None}),
+    ('PATCH', {'provider': 'tmdb', 'provider_id': '1', 'seen': True}),
+    ('PATCH', {'provider': 'tmdb', 'provider_id': 1, 'seen': True, 'title': 'unexpected'}),
+    ('PATCH', {}),
+]
+
+
+@pytest.mark.parametrize(('method', 'body'), MUTATION_FAILURES)
+async def test_mutation_failures_are_empty_500(api: Api, method: str, body: object) -> None:
+    await bootstrap(api)
+    assert (await api.client.post('/api/v1/watchlist', json=movie_body(seen=False))).status_code == 200
+    before, operations = dict(api.watchlist.memberships), len(api.watchlist.operations)
+    assert_failure(await api.client.request(method, '/api/v1/watchlist', json=body))
+    assert api.watchlist.memberships == before
+    assert len(api.watchlist.operations) == operations
+
+
+@pytest.mark.parametrize('method', ['DELETE', 'PATCH'])
+async def test_mutation_malformed_json_origin_and_cookie_fail(api: Api, method: str) -> None:
+    await bootstrap(api)
+    assert (await api.client.post('/api/v1/watchlist', json=movie_body(seen=False))).status_code == 200
+    before = dict(api.watchlist.memberships)
+    body = movie_body(seen=True) if method == 'PATCH' else movie_body()
+    for content in (b'{', b'\xff \xff'):
+        assert_failure(await api.client.request(method, '/api/v1/watchlist', content=content,
+                                                headers={'content-type': 'application/json'}))
+    for headers in ({'origin': 'https://evil.test'}, {'sec-fetch-site': 'cross-site'}):
+        assert_failure(await api.client.request(method, '/api/v1/watchlist', json=body, headers=headers))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(api.services)), base_url='https://app.test') as other:
+        assert_failure(await other.request(method, '/api/v1/watchlist', json=body))
+    assert api.watchlist.memberships == before
+
+
+async def test_mutations_do_no_catalog_or_usage_work(api: Api) -> None:
+    await bootstrap(api)
+    assert (await api.client.post('/api/v1/watchlist', json=movie_body(seen=False))).status_code == 200
+    assert_empty_204(await api.client.patch('/api/v1/watchlist', json=movie_body(seen=True)))
+    assert_empty_204(await api.client.request('DELETE', '/api/v1/watchlist', json=movie_body()))
+    assert not api.catalog.queries and not api.movies.queries and api.admission.admissions == 0

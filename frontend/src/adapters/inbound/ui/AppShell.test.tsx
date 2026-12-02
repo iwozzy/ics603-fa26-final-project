@@ -8,13 +8,15 @@ jest.mock('expo-router', () => ({
     return <Text {...props} accessibilityRole="link" {...{ href }}>{children}</Text>;
   },
 }));
-test('shell always renders three navigation destinations in order and highlights current route', async () => {
+test('shell always renders four navigation destinations in order and highlights current route', async () => {
   await render(<AppShell><Text>Content</Text></AppShell>);
   expect(screen.getByText('Lumière')).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Search' }).props.href).toBe('/');
   expect(screen.getByRole('link', { name: 'Following' }).props.href).toBe('/following');
-  expect(screen.getAllByRole('link').map(link => link.props.href)).toEqual(['/', '/timeline', '/following']);
+  expect(screen.getByRole('link', { name: 'Watchlist' }).props.href).toBe('/watchlist');
+  expect(screen.getAllByRole('link').map(link => link.props.href)).toEqual(['/', '/timeline', '/following', '/watchlist']);
   expect(screen.getByRole('link', { name: 'Timeline' }).props['aria-current']).toBe('page');
   expect(screen.getByRole('link', { name: 'Following' }).props['aria-current']).toBeUndefined();
+  expect(screen.getByRole('link', { name: 'Watchlist' }).props['aria-current']).toBeUndefined();
   expect(screen.getByText('Content')).toBeTruthy();
 });

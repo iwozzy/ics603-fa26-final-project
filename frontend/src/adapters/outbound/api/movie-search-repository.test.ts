@@ -3,7 +3,7 @@ import { mapMovieSearchResult } from './movie-search-mappers';
 import { HttpGuestSessionRepository } from './guest-session-repository';
 import { HttpMovieSearchRepository } from './movie-search-repository';
 
-const payload = { query: 'Tom', movies: [{ provider: 'tmdb', provider_id: 4139, title: 'Tom', release_year: null, poster_image_url: null, overview: 'Full overview', id: 42 }] };
+const payload = { query: 'Tom', movies: [{ provider: 'tmdb', provider_id: 4139, title: 'Tom', release_date: null, poster_image_url: null, overview: 'Full overview', id: 42 }] };
 function response(status: number, body: unknown = payload): Response {
   return { ok: status === 200, status, headers: new Headers({ 'X-Lumiere-Guest-Created': 'false' }), json: async () => body } as Response;
 }
@@ -22,7 +22,7 @@ test('encodes once, uses cookie transport and platform cache, strips ids', async
   expect(options?.credentials).toBe('same-origin');
   expect(options?.cache).toBeUndefined();
   expect(options?.headers).toBeUndefined();
-  expect(result.movies[0]).toEqual({ provider: 'tmdb', providerId: 4139, title: 'Tom', releaseYear: null, posterImageUrl: null, overview: 'Full overview' });
+  expect(result.movies[0]).toEqual({ provider: 'tmdb', providerId: 4139, title: 'Tom', releaseDate: null, posterImageUrl: null, overview: 'Full overview' });
   expect(result.movies[0]).not.toHaveProperty('id');
 });
 

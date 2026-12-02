@@ -1,9 +1,6 @@
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
-const input = (page: Page) => page.getByRole('textbox', { name: 'Search movies' });
-const row = (page: Page, i = 0) => page.getByTestId('movie-search-result-' + i);
-async function control(request: APIRequestContext, movieScenarios = {}) { await request.post('http://127.0.0.1:18081/__control', { data: { movieScenarios } }); }
+import { controlMovies as control, openMovies as open, searchInput as input, searchRow as row } from '../support/movies.ts';
 async function counts(request: APIRequestContext) { return (await request.get('http://127.0.0.1:18081/__counts')).json(); }
-async function open(page: Page) { await page.goto('/'); await page.getByRole('tab', { name: 'Movies' }).click(); }
 test.beforeEach(async ({ request }) => { await control(request); });
 
 test('movie fixture order, explicit Enter/icon, paste and optional poster', async ({ page, request }) => {

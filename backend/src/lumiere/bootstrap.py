@@ -50,7 +50,7 @@ from lumiere.application.use_cases.profile import GetProfile
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
-from lumiere.application.use_cases.watchlist import SaveMovie
+from lumiere.application.use_cases.watchlist import RemoveMovie, SaveMovie, SetMovieSeen
 from lumiere.config import Settings
 from lumiere.observability import (
     ObservedFilmographyCatalog,
@@ -189,6 +189,8 @@ def build_container(settings: Settings) -> AppContainer:
         unfollow_person=UnfollowPerson(following_uows),
         list_timeline=ListTimeline(timeline_uows, Base64TimelineCursorCodec()),
         save_movie=SaveMovie(watchlist_uows),
+        remove_movie=RemoveMovie(watchlist_uows),
+        set_movie_seen=SetMovieSeen(watchlist_uows),
         get_profile=GetProfile(profile_uows),
     )
     return AppContainer(observe_services(services), client, pools, admission, people_writer, hydrator, movies_writer)

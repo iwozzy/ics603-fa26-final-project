@@ -19,7 +19,7 @@ from lumiere.application.use_cases.profile import GetProfile
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
-from lumiere.application.use_cases.watchlist import SaveMovie
+from lumiere.application.use_cases.watchlist import RemoveMovie, SaveMovie, SetMovieSeen
 from lumiere.bootstrap import AppContainer
 from lumiere.domain.access import CounterKey, GuestContext, UsagePolicy
 from lumiere.domain.errors import SearchFailed
@@ -65,6 +65,8 @@ def make_container(access: ControlledAccess, admission: UsageAdmissionService, p
         unfollow_person=UnfollowPerson(MemoryFollowing()),
         list_timeline=UnexpectedTimeline(),
         save_movie=SaveMovie(MemoryWatchlist()),
+        remove_movie=RemoveMovie(MemoryWatchlist()),
+        set_movie_seen=SetMovieSeen(MemoryWatchlist()),
         get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())),
     )
     return AppContainer(services, httpx.AsyncClient(), cast(PoolRegistry, probe), admission, PeopleWriter(ControlledPeoplePersistence()), hydration, MoviesWriter(ControlledMoviesPersistence()))

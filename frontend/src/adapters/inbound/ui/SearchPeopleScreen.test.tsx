@@ -5,13 +5,8 @@ import SearchPeopleScreen from './SearchPeopleScreen';
 import { PersonRow } from './PersonRow';
 import { ProfileContext } from './ProfileContext';
 import { PeopleSearchContext } from './PeopleSearchContext';
-import { ProfileStore } from '../../../application/profile-store';
-import { FollowPerson } from '../../../application/use-cases/follow-person';
-import { UnfollowPerson } from '../../../application/use-cases/unfollow-person';
-import { GetProfile } from '../../../application/use-cases/get-profile';
-import { SaveMovie } from '../../../application/use-cases/save-movie';
 import { SearchPeople } from '../../../application/use-cases/search-people';
-import { DeferredFollowing, FakeSessions, snapshot } from '../../../test-utils/fakes/following';
+import { DeferredFollowing, profileStoreFor, snapshot } from '../../../test-utils/fakes/following';
 const placeholder = 'Search for actors, directors, or creative team to follow';
 let mockFocused = true;
 beforeEach(() => { mockFocused = true; });
@@ -38,7 +33,7 @@ test.each(['completed', 'pending'])('a %s search survives leaving and returning 
 
 test('entering and returning to Search uses local follows without another list request', async () => {
   const following = new DeferredFollowing();
-  const store = new ProfileStore(new GetProfile(following), new FollowPerson(following), new UnfollowPerson(following), new SaveMovie(following), new FakeSessions());
+  const store = profileStoreFor(following);
   store.start();
   following.profileCalls[0].resolve(snapshot(4139));
   await act(async () => { await store.refresh(); });

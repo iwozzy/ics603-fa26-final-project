@@ -7,7 +7,7 @@ import { mapPerson } from './mappers';
 function mapWatchlist(dto: z.infer<typeof zWatchlistResponse>): WatchlistSnapshot {
   return { limit: dto.limit, movies: dto.movies.map(movie => ({
     provider: movie.provider, providerId: movie.provider_id, title: movie.title,
-    releaseYear: movie.release_year, posterImageUrl: movie.poster_image_url, overview: movie.overview, seen: movie.seen,
+    releaseDate: movie.release_date, posterImageUrl: movie.poster_image_url, overview: movie.overview, seen: movie.seen,
   })) };
 }
 export function mapWatchlistSnapshot(value: unknown): WatchlistSnapshot {

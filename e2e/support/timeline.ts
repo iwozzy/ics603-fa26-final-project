@@ -3,7 +3,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 export const fixtureUrl = 'http://127.0.0.1:18081';
 export const timelinePath = '/api/v1/timeline';
 export const region = (page: Page) => page.getByRole('region', { name: 'Movie timeline' });
-export const nav = (page: Page, name: 'Search' | 'Following' | 'Timeline') => page.getByRole('link', { name, exact: true });
+export const nav = (page: Page, name: 'Search' | 'Following' | 'Timeline' | 'Watchlist') => page.getByRole('link', { name, exact: true });
 export const movieRow = (page: Page, id: number) => page.getByTestId('timeline-row-' + id);
 export interface Movie { id: number; title: string; release_date: string; overview: string | null; poster_path: string | null }
 

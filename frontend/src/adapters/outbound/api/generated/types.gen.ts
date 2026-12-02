@@ -62,9 +62,9 @@ export type MovieSearchCandidateResponse = {
      */
     provider_id: number;
     /**
-     * Release Year
+     * Release Date
      */
-    release_year: number | null;
+    release_date: string | null;
     /**
      * Title
      */
@@ -130,6 +130,17 @@ export type PersonResponse = {
 export type ProfileResponse = {
     following: FollowingResponse;
     watchlist: WatchlistResponse;
+};
+
+/**
+ * RemoveMovieRequest
+ */
+export type RemoveMovieRequest = {
+    provider: CatalogProvider;
+    /**
+     * Provider Id
+     */
+    provider_id: number;
 };
 
 /**
@@ -249,9 +260,9 @@ export type WatchlistMovieResponse = {
      */
     provider_id: number;
     /**
-     * Release Year
+     * Release Date
      */
-    release_year: number | null;
+    release_date: string | null;
     /**
      * Seen
      */
@@ -488,6 +499,52 @@ export type ListTimelineResponses = {
 };
 
 export type ListTimelineResponse = ListTimelineResponses[keyof ListTimelineResponses];
+
+export type RemoveMovieData = {
+    body: RemoveMovieRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/watchlist';
+};
+
+export type RemoveMovieErrors = {
+    /**
+     * Watchlist failed
+     */
+    500: unknown;
+};
+
+export type RemoveMovieResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RemoveMovieResponse = RemoveMovieResponses[keyof RemoveMovieResponses];
+
+export type SetMovieSeenData = {
+    body: SaveMovieRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/watchlist';
+};
+
+export type SetMovieSeenErrors = {
+    /**
+     * Watchlist failed
+     */
+    500: unknown;
+};
+
+export type SetMovieSeenResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type SetMovieSeenResponse = SetMovieSeenResponses[keyof SetMovieSeenResponses];
 
 export type SaveMovieData = {
     body: SaveMovieRequest;

@@ -23,7 +23,7 @@ export const zMovieSearchCandidateResponse = z.object({
     poster_image_url: z.string().nullable(),
     provider: zCatalogProvider,
     provider_id: z.int().gt(0).lte(9007199254740991),
-    release_year: z.int().gte(1).lte(9999).nullable(),
+    release_date: z.iso.date().nullable(),
     title: z.string().min(1).regex(/[^\s﻿]/)
 });
 
@@ -56,6 +56,14 @@ export const zPersonResponse = z.object({
 export const zFollowingResponse = z.object({
     limit: z.literal(3),
     people: z.array(zPersonResponse).max(3)
+});
+
+/**
+ * RemoveMovieRequest
+ */
+export const zRemoveMovieRequest = z.object({
+    provider: zCatalogProvider,
+    provider_id: z.int().gt(0).lte(9007199254740991)
 });
 
 /**
@@ -122,7 +130,7 @@ export const zWatchlistMovieResponse = z.object({
     poster_image_url: z.string().nullable(),
     provider: zCatalogProvider,
     provider_id: z.int().gt(0).lte(9007199254740991),
-    release_year: z.int().gte(1).lte(9999).nullable(),
+    release_date: z.iso.date().nullable(),
     seen: z.boolean(),
     title: z.string().min(1).regex(/[^\s﻿]/)
 });

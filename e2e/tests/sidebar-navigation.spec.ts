@@ -67,3 +67,22 @@ for (const phase of ['completed', 'pending'] as const) {
     } finally { completion.release(); }
   });
 }
+
+for (const width of [320, 360, 375]) {
+  test(`narrow top bar fits all four destinations at ${width}px without horizontal scroll`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await page.route('**/api/v1/profile', route => route.fulfill({ json: profileJson() }));
+    for (const path of ['/', '/watchlist']) {
+      await page.goto(path);
+      const links = page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link');
+      await expect(links).toHaveText(['Search', 'Timeline', 'Following', 'Watchlist']);
+      for (const link of await links.all()) {
+        const box = await link.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.x).toBeGreaterThanOrEqual(0);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+      }
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+  });
+}

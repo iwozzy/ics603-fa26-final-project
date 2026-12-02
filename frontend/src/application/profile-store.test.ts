@@ -1,14 +1,10 @@
-import { ProfileStore } from './profile-store';
-import { GetProfile } from './use-cases/get-profile';
-import { FollowPerson } from './use-cases/follow-person';
-import { SaveMovie } from './use-cases/save-movie';
-import { UnfollowPerson } from './use-cases/unfollow-person';
-import { DeferredFollowing, FakeSessions, movie, person, profile, snapshot, watchlist } from '../test-utils/fakes/following';
+import type { WatchlistSnapshot } from '../domain/watchlist';
+import { DeferredFollowing, FakeSessions, movie, person, profile, profileStoreFor, snapshot, watchlist } from '../test-utils/fakes/following';
 const flushPromises = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 function harness() {
   const fake = new DeferredFollowing();
   const sessions = new FakeSessions();
-  const store = new ProfileStore(new GetProfile(fake), new FollowPerson(fake), new UnfollowPerson(fake), new SaveMovie(fake), sessions);
+  const store = profileStoreFor(fake, sessions);
   return { fake, sessions, store };
 }
 async function ready(...ids: number[]) {
@@ -316,7 +312,7 @@ test('requestSave adds unseen and seen projections', async () => {
   expect(h.store.requestSave(movie(1), false)).toBe(true);
   expect(saved(h)).toEqual([[1, false]]);
   expect(h.store.requestSave(movie(2), true)).toBe(true);
-  expect(saved(h)).toEqual([[2, true], [1, false]]);
+  expect(saved(h)).toEqual([[1, false], [2, true]]);
   expect(h.store.getSnapshot().watchlist.pending.map(m => [m.providerId, m.seen])).toEqual([[1, false], [2, true]]);
   await flushPromises();
   expect(h.fake.saveCalls.map(c => [c.identity.providerId, c.seen])).toEqual([[1, false]]);
@@ -325,7 +321,7 @@ test('requestSave adds unseen and seen projections', async () => {
   expect(h.store.getSnapshot().watchlist.pending.map(m => m.providerId)).toEqual([2]);
   h.fake.saveCalls[1].resolve(watchlist(-2, 1)); await flushPromises();
   expect(h.store.getSnapshot().watchlist).toMatchObject({ confirmed: watchlist(-2, 1), pending: [] });
-  expect(saved(h)).toEqual([[2, true], [1, false]]);
+  expect(saved(h)).toEqual([[1, false], [2, true]]);
   h.store.stop();
 });
 
@@ -371,9 +367,9 @@ test('add success then seen failure keeps the movie added and unseen', async () 
 test('seen failure after confirmed add restores only Seen?', async () => {
   const h = await readyProfile(profile(snapshot(), watchlist(2, 1)));
   expect(h.store.requestSave(movie(1), true)).toBe(true);
-  expect(saved(h)).toEqual([[2, false], [1, true]]);
+  expect(saved(h)).toEqual([[1, true], [2, false]]);
   await flushPromises(); h.fake.saveCalls[0].reject(new Error('failed')); await flushPromises();
-  expect(saved(h)).toEqual([[2, false], [1, false]]);
+  expect(saved(h)).toEqual([[1, false], [2, false]]);
   h.store.stop();
 });
 
@@ -502,5 +498,163 @@ test('pending movies use the search summary until the server returns its own', a
   expect(h.store.getSnapshot().watchlist.movies[0]).toMatchObject({ title: 'Search title', seen: false });
   await flushPromises(); h.fake.saveCalls[0].resolve(watchlist(1)); await flushPromises();
   expect(h.store.getSnapshot().watchlist.movies[0].title).toBe('Movie 1');
+  h.store.stop();
+});
+
+/** Watchlist of [id, releaseDate, seen] entries, in the given order. */
+const dated = (...entries: [number, string | null, boolean?][]): WatchlistSnapshot =>
+  ({ movies: entries.map(([id, releaseDate, seen = false]) => ({ ...movie(id, releaseDate), seen })), limit: 10 });
+const ids = (h: ReturnType<typeof harness>) => h.store.getSnapshot().watchlist.movies.map(m => m.providerId);
+
+test('remove removes immediately and 204 confirms locally without a read', async () => {
+  const h = await readyProfile(profile(snapshot(), watchlist(1, 2)));
+  expect(h.store.requestRemove(movie(1))).toBe(true);
+  expect(saved(h)).toEqual([[2, false]]);
+  expect(h.store.requestRemove(movie(1))).toBe(false);
+  expect(h.store.requestRemove(movie(3))).toBe(false);
+  await flushPromises();
+  expect(h.fake.removeCalls.map(c => c.identity.providerId)).toEqual([1]);
+  h.fake.removeCalls[0].resolve(); await flushPromises();
+  expect(h.store.getSnapshot().watchlist).toMatchObject({ confirmed: watchlist(2), phase: 'ready', canSave: true });
+  expect(h.fake.profileCalls).toHaveLength(1);
+  h.store.stop();
+});
+
+test('remove failure restores the movie in sorted position and keeps unrelated pending intents', async () => {
+  const h = await readyProfile(profile(snapshot(), dated([1, '2020-01-01'], [2, '2015-01-01', true], [3, '2010-01-01'])));
+  expect(h.store.requestRemove(movie(2))).toBe(true);
+  expect(h.store.requestSetSeen(movie(3), true)).toBe(true);
+  expect(saved(h)).toEqual([[1, false], [3, true]]);
+  await flushPromises(); h.fake.removeCalls[0].reject(new Error('failed')); await flushPromises();
+  expect(saved(h)).toEqual([[1, false], [2, true], [3, true]]);
+  expect(h.fake.setSeenCalls.map(c => [c.identity.providerId, c.seen])).toEqual([[3, true]]);
+  h.fake.setSeenCalls[0].resolve(); await flushPromises();
+  expect(h.store.getSnapshot().watchlist.confirmed).toEqual(dated([1, '2020-01-01'], [2, '2015-01-01', true], [3, '2010-01-01', true]));
+  expect(h.fake.profileCalls).toHaveLength(1);
+  h.store.stop();
+});
+
+test('setSeen flips immediately, confirms locally, and rejects no-op targets', async () => {
+  const h = await readyProfile(profile(snapshot(), watchlist(1, 2)));
+  expect(h.store.requestSetSeen(movie(1), false)).toBe(false);
+  expect(h.store.requestSetSeen(movie(3), true)).toBe(false);
+  expect(h.store.requestSetSeen(movie(1), true)).toBe(true);
+  expect(saved(h)).toEqual([[1, true], [2, false]]);
+  expect(h.store.requestSetSeen(movie(1), true)).toBe(false);
+  await flushPromises();
+  expect(h.fake.setSeenCalls.map(c => [c.identity.providerId, c.seen])).toEqual([[1, true]]);
+  h.fake.setSeenCalls[0].resolve(); await flushPromises();
+  expect(h.store.getSnapshot().watchlist).toMatchObject({ confirmed: watchlist(-1, 2), phase: 'ready' });
+  expect(h.store.requestSetSeen(movie(1), false)).toBe(true);
+  expect(saved(h)).toEqual([[1, false], [2, false]]);
+  expect(h.fake.profileCalls).toHaveLength(1);
+  h.store.stop();
+});
+
+test('toggle twice then first fails keeps the later value', async () => {
+  const h = await readyProfile(profile(snapshot(), watchlist(1)));
+  expect(h.store.requestSetSeen(movie(1), true)).toBe(true);
+  expect(h.store.requestSetSeen(movie(1), false)).toBe(true);
+  expect(saved(h)).toEqual([[1, false]]);
+  await flushPromises();
+  expect(h.fake.setSeenCalls).toHaveLength(1);
+  h.fake.setSeenCalls[0].reject(new Error('failed')); await flushPromises();
+  expect(saved(h)).toEqual([[1, false]]);
+  expect(h.fake.setSeenCalls.map(c => c.seen)).toEqual([true, false]);
+  h.fake.setSeenCalls[1].resolve(); await flushPromises();
+  expect(h.store.getSnapshot().watchlist.confirmed).toEqual(watchlist(1));
+  h.store.stop();
+});
+
+test('toggle twice then second fails shows the first value', async () => {
+  const h = await readyProfile(profile(snapshot(), watchlist(1)));
+  h.store.requestSetSeen(movie(1), true); h.store.requestSetSeen(movie(1), false); await flushPromises();
+  h.fake.setSeenCalls[0].resolve(); await flushPromises();
+  expect(saved(h)).toEqual([[1, false]]);
+  h.fake.setSeenCalls[1].reject(new Error('failed')); await flushPromises();
+  expect(saved(h)).toEqual([[1, true]]);
+  h.store.stop();
+});
+
+test('remove of a pending save waits for it and ends absent', async () => {
+  for (const outcome of ['reject', 'resolve'] as const) {
+    const h = await readyProfile();
+    expect(h.store.requestSave(movie(3), false)).toBe(true);
+    expect(h.store.requestRemove(movie(3))).toBe(true);
+    expect(saved(h)).toEqual([]);
+    expect(h.store.getSnapshot().watchlist.pending).toEqual([]);
+    await flushPromises();
+    expect(h.fake.saveCalls).toHaveLength(1);
+    expect(h.fake.removeCalls).toHaveLength(0);
+    if (outcome === 'reject') h.fake.saveCalls[0].reject(new Error('failed')); else h.fake.saveCalls[0].resolve(watchlist(3));
+    await flushPromises();
+    expect(saved(h)).toEqual([]);
+    expect(h.fake.removeCalls.map(c => c.identity.providerId)).toEqual([3]);
+    h.fake.removeCalls[0].resolve(); await flushPromises();
+    expect(saved(h)).toEqual([]);
+    expect(h.store.getSnapshot().watchlist.confirmed).toEqual(watchlist());
+    h.store.stop();
+  }
+});
+
+test('remove then save from Search re-adds the movie after the remove', async () => {
+  const h = await readyProfile(profile(snapshot(), watchlist(-1)));
+  expect(h.store.requestRemove(movie(1))).toBe(true);
+  expect(h.store.requestSave(movie(1), false)).toBe(true);
+  expect(saved(h)).toEqual([[1, false]]);
+  await flushPromises(); h.fake.removeCalls[0].resolve(); await flushPromises();
+  expect(h.fake.saveCalls.map(c => [c.identity.providerId, c.seen])).toEqual([[1, false]]);
+  h.fake.saveCalls[0].resolve(watchlist(1)); await flushPromises();
+  expect(h.store.getSnapshot().watchlist).toMatchObject({ confirmed: watchlist(1), pending: [] });
+  h.store.stop();
+});
+
+test('pending remove frees a save slot', async () => {
+  const h = await readyProfile(profile(snapshot(), watchlist(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)));
+  expect(h.store.getSnapshot().watchlist.canSave).toBe(false);
+  expect(h.store.requestSave(movie(11), false)).toBe(false);
+  expect(h.store.requestRemove(movie(4))).toBe(true);
+  expect(h.store.getSnapshot().watchlist.canSave).toBe(true);
+  expect(h.store.requestSave(movie(11), false)).toBe(true);
+  expect(h.store.getSnapshot().watchlist.canSave).toBe(false);
+  h.store.stop();
+});
+
+test('pending save appears in sorted position', async () => {
+  const h = await readyProfile(profile(snapshot(), dated([1, '2020-01-01'], [2, '2010-01-01'])));
+  expect(h.store.requestSave(movie(9, '2015-06-01'), false)).toBe(true);
+  expect(ids(h)).toEqual([1, 9, 2]);
+  expect(h.store.requestSave(movie(8, null), false)).toBe(true);
+  expect(ids(h)).toEqual([8, 1, 9, 2]);
+  h.store.stop();
+});
+
+test('remove and setSeen reject before the watchlist is confirmed or when inactive', async () => {
+  const h = harness();
+  expect(h.store.requestRemove(movie(1))).toBe(false);
+  expect(h.store.requestSetSeen(movie(1), true)).toBe(false);
+  h.store.start();
+  expect(h.store.requestRemove(movie(1))).toBe(false);
+  expect(h.store.requestSetSeen(movie(1), true)).toBe(false);
+  h.fake.profileCalls[0].resolve(profile(snapshot(), watchlist(1))); await flushPromises();
+  h.store.stop();
+  expect(h.store.requestRemove(movie(1))).toBe(false);
+  expect(h.store.requestSetSeen(movie(1), true)).toBe(false);
+  expect(h.fake.removeCalls).toHaveLength(0);
+  expect(h.fake.setSeenCalls).toHaveLength(0);
+});
+
+test('new guest abandons pending remove and setSeen', async () => {
+  const h = await readyProfile(profile(snapshot(), watchlist(1, 2)));
+  h.store.requestRemove(movie(1)); h.store.requestSetSeen(movie(2), true); await flushPromises();
+  expect(h.fake.removeCalls).toHaveLength(1);
+  h.sessions.createGuest();
+  expect(h.fake.removeCalls[0].signal.aborted).toBe(true);
+  expect(h.store.getSnapshot().watchlist).toMatchObject({ confirmed: null, movies: [], canSave: false });
+  h.fake.removeCalls[0].resolve(); await flushPromises();
+  expect(h.fake.setSeenCalls).toHaveLength(0);
+  h.fake.profileCalls[1].resolve(profile(snapshot(), watchlist(1, 2))); await flushPromises();
+  expect(saved(h)).toEqual([[1, false], [2, false]]);
+  expect(h.store.getSnapshot().watchlist.confirmed).toEqual(watchlist(1, 2));
   h.store.stop();
 });

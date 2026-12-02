@@ -11,6 +11,6 @@ export function mapMovieSearchResult(value: unknown): MovieSearchResult {
   const dto = responseSchema.parse(value);
   return { query: dto.query, movies: dto.movies.map(movie => ({
     provider: movie.provider, providerId: movie.provider_id, title: movie.title,
-    releaseYear: movie.release_year, posterImageUrl: movie.poster_image_url, overview: movie.overview,
+    releaseDate: movie.release_date, posterImageUrl: movie.poster_image_url, overview: movie.overview,
   })) };
 }

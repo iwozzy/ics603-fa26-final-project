@@ -50,7 +50,7 @@ def create_app(services: HttpServices) -> FastAPI:
         ("/api/v1/movies/search", ("get",)),
         ("/api/v1/people/search", ("get",)),
         ("/api/v1/following", ("get", "post", "delete")),
-        ("/api/v1/watchlist", ("post",)),
+        ("/api/v1/watchlist", ("post", "delete", "patch")),
         ("/api/v1/profile", ("get",)),
         ("/api/v1/timeline", ("get",)),
     ):

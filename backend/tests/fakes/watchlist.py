@@ -1,4 +1,5 @@
 from dataclasses import replace
+from datetime import date
 from types import TracebackType
 from typing import Self
 from uuid import UUID
@@ -9,7 +10,7 @@ from lumiere.domain.watchlist import MovieIdentity, WatchlistMovie
 
 
 def sample_movie(provider_id: int) -> WatchlistMovie:
-    return WatchlistMovie(CatalogProvider.TMDB, provider_id, f'Movie {provider_id}', 2013, None, None, False)
+    return WatchlistMovie(CatalogProvider.TMDB, provider_id, f'Movie {provider_id}', date(2013, 1, 1), None, None, False)
 
 
 class MemoryWatchlist:
@@ -70,9 +71,26 @@ class MemoryWatchlistTransaction:
             self.memberships[profile_id, movie_id] = (existing[0], existing[1] or seen)
         return True
 
+    def movie_id(self, identity: MovieIdentity) -> int | None:
+        return next((key for key, movie in self.store.movies.items()
+                     if (movie.provider, movie.provider_id) == (identity.provider, identity.provider_id)), None)
+
+    async def remove(self, profile_id: UUID, identity: MovieIdentity) -> None:
+        self.store.operations.append('remove')
+        if (movie_id := self.movie_id(identity)) is not None:
+            self.memberships.pop((profile_id, movie_id), None)
+
+    async def set_seen(self, profile_id: UUID, identity: MovieIdentity, seen: bool) -> None:
+        self.store.operations.append('set_seen')
+        movie_id = self.movie_id(identity)
+        if movie_id is not None and (existing := self.memberships.get((profile_id, movie_id))) is not None:
+            self.memberships[profile_id, movie_id] = (existing[0], seen)
+
     async def list_movies(self, profile_id: UUID) -> tuple[WatchlistMovie, ...]:
         self.store.operations.append('list_movies')
-        rows = sorted(((sequence, movie_id, seen) for (owner, movie_id), (sequence, seen) in self.memberships.items()
-                       if owner == profile_id), reverse=True)
-        return tuple(replace(self.store.movies[movie_id], seen=seen)
-                     for _, movie_id, seen in rows)
+        owned = [(movie_id, seen) for (owner, movie_id), (_, seen) in self.memberships.items() if owner == profile_id]
+        # Mirrors the server order: release_date DESC NULLS FIRST, title ASC, movie_id DESC.
+        owned.sort(key=lambda row: -row[0])
+        owned.sort(key=lambda row: self.store.movies[row[0]].title)
+        owned.sort(key=lambda row: self.store.movies[row[0]].release_date or date.max, reverse=True)
+        return tuple(replace(self.store.movies[movie_id], seen=seen) for movie_id, seen in owned)

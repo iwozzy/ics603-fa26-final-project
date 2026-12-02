@@ -1,4 +1,5 @@
 import json
+from datetime import date
 
 import httpx
 import logfire
@@ -17,7 +18,7 @@ from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.profile import GetProfile
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
-from lumiere.application.use_cases.watchlist import SaveMovie
+from lumiere.application.use_cases.watchlist import RemoveMovie, SaveMovie, SetMovieSeen
 from lumiere.domain.access import GuestContext, UsagePolicy
 from lumiere.domain.errors import SearchFailed, TimelineFailed
 from lumiere.domain.timeline import TimelinePage, TimelineRequest
@@ -49,7 +50,7 @@ async def test_sanitized_correlated_boundary_spans(monkeypatch: pytest.MonkeyPat
     async with httpx.AsyncClient(base_url="https://provider.test", transport=httpx.MockTransport(lambda _: httpx.Response(200, json={"results": [{"id": 1, "name": "SENTINEL_PAYLOAD"}, {"id": False, "name": "invalid"}]}))) as provider:
         catalog = TMDBPeopleCatalog(provider, report=telemetry.record_catalog_counts)
         policy = UsagePolicy(100,100,100,100,100,100,100,100,100,100)
-        services = HttpServices(SearchPeople(catalog, admission, FakeClock(), FakePeopleQueue()), GuestIdentityService(MemoryAccess(), policy), b"synthetic-key", search_movies=SearchMovies(FakeMovieCatalog((sample_movie(title="SENTINEL_TITLE", overview="SENTINEL_OVERVIEW", poster_image_url="https://image.test/SENTINEL_PATH"),)), admission, FakeClock(), FakeMoviesQueue()), list_following=ListFollowing(MemoryFollowing()), follow_person=FollowPerson(MemoryFollowing(), RecordingFilmographyQueue()), unfollow_person=UnfollowPerson(MemoryFollowing()), list_timeline=RejectedTimeline(), save_movie=SaveMovie(MemoryWatchlist()), get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())))
+        services = HttpServices(SearchPeople(catalog, admission, FakeClock(), FakePeopleQueue()), GuestIdentityService(MemoryAccess(), policy), b"synthetic-key", search_movies=SearchMovies(FakeMovieCatalog((sample_movie(title="SENTINEL_TITLE", overview="SENTINEL_OVERVIEW", poster_image_url="https://image.test/SENTINEL_PATH"),)), admission, FakeClock(), FakeMoviesQueue()), list_following=ListFollowing(MemoryFollowing()), follow_person=FollowPerson(MemoryFollowing(), RecordingFilmographyQueue()), unfollow_person=UnfollowPerson(MemoryFollowing()), list_timeline=RejectedTimeline(), save_movie=SaveMovie(MemoryWatchlist()), remove_movie=RemoveMovie(MemoryWatchlist()), set_movie_seen=SetMovieSeen(MemoryWatchlist()), get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())))
         app = create_app(telemetry.observe_services(services))
         telemetry.instrument_http(app)
         async with httpx.AsyncClient(base_url="https://app.test", transport=httpx.ASGITransport(app=app)) as client:
@@ -285,6 +286,14 @@ async def test_watchlist_and_profile_spans_sanitize_identity_and_errors(monkeypa
         async def execute(self, identity: MovieIdentity, seen: bool, context: GuestContext) -> WatchlistSnapshot:
             raise WatchlistFailed(category)
 
+    class Remove:
+        async def execute(self, identity: MovieIdentity, context: GuestContext) -> None:
+            raise WatchlistFailed(category)
+
+    class SetSeen:
+        async def execute(self, identity: MovieIdentity, seen: bool, context: GuestContext) -> None:
+            raise TimeoutError()
+
     class Profile:
         def __init__(self, error: Exception | None) -> None:
             self.error = error
@@ -292,17 +301,24 @@ async def test_watchlist_and_profile_spans_sanitize_identity_and_errors(monkeypa
         async def execute(self, context: GuestContext) -> ProfileSnapshot:
             if self.error:
                 raise self.error
-            movie = WatchlistMovie(CatalogProvider.TMDB, 122906, 'SENTINEL_TITLE', 2013, None, 'SENTINEL_OVERVIEW', True)
+            movie = WatchlistMovie(CatalogProvider.TMDB, 122906, 'SENTINEL_TITLE', date(2013, 1, 1), None, 'SENTINEL_OVERVIEW', True)
             return ProfileSnapshot(FollowingSnapshot((), 3), WatchlistSnapshot((movie,), 10))
     try:
         context = GuestContext(uuid4(), 'SENTINEL_IP')
         with pytest.raises(WatchlistFailed):
             await telemetry.ObservedSaveMovie(Save()).execute(MovieIdentity(CatalogProvider.TMDB, 122906), True, context)
+        with pytest.raises(WatchlistFailed):
+            await telemetry.ObservedRemoveMovie(Remove()).execute(MovieIdentity(CatalogProvider.TMDB, 122906), context)
+        with pytest.raises(TimeoutError):
+            await telemetry.ObservedSetMovieSeen(SetSeen()).execute(MovieIdentity(CatalogProvider.TMDB, 122906), True, context)
         await telemetry.ObservedGetProfile(Profile(None)).execute(context)
         with pytest.raises(SearchFailed):
             await telemetry.ObservedGetProfile(Profile(SearchFailed('storage'))).execute(context)
         spans = exporter.get_finished_spans()
-        assert {s.name for s in spans} >= {'watchlist.save', 'profile.get'}
+        assert {s.name for s in spans} >= {'watchlist.save', 'watchlist.remove', 'watchlist.set_seen', 'profile.get'}
+        by_name = {s.name: dict(s.attributes or {}) for s in spans}
+        assert by_name['watchlist.remove'].get('failure_category') == category
+        assert by_name['watchlist.set_seen'].get('failure_category') == 'deadline'
         attributes = [dict(s.attributes or {}) for s in spans]
         assert any(a.get('failure_category') == category for a in attributes)
         assert any(a.get('failure_category') == 'storage' for a in attributes)
@@ -322,7 +338,7 @@ async def test_http_spans_name_watchlist_and_profile(monkeypatch: pytest.MonkeyP
     admission = FakeAdmission()
     policy = UsagePolicy(100,100,100,100,100,100,100,100,100,100)
     following = MemoryFollowing()
-    services = HttpServices(SearchPeople(FakeCatalog(), admission, FakeClock(), FakePeopleQueue()), GuestIdentityService(MemoryAccess(), policy), b'synthetic-key', search_movies=SearchMovies(FakeMovieCatalog(), admission, FakeClock(), FakeMoviesQueue()), list_following=ListFollowing(following), follow_person=FollowPerson(following, RecordingFilmographyQueue()), unfollow_person=UnfollowPerson(following), list_timeline=RejectedTimeline(), save_movie=SaveMovie(MemoryWatchlist()), get_profile=GetProfile(MemoryProfile(following, MemoryWatchlist())))
+    services = HttpServices(SearchPeople(FakeCatalog(), admission, FakeClock(), FakePeopleQueue()), GuestIdentityService(MemoryAccess(), policy), b'synthetic-key', search_movies=SearchMovies(FakeMovieCatalog(), admission, FakeClock(), FakeMoviesQueue()), list_following=ListFollowing(following), follow_person=FollowPerson(following, RecordingFilmographyQueue()), unfollow_person=UnfollowPerson(following), list_timeline=RejectedTimeline(), save_movie=SaveMovie(MemoryWatchlist()), remove_movie=RemoveMovie(MemoryWatchlist()), set_movie_seen=SetMovieSeen(MemoryWatchlist()), get_profile=GetProfile(MemoryProfile(following, MemoryWatchlist())))
     app = create_app(telemetry.observe_services(services))
     telemetry.instrument_http(app)
     try:
@@ -331,10 +347,15 @@ async def test_http_spans_name_watchlist_and_profile(monkeypatch: pytest.MonkeyP
             assert (await client.get('/api/v1/profile')).status_code == 200
             assert (await client.post('/api/v1/watchlist', json={'provider': 'tmdb', 'provider_id': 122906, 'seen': False})).status_code == 500
             assert (await client.post('/api/v1/watchlist', json={'provider': 'tmdb', 'provider_id': 122906, 'seen': 'SENTINEL'})).status_code == 500
+            assert (await client.request('DELETE', '/api/v1/watchlist', json={'provider': 'tmdb', 'provider_id': 122906})).status_code == 204
+            assert (await client.patch('/api/v1/watchlist', json={'provider': 'tmdb', 'provider_id': 122906, 'seen': True})).status_code == 204
         spans = {s.name: [] for s in exporter.get_finished_spans()}
         for span in exporter.get_finished_spans():
             spans[span.name].append(dict(span.attributes or {}))
-        assert {'http.profile.get', 'profile.get', 'http.watchlist.save', 'watchlist.save'} <= set(spans)
+        assert {'http.profile.get', 'profile.get', 'http.watchlist.save', 'watchlist.save', 'http.watchlist.remove',
+                'watchlist.remove', 'http.watchlist.set_seen', 'watchlist.set_seen'} <= set(spans)
+        assert len(spans['http.watchlist.save']) == 2
+        assert len(spans['http.watchlist.remove']) == len(spans['http.watchlist.set_seen']) == 1
         assert [a.get('failure_category') for a in spans['http.watchlist.save']] == ['session', 'invalid_identity']
         assert 'SENTINEL' not in json.dumps(spans) and '122906' not in json.dumps(spans)
     finally:
