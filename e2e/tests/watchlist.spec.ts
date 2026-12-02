@@ -1,21 +1,17 @@
-import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
+import { controlMovies, openMovies, saveFromSearch, searchInput, searchRow, watchlistResponse } from '../support/movies.ts';
+import { gate, nav } from '../support/timeline.ts';
 import { profileJson } from '../support/profile.ts';
 
-const input = (page: Page) => page.getByRole('textbox', { name: 'Search movies' });
-const searchRow = (page: Page, i = 0) => page.getByTestId('movie-search-result-' + i);
 const rows = (page: Page) => page.getByTestId(/^watchlist-movie-/).filter({ visible: true });
 const watchRow = (page: Page, id: number) => page.getByTestId('watchlist-movie-tmdb:' + id);
-const nav = (page: Page, name: 'Search' | 'Watchlist') => page.getByRole('link', { name, exact: true });
-const mutation = (page: Page, method: 'POST' | 'DELETE' | 'PATCH') =>
-  page.waitForResponse(r => r.url().endsWith('/api/v1/watchlist') && r.request().method() === method);
-async function control(request: APIRequestContext) { await request.post('http://127.0.0.1:18081/__control', { data: { movieScenarios: {} } }); }
 interface Candidate { provider_id: number; title: string; release_date: string | null; overview: string | null }
 
 /** Opens Movies search and returns the server's candidates in row order. */
 async function searchMovies(page: Page): Promise<Candidate[]> {
-  await page.goto('/'); await page.getByRole('tab', { name: 'Movies' }).click();
+  await openMovies(page);
   const response = page.waitForResponse(r => r.url().includes('/api/v1/movies/search'));
-  await input(page).fill('About Time'); await input(page).press('Enter');
+  await searchInput(page).fill('About Time'); await searchInput(page).press('Enter');
   const body = await (await response).json() as { movies: Candidate[] };
   await expect(searchRow(page)).toBeVisible();
   return body.movies;
@@ -23,27 +19,13 @@ async function searchMovies(page: Page): Promise<Candidate[]> {
 /** Returns to Movies search and repeats the query, as a person would after reload. */
 async function backToSearch(page: Page) {
   await nav(page, 'Search').click(); await page.getByRole('tab', { name: 'Movies' }).click();
-  await input(page).fill('About Time'); await input(page).press('Enter');
+  await searchInput(page).fill('About Time'); await searchInput(page).press('Enter');
   await expect(searchRow(page)).toBeVisible();
-}
-async function save(page: Page, index: number) {
-  // Explicit, bounded user retries accommodate best-effort catalog persistence.
-  for (let attempt = 0; attempt < 5; attempt++) {
-    await searchRow(page, index).hover();
-    const button = searchRow(page, index).getByRole('button', { name: 'Add +' });
-    await expect(button).toBeVisible();
-    const completed = mutation(page, 'POST');
-    await button.click();
-    const response = await completed;
-    if (response.status() === 200) return;
-    expect(response.status()).toBe(500);
-  }
-  throw new Error('Movie was not persisted within five explicit user attempts');
 }
 /** Saves the given search rows and opens the Watchlist through the sidebar. */
 async function seed(page: Page, indices: number[]): Promise<Candidate[]> {
   const movies = await searchMovies(page);
-  for (const index of indices) await save(page, index);
+  for (const index of indices) await saveFromSearch(page, index);
   await nav(page, 'Watchlist').click(); await expect(rows(page)).toHaveCount(indices.length);
   return indices.map(index => movies[index]);
 }
@@ -55,12 +37,7 @@ const focusOnListFallback = (page: Page) => page.evaluate(() => {
   const active = document.activeElement;
   return active !== null && active !== document.body && active.getAttribute('tabindex') === '-1';
 });
-function gate() {
-  let release!: () => void;
-  const wait = new Promise<void>(resolve => { release = resolve; });
-  return { wait, release };
-}
-test.beforeEach(async ({ request }) => { await control(request); });
+test.beforeEach(async ({ request }) => { await controlMovies(request); });
 
 test('sidebar opens Watchlist and lists saved movies newest release first', async ({ page }) => {
   const saved = await seed(page, [0, 1, 2]);
@@ -101,7 +78,7 @@ test('remove by mouse disappears immediately, is durable across reload, and Sear
     const row = watchRow(page, first.provider_id), remove = row.getByRole('button', { name: 'Remove' });
     await page.mouse.move(0, 0); await expect(remove).toHaveCSS('opacity', '0');
     await row.hover(); await expect(remove).toHaveCSS('opacity', '1');
-    const completed = mutation(page, 'DELETE');
+    const completed = watchlistResponse(page, 'DELETE');
     await remove.click(); await entered.wait;
     await expect(row).toHaveCount(0);
     await expect(watchRow(page, second.provider_id)).toHaveCount(1);
@@ -126,7 +103,7 @@ test('seen toggle by keyboard flips both ways, keeps focus on the toggle, and pe
   await page.mouse.move(0, 0);
   const unseen = row.getByRole('button', { name: 'Seen?' });
   await unseen.focus(); await expect(unseen).toHaveCSS('opacity', '1');
-  let completed = mutation(page, 'PATCH');
+  let completed = watchlistResponse(page, 'PATCH');
   await page.keyboard.press('Enter');
   const seen = row.getByRole('button', { name: 'Seen ✔' });
   await expect(seen).toBeFocused();
@@ -134,7 +111,7 @@ test('seen toggle by keyboard flips both ways, keeps focus on the toggle, and pe
   await expect(rows(page)).toHaveCount(1);
   await page.reload(); await expect(row.getByRole('button', { name: 'Seen ✔' })).toHaveCount(1);
   await page.mouse.move(0, 0); await row.getByRole('button', { name: 'Seen ✔' }).focus();
-  completed = mutation(page, 'PATCH');
+  completed = watchlistResponse(page, 'PATCH');
   await page.keyboard.press('Enter');
   await expect(row.getByRole('button', { name: 'Seen?' })).toBeFocused();
   response = await completed; expect(response.status()).toBe(204);
@@ -177,10 +154,10 @@ test('real touch reveals, second tap activates, outside tap dismisses', async ({
     await expect(remove).toHaveCSS('opacity', '0');
     const box = await first.boundingBox();
     await page.touchscreen.tap(box!.x + 20, box!.y + 20); await expect(toggle).toHaveCSS('opacity', '1');
-    const patched = mutation(page, 'PATCH'); await toggle.tap(); expect((await patched).status()).toBe(204);
+    const patched = watchlistResponse(page, 'PATCH'); await toggle.tap(); expect((await patched).status()).toBe(204);
     await expect(first.getByRole('button', { name: 'Seen ✔' })).toHaveCount(1); expect(patches).toBe(1);
     await other.getByTestId('movie-search-metadata').tap(); await expect(other.getByRole('button', { name: 'Remove' })).toHaveCSS('opacity', '1');
-    const deleted = mutation(page, 'DELETE'); await other.getByRole('button', { name: 'Remove' }).tap();
+    const deleted = watchlistResponse(page, 'DELETE'); await other.getByRole('button', { name: 'Remove' }).tap();
     expect((await deleted).status()).toBe(204);
     await expect(other).toHaveCount(0); expect(removals).toBe(1);
   } finally { await context.close(); }
@@ -193,7 +170,7 @@ test('failed remove restores the row', async ({ page }) => {
     ? route.fulfill({ status: 500, headers: { 'Cache-Control': 'no-store' }, body: '' }) : route.continue());
   const row = watchRow(page, order[0]);
   await row.hover();
-  const completed = mutation(page, 'DELETE');
+  const completed = watchlistResponse(page, 'DELETE');
   await row.getByRole('button', { name: 'Remove' }).click();
   expect((await completed).status()).toBe(500);
   await expect(rows(page)).toHaveCount(2);
@@ -204,7 +181,7 @@ test('removing the last movie leaves the blank screen with focus on the list', a
   const [movie] = await seed(page, [0]);
   await page.mouse.move(0, 0);
   await watchRow(page, movie.provider_id).getByRole('button', { name: 'Remove' }).focus();
-  const completed = mutation(page, 'DELETE');
+  const completed = watchlistResponse(page, 'DELETE');
   await page.keyboard.press('Enter');
   await expect(rows(page)).toHaveCount(0);
   expect(await focusOnListFallback(page)).toBe(true);
