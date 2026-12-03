@@ -16,7 +16,7 @@ from evals.evaluators import TitleRecall
 
 
 def test_native_fixture_matches_reference() -> None:
-    dataset = harness.load_dataset("movie_title_text_extraction")
+    dataset = harness.load_dataset("movie_search_notes_mix")
     reference = (
         Path(__file__).resolve().parents[3]
         / "evals/datasets/movie-title-text-extraction"
@@ -32,14 +32,19 @@ def test_native_fixture_matches_reference() -> None:
     assert isinstance(dataset.evaluators[0], TitleRecall)
 
 
+@pytest.mark.parametrize(
+    "name,first_case",
+    [
+        ("movie_search_notes_mix", "search-note-1"),
+        ("movie_search_notes_2026", "summer"),
+        ("movie_search_notes_misspelled", "search-note-1"),
+    ],
+)
 def test_dataset_loading_ignores_cwd(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    name: str, first_case: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    assert (
-        harness.load_dataset("movie_title_text_extraction").cases[0].name
-        == "search-note-1"
-    )
+    assert harness.load_dataset(name).cases[0].name == first_case
 
 
 @pytest.mark.parametrize(
@@ -66,7 +71,7 @@ def test_invalid_dataset_rejected(
 
 
 @pytest.mark.parametrize(
-    "name", ["../outside", "/tmp/outside", "movie_title_text_extraction.yaml"]
+    "name", ["../outside", "/tmp/outside", "movie_search_notes_mix.yaml"]
 )
 def test_invalid_name_never_reads(name: str, monkeypatch: pytest.MonkeyPatch) -> None:
     reader = Mock(side_effect=AssertionError("unexpected read"))

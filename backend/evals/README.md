@@ -27,8 +27,8 @@ forwards `OPENAI_BASE_URL` when supplied. Tooling does not load environment file
 or discover credentials. Each invocation uses one compatible endpoint; each
 variant chooses a model ID on that endpoint.
 
-This command makes live model calls. The shipped experiment contains only one
-baseline, `openai-chat:gpt-4.1-nano`, with one repeat and one concurrent case:
+This command makes live model calls using the variants, datasets, repeat count,
+and concurrency configured in `experiments/movie_title_text_extraction.py`:
 
 ```sh
 uv --directory backend run --group evals python -m evals.experiments.movie_title_text_extraction
@@ -70,7 +70,11 @@ Call the shared async runner to select datasets and controls:
 ```python
 reports = await run(
     VARIANTS,
-    datasets=["movie_title_text_extraction"],
+    datasets=[
+        "movie_search_notes_mix",
+        "movie_search_notes_2026",
+        "movie_search_notes_misspelled",
+    ],
     experiment="movie_title_text_extraction",
     repeat=1,
     max_concurrency=1,

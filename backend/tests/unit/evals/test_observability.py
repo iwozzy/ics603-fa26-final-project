@@ -90,7 +90,7 @@ async def test_native_spans_capture_evaluation_content(
     monkeypatch.setattr(logfire, "configure", configure)
     try:
         observability.configure_observability()
-        dataset = load_dataset("movie_title_text_extraction")
+        dataset = load_dataset("movie_search_notes_mix")
         assert isinstance(dataset, ExtractionDataset)
         async with mock_client(lambda _: completion()) as client:
             agent = build_agent(

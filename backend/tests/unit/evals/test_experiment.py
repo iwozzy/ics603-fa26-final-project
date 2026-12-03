@@ -16,7 +16,7 @@ from evals import harness
 from evals.evaluators import TitleRecall
 from evals.experiments import movie_title_text_extraction as experiment
 from evals.harness import ExtractionDataset
-from evals.movie_title_text_extraction import BASELINE_INSTRUCTIONS
+from evals.movie_title_text_extraction import validate_model_settings
 from tests.unit.evals.test_harness import BrokenEvaluator
 
 
@@ -28,12 +28,12 @@ def test_import_has_no_side_effects(monkeypatch: pytest.MonkeyPatch) -> None:
     blocked.assert_not_called()
 
 
-def test_baseline_declaration() -> None:
-    assert len(experiment.VARIANTS) == 1
-    variant = experiment.VARIANTS[0]
-    assert variant.name == "baseline"
-    assert variant.model == "openai-chat:gpt-4.1-nano"
-    assert variant.instructions == BASELINE_INSTRUCTIONS
+def test_variant_declarations_are_valid() -> None:
+    assert experiment.VARIANTS
+    names = [variant.name for variant in experiment.VARIANTS]
+    assert len(set(names)) == len(names)
+    for variant in experiment.VARIANTS:
+        validate_model_settings(variant.model_settings)
 
 
 @pytest.mark.parametrize("mode,exit_code", [("low", 0), ("task", 1), ("evaluator", 1)])
@@ -54,14 +54,19 @@ async def test_main_exit_policy(
     run = AsyncMock(return_value=[report])
     monkeypatch.setattr(experiment, "run", run)
     assert await experiment.main() == exit_code
-    run.assert_awaited_once_with(
-        experiment.VARIANTS,
-        datasets=["movie_title_text_extraction"],
-        experiment="movie_title_text_extraction",
-        repeat=1,
-        max_concurrency=1,
-        case_timeout=60.0,
-    )
+    run.assert_awaited_once()
+    assert run.await_args is not None
+    assert run.await_args.args == (experiment.VARIANTS,)
+    controls = run.await_args.kwargs
+    assert controls["datasets"] == [
+        "movie_search_notes_mix",
+        "movie_search_notes_2026",
+        "movie_search_notes_misspelled",
+    ]
+    assert controls["experiment"] == "movie_title_text_extraction"
+    assert controls["repeat"] > 0
+    assert controls["max_concurrency"] > 0
+    assert controls["case_timeout"] > 0
 
 
 async def test_top_level_error_propagates(monkeypatch: pytest.MonkeyPatch) -> None:

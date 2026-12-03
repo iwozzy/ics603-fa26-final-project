@@ -1,4 +1,4 @@
-"""Run the single baseline only when invoked as a module."""
+"""Run the declared extraction variants only when invoked as a module."""
 
 import asyncio
 
