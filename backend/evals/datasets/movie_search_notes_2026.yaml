@@ -1,0 +1,125 @@
+name: movie search notes - 2026
+cases:
+  - name: summer
+    inputs: |-
+      movies i've watched 2026 🍿
+
+      July
+
+      ✅ Minions & Monsters — actually pretty funny lol. theater was FULL of kids though
+
+      ✅ Moana — liked the original better but the visuals were beautiful
+
+      ✅ The Odyssey — 9/10. definitely worth seeing in IMAX. need to watch again eventually
+
+      ✅ Spider-Man Brand New Day — probably my favorite spider-man since no way home?? might be recency bias
+
+      Evil Dead Burn (forgot to go)
+
+      August
+
+      ✅ Insidious: Out of the Further — slept with the lights on that night 💀
+
+      ✅ Coyote vs. Acme — glad this movie actually got released
+
+      ✅ The End of Oak Street — went in knowing absolutely nothing. pretty good
+
+      The Dog Stars (watch when it's streaming)
+
+      Biggest surprise: Coyote vs Acme
+    expected_output:
+      - Minions & Monsters
+      - Moana
+      - The Odyssey
+      - Spider-Man':' Brand New Day
+      - Evil Dead Burn
+      - Insidious':' Out of the Further
+      - Coyote vs. Acme
+      - The End of Oak Street
+      - The Dog Stars
+  - name: fall
+    inputs: |-
+      Sept
+
+      ✅ Resident Evil — 8/10. FINALLY a resident evil movie I actually enjoyed
+
+      ✅ Practical Magic 2 — watched with mom
+
+      ✅ Forgotten Island — wasn't expecting to get emotional over this one
+
+      Heart of the Beast
+
+      October / spooky season
+
+      ✅ Verity — what the actual hell was that ending
+
+      ✅ Street Fighter — stupid but in a fun way
+
+      ✅ Clayface — really liked how different this felt from other DC movies
+
+      ✅ Wildwood — gorgeous. love stop motion so much
+
+      ✅ You Can See Everything — still thinking about this one
+
+      Digger (how have I still not watched this)
+
+      Whalefall
+    expected_output:
+      - Resident Evil
+      - Practical Magic 2
+      - Forgotten Island
+      - Heart of the Beast
+      - Verity
+      - Street Fighter
+      - Clayface
+      - Wildwood
+      - You Can See Everything
+      - Digger
+      - Whalefall
+  - name: winter
+    inputs: |-
+      Nov
+
+      ✅ Godzilla Minus Zero — easily one of my favorites this year
+
+      ✅ The Hunger Games: Sunrise on the Reaping — cried even though I knew what was coming :(
+
+      ✅ Hexed — saw over thanksgiving weekend. cute
+
+      The Cat in the Hat
+
+      Focker In-Law (maybe)
+
+      December movies I wanna see
+
+      Violent Night 2
+
+      Avengers: Doomsday!!!!
+
+      Dune Part Three
+
+      Jumanji
+
+      Werwulf
+
+      Angry Birds 3 if someone wants to go with me
+
+      Avengers and Dune on the same day is actually insane. might just make a whole day out of it
+
+      Need to start keeping my movie tickets again. Kinda miss having physical ones instead of everything being on my phone.
+
+      Also STOP buying popcorn every single time. spent way too much money at the movies this year 😭
+    expected_output:
+      - Godzilla Minus Zero
+      - The Hunger Games':' Sunrise on the Reaping
+      - Hexed
+      - The Cat in the Hat
+      - Focker In-Law
+      - Violent Night 2
+      - Avengers':' Doomsday
+      - Dune':' Part Three
+      - Jumanji
+      - Werwulf
+      - Angry Birds 3
+evaluators:
+  - TitleRecall

@@ -22,7 +22,11 @@ VARIANTS = [
 async def main() -> int:
     reports = await run(
         VARIANTS,
-        datasets=["movie_title_text_extraction"],
+        datasets=[
+            "movie_search_notes_mix",
+            "movie_search_notes_2026",
+            "movie_search_notes_misspelled",
+        ],
         experiment="movie_title_text_extraction",
         repeat=3,
         max_concurrency=10,
