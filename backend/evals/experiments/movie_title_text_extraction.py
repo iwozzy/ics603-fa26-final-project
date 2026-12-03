@@ -1,0 +1,22 @@
+"""Run the single baseline only when invoked as a module."""
+import asyncio
+
+from evals.harness import Variant, reports_failed, run
+from evals.movie_title_text_extraction import BASELINE_INSTRUCTIONS
+
+VARIANTS = [
+    Variant(name="baseline", model="openai-chat:gpt-4.1-nano", instructions=BASELINE_INSTRUCTIONS),
+]
+
+
+async def main() -> int:
+    reports = await run(
+        VARIANTS, datasets=["movie_title_text_extraction"],
+        experiment="movie_title_text_extraction", repeat=1,
+        max_concurrency=1, case_timeout=60.0,
+    )
+    return int(reports_failed(reports))
+
+
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(main()))

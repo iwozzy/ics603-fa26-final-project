@@ -52,9 +52,11 @@ jobs:
           cache-dependency-glob: backend/uv.lock
       - run: uv --directory backend sync --frozen
       - run: uv --directory backend run pytest tests/unit tests/api tests/integration/clients -q
-      - run: uv --directory backend run ruff check src tests scripts migrations
+      - run: uv --directory backend run ruff check src tests scripts migrations evals
       - run: uv --directory backend run pyrefly check
       - run: uv --directory backend run lint-imports
+      - run: make test-evals
+      - run: make lint-evals
       - run: make test-integration
       - run: uv --directory backend run python scripts/export_openapi.py
       - run: git diff --exit-code -- openapi.json

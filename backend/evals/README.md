@@ -1,0 +1,141 @@
+# Movie-title extraction evaluations
+
+Developer tooling for comparing explicit models, instructions, and generation
+settings. It runs independently of FastAPI, storage, TMDB, and application
+telemetry. Evaluation code and its optional dependencies are excluded from the
+production wheel and Docker image.
+
+From the repository root, install and verify without a live endpoint:
+
+```sh
+uv --directory backend sync --frozen --group evals
+make test-evals
+make lint-evals
+```
+
+Ordinary application tests/type checks work without this group. Evaluation tests
+then skip with an explicit `--group evals` installation reason. Evaluation lint
+checks pass explicit paths to pyrefly, covering the code excluded from app-only
+checks. CI runs the offline evaluation tests and these checks, never the live
+experiment.
+
+## Run and compare
+
+Supply provider authentication externally through the normal process environment.
+The OpenAI client uses standard `OPENAI_API_KEY` authentication and explicitly
+forwards `OPENAI_BASE_URL` when supplied. Tooling does not load environment files
+or discover credentials. Each invocation uses one compatible endpoint; each
+variant chooses a model ID on that endpoint.
+
+This command makes live model calls. The shipped experiment contains only one
+baseline, `openai-chat:gpt-4.1-nano`, with one repeat and one concurrent case:
+
+```sh
+uv --directory backend run --group evals python -m evals.experiments.movie_title_text_extraction
+```
+
+Edit `experiments/movie_title_text_extraction.py` to add explicit variants, for
+example (these additional variants are not enabled by default):
+
+```python
+from evals.harness import Variant
+from evals.movie_title_text_extraction import BASELINE_INSTRUCTIONS
+
+VARIANTS = [
+    Variant("baseline", "openai-chat:gpt-4.1-nano", BASELINE_INSTRUCTIONS),
+    Variant(
+        "alternate",
+        "openai-chat:another-model-on-your-endpoint",
+        BASELINE_INSTRUCTIONS + "\nPay close attention to titles within commentary.",
+        model_settings={"temperature": 0, "max_tokens": 512},
+    ),
+]
+```
+
+Model, instructions, and settings are required/explicit choices, with settings
+snapshotted when a variant is constructed. The runner passes settings through;
+unsupported settings fail visibly. All agents use `PromptedOutput(list[str])`
+with plain Chat Completions, no tools, native schema requirement, or response-format
+constraint. Pydantic AI adds its schema instructions. In the locked version the
+wire format is `{"response": ["Parasite", "Whiplash"]}`; the native parser returns
+`list[str]`. Bare arrays and other malformed responses count as task failures.
+Returned title spelling, whitespace, order, and duplicates are preserved.
+
+Call the shared async runner to select datasets and controls:
+
+```python
+reports = await run(
+    VARIANTS,
+    datasets=["movie_title_text_extraction"],
+    experiment="movie_title_text_extraction",
+    repeat=1,
+    max_concurrency=1,
+    case_timeout=60.0,
+)
+```
+
+Repeats and concurrency must be positive integers; each task has a positive,
+finite deadline (60 seconds by default). All declarations/datasets are checked
+before dispatch. Datasets and variants run sequentially; native Evals bounds
+case concurrency, and each case/repeat starts without conversation history.
+The first variant is the independent native comparison baseline for each dataset.
+Reports include durations, scores, task errors, and evaluator errors. Metadata
+records model, instructions, generation settings, controls, output mode, and retry
+policy. The programmatic runner returns the native reports.
+
+The OpenAI SDK, Pydantic AI output validation, and Evals task/evaluator retries
+are all zero. A repeat represents one attempted generation. HTTP 400/429,
+malformed output, and deadlines are failures; the command exits nonzero for task
+or evaluator failures. A valid low recall score, including zero, exits successfully.
+Configuration/top-level errors also exit nonzero. Other scheduled cases may still
+run after a provider error; stop a budget-exhausted endpoint explicitly. There is
+no endpoint substitution or automatic exhaustion controller. Cancellation
+propagates after pending cases are stopped, the client is closed, and telemetry
+flushing is attempted.
+
+## Fixtures and scoring
+
+`datasets/movie_title_text_extraction.yaml` is the authoritative native Pydantic
+Evals fixture, initially one complete note and 57 expected titles. Its embedded
+note and title list were copied from the original Markdown/JSON in
+`datasets/movie-title-text-extraction/`. Those originals remain reference material;
+they are not read or synchronized at runtime. Add native cases with unique,
+nonempty names, text inputs, and a nonempty list of expected strings. Add datasets
+as YAML under `datasets/` and select by name without paths or extensions.
+
+`TitleRecall` is the only custom evaluator:
+
+```python
+expected = {title.casefold() for title in expected_output}
+actual = {title.casefold() for title in output}
+score = len(expected & actual) / len(expected)
+```
+
+Scores range from zero to one. Duplicates count once, order is ignored, and extra
+output titles incur no penalty. Empty actual output scores zero. No trimming,
+punctuation/accent/hyphen normalization, or alternative-title matching occurs.
+Missing/empty expected lists are rejected before dispatch. This one note checks
+the setup and differences on that note; it does not establish broad quality.
+Photos are a future input extension with the same title-list output, without
+photo scaffolding in this implementation.
+
+## Telemetry and operator smoke check
+
+With externally configured `OTEL_EXPORTER_OTLP_ENDPOINT` or
+`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, the process announces OTLP export and uses
+service `lumiere-evals`. Standard OTLP exporter configuration applies. Without an
+endpoint it announces terminal-only mode. Logfire local credential discovery and
+direct Logfire sending are disabled. Standard Pydantic Evals and Pydantic AI
+instrumentation captures the note, expected/actual titles, model messages,
+timing, usage, scores, and failures; datasets must contain synthetic/public data.
+Provider headers and environment configuration are not captured. Cost information
+depends on provider/model pricing support. Production telemetry policy is separate.
+
+After offline checks, an operator can supply the endpoint/authentication and OTLP
+destination externally and run the live command above once. Confirm the terminal
+baseline report has the expected case and score. In the Logfire destination fed by
+your OTLP collector, filter service `lumiere-evals` and open the experiment trace;
+inspect its native case/evaluator and agent/model spans, captured content, metadata,
+usage, and failures. If export is absent, check the announced mode and externally
+managed collector configuration. Only then add variants or increase repeats.
+Implementation verification does not run this paid smoke check.
