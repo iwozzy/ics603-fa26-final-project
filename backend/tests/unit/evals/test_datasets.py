@@ -21,9 +21,8 @@ def test_native_fixture_matches_reference() -> None:
         Path(__file__).resolve().parents[3]
         / "evals/datasets/movie-title-text-extraction"
     )
-    assert len(dataset.cases) == 1
-    case = dataset.cases[0]
-    assert case.name == "search-note-1"
+    cases_by_name = {case.name: case for case in dataset.cases}
+    case = cases_by_name["search-note-1"]
     assert case.inputs == (reference / "search-note-1-input.md").read_text()
     assert case.expected_output == json.loads(
         (reference / "search-note-1-output.json").read_text()

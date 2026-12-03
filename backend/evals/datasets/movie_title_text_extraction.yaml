@@ -1,4 +1,4 @@
-name: movie_title_text_extraction
+name: movie search notes - mix
 cases:
   - name: search-note-1
     inputs: |-
@@ -120,5 +120,203 @@ cases:
       - "The Holdovers"
       - "My Old Ass"
       - "The Half of It"
+  - name: search-note-2
+    inputs: |-
+      Action: The Dark Knight, Taken, Rush Hour
+      Adventure: The Goonies, Jurassic Park, the Mummy
+      Horror: IT: Chapter One, the Conjuring, Jaws
+    expected_output:
+      - The Dark Knight
+      - Taken
+      - Rush Hour
+      - The Goonies
+      - Jurassic Park
+      - The Mummy
+      - It
+      - The Conjuring
+      - Jaws
+  - name: search-note-3
+    inputs: |-
+      Pretty much the literal plot of Memento (2000)
+      
+      Falling Down (1993) is this somewhat, though the audience should have no trouble identifying the fact that it's an obvious Villain Protagonist narrative.
+      
+      Identity (2003) is this with a wild twist.
+    expected_output:
+      - Memento
+      - Falling Down
+      - Identity
+  - name: search-note-4
+    inputs: |-
+      Grave of the Fireflies
+      Old Boy
+      Arrival (id check yourself first)
+      The Green Mile (fantastic movie but so sad)
+      Eden Lake (will make you hate everything)
+      Let the Right one in (up to you..)
+      Anything by Lars Von Trier (some of the most depressing movies around).
+      
+      My actual recommendations:
+      Crazy Rich Asians
+      Valerian: city of a thousand planets (it has like two sad parts but nothing sad like the mist)
+      Ever After
+      Men in Black (3 is a good sequel too).
+    expected_output:
+      - Grave of the Fireflies
+      - Old Boy
+      - Arrival
+      - The Green Mile
+      - Eden Lake
+      - Let the Right One In
+      - Crazy Rich Asians
+      - Valerian and the City of a Thousand Planets
+      - Ever After
+      - Men in Black
+  - name: search-note-5
+    inputs: |-
+      Ghibli films can be a bit hit or miss for me but Spirited Away, Totoro, Kiki's Delivery Service and The Cat Returns are like warm hugs, especially the soundtracks.
+      You can't really go wrong with Wallace & Gromit either. Tell him to listen to "The Bear Necessities" or any catchy Disney song next time he's feeling sour, it's hard to stay in a bad mood when you want to join in!
+    expected_output:
+      - Spirited Away
+      - My Neighbor Totoro
+      - Kiki's Delivery Service
+      - The Cat Returns
+      - Wallace & Gromit
+  - name: search-note-6
+    inputs: |-
+      It is my time to shine! I am super sensitive and I know how your boy feels! Some are sci fi, some are not but all are things I enjoy.
+      
+      The intern
+      
+      Last Vegas 
+      
+      Ratatouille 
+      
+      Julie and Julia
+
+      Mamma mia 1 and 2
+
+      A league of their own
+
+      Their finest hours, midway, The department of ungentlemanly warfare (based on true stories from ww2, sad in lots of ways but uplifting in showing the resilience and hope in terrible times)
+
+      The man from uncle
+
+      Stardust
+
+      Galaxy quest
+
+      Evolution
+
+      Tremors
+
+      The Martian
+
+      The new ghost busters movies
+
+      Hoppers (highly recommend, thought it would be awful and it was actually so so good)
+
+      The lost boys and the last star fighter (fun 80s romps)
+
+      Elysium and in time
+
+      Ready or not 1 and 2 (it is messed up but I think way more satisfying than the mist, might be a nice middle ground)
+
+      And some TV series: the new lost in space series on netflix, star trek strange new worlds, dirk gentlys holistic detective agency, wynnona earp and anything by Rian Johnson.
+    expected_output:
+      - The Intern
+      - Last Vegas
+      - Ratatouille
+      - Julie & Julia
+      - Mamma Mia!
+      - A League of Their Own
+      - The Finest Hours
+      - Midway
+      - The Ministry of Ungentlemanly Warfare
+      - The Man from U.N.C.L.E.
+      - Stardust
+      - Galaxy Quest
+      - Evolution
+      - Tremors
+      - The Martian
+      - Ghostbusters
+      - Hoppers
+      - The Lost Boys
+      - The Last Starfighter
+      - Elysium
+      - In Time
+      - Ready or Not
+  - name: search-note-7
+    inputs: |-
+      1.Shawkshank Redemption and Stand By Me....nobody writes friendship like Stephen King and these are the best cinematic depictions of friendship.
+
+      2. True Romance- an absolutely classic Tarantino/Gangster movies with one of the most honest and pure depictions of Romance ever. Very likeable main characters; hideous villains and a banging sound track
+
+      3. Inglorious Basterds -a better revenge flick than Kill Bill absolutely immense villain energy from Kristoph Walz
+
+      4. Godfather part I and II the OG of mafia stories for a reason. Phenomenal acting from legends like Brando, Pacino, Duvall and Diane Keaton. Very gripping narrative throughout both. I am not a huge fan of part III but worth a watch to finish the journey.
+
+      5. Watership Down- an amazing allegory for the perils of fascism told through a very imaginitive lapine world
+
+      6. Naked Gun I and II and Airplane. Absolutely silly but hilarious spoof/satire that never really ages.
+
+      7. 12th Man. One of the tensest and most edge of seat war thrillers you could imagine. True story and one which is truly incredible.
+
+      8. Zone of Interest- I can't give too much away but as a history teacher of 20 years who has taught the Holocaust throughout, visited several concentration camps and Auschwitz I and II and seen pretty much every Holocaust movie made; this one really disturbed me and hammered home so many of the uncomfortable truths about the darkness of humans.
+
+      9.Platoon : hands down my fav Vietnam film but not a comfortable watch at all.
+
+      10. Flowers of War- barely told horrors of the Sino-Japanese war ; a true story with one of the most amazing and tragic tales of heroism I've ever seen. Warning; graphic violence throughout.
+
+      11. Red Cliff I and II....Chinese medieval war history epic with Sun Tzu and Kung Fu?! Hell yes. Sign me up. John Woo is a great story teller.
+
+      12. Gran Torino: this is a great watch- Clint Eastwood is phenomenal in this. Some of the acting is sub-par but the strength of the story telling carries it.
+
+      13. Hatchi: dogs are just better than people
+
+      14. The Monkey- hilarious from start to finish...a very funny horror movie
+    expected_output:
+      - The Shawshank Redemption
+      - Stand by Me
+      - True Romance
+      - Inglourious Basterds
+      - Kill Bill
+      - The Godfather
+      - Watership Down
+      - The Naked Gun
+      - Airplane!
+      - The 12th Man
+      - The Zone of Interest
+      - Platoon
+      - The Flowers of War
+      - Red Cliff
+      - Gran Torino
+      - Hachi
+      - The Monkey
+  - name: search-note-8
+    inputs: |-
+      Dog Day Afternoon should be on your list - it’s one of the greatest movies ever, and Al Pacino’s performance might be the greatest ever. It’s not just that he was in every scene, but it was all maximum output - every emotion that it’s possible for a human to feel, Al portrayed in the most truthful way
+      He’s electric, funny, and vulnerable - truly a staggering performance
+
+      It’s based on a true story of two bank robbers, one of whom needs the money for gender-reassignment surgery for his wife. But the movie doesn’t linger on that, to its credit - though there’s an iconic, brilliant scene between one robber and his wife (wives). There’s a perfect balance of tension & humor….it’s a moving, funny, flawless movie
+
+      Scarecrow - also with Gene Hackman
+      Brilliant buddy road movie that at first seems like a comedy about friendship, but turns into something much deeper.
+
+      This is a very different role for Al - his Lion is gentle, silly, kind, funny, vulnerable - and it’s one of his greatest performances.
+
+      Gene is Max - tough, and gruff, on the outside. He’s wonderful. He and Al have great chemistry
+
+      Scarecrow was a box office dud despite its star power, and was Gene’s favorite movie.
+
+      Most people don’t know about this - also a must watch
+
+      The Insider - the true story of essentially Big Tobacco vs 60 Minutes & Jeffrey Wigand. Pacino, Crowe, Plummer - magnificent acting and writing. Every actor elevates an already perfect script - it’s extraordinary
+
+      This is an important, powerful and still relevant movie
+    expected_output:
+      - Dog Day Afternoon
+      - Scarecrow
+      - The Insider
 evaluators:
   - TitleRecall
