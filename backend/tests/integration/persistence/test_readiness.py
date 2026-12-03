@@ -17,22 +17,17 @@ async def test_readiness_uses_database_without_provider(
         tmdb_access_token="synthetic-test-only",
         ip_hash_key="synthetic-test-only",
         tmdb_base_url="http://127.0.0.1:1",
-        **dict.fromkeys(
-            (
-                "global_requests_per_minute",
-                "session_requests_per_minute",
-                "ip_requests_per_minute",
-                "bootstrap_requests_per_ip_per_minute",
-                "global_provider_daily",
-                "session_provider_daily",
-                "ip_provider_daily",
-                "global_provider_total",
-                "session_provider_total",
-                "ip_provider_total",
-            ),
-            10,
-        ),
-    )  # type: ignore[arg-type]
+        global_requests_per_minute=10,
+        session_requests_per_minute=10,
+        ip_requests_per_minute=10,
+        bootstrap_requests_per_ip_per_minute=10,
+        global_provider_daily=10,
+        session_provider_daily=10,
+        ip_provider_daily=10,
+        global_provider_total=10,
+        session_provider_total=10,
+        ip_provider_total=10,
+    )
     container = build_container(settings)
     requests: list[httpx.Request] = []
 

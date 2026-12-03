@@ -234,9 +234,40 @@ async def test_runtime_assigns_distinct_named_factories_and_instruments_all(
 ) -> None:
     from pydantic import SecretStr
     from sqlalchemy import Engine
+    from sqlalchemy.pool import AsyncAdaptedQueuePool
 
     from lumiere import bootstrap
+    from lumiere.adapters.outbound.clients.tmdb_filmography.client import (
+        TMDBFilmographyCatalog,
+    )
+    from lumiere.adapters.outbound.persistence.filmography_unit_of_work import (
+        PostgresFilmographyUnitOfWork,
+    )
+    from lumiere.adapters.outbound.persistence.following_unit_of_work import (
+        PostgresFollowingUnitOfWork,
+    )
+    from lumiere.adapters.outbound.persistence.movies_unit_of_work import (
+        PostgresMoviesUnitOfWork,
+    )
+    from lumiere.adapters.outbound.persistence.people_unit_of_work import (
+        PostgresPeopleUnitOfWork,
+    )
+    from lumiere.adapters.outbound.persistence.timeline_unit_of_work import (
+        PostgresTimelineUnitOfWork,
+    )
+    from lumiere.adapters.outbound.persistence.unit_of_work import (
+        PostgresAccessUnitOfWork,
+    )
+    from lumiere.application.use_cases.list_timeline import ListTimeline
     from lumiere.config import Settings
+    from lumiere.observability import (
+        ObservedFilmographyCatalog,
+        ObservedFollowPerson,
+        ObservedListFollowing,
+        ObservedListTimeline,
+        ObservedMoviesSearch,
+        ObservedUnfollowPerson,
+    )
 
     engines: list[Engine] = []
     monkeypatch.setattr(bootstrap, "instrument_database", engines.append)
@@ -264,45 +295,71 @@ async def test_runtime_assigns_distinct_named_factories_and_instruments_all(
             hydration.engine.sync_engine,
             movies.engine.sync_engine,
         ]
-        assert (
-            container.services.follow_person.inner.factory().factory
-            is application.sessions
-        )  # type: ignore[attr-defined]
-        assert (
-            container.services.list_following.inner.factory().factory
-            is application.sessions
-        )  # type: ignore[attr-defined]
-        assert (
-            container.services.unfollow_person.inner.factory().factory
-            is application.sessions
-        )  # type: ignore[attr-defined]
-        assert (
-            container.services.list_timeline.inner.factory().factory
-            is application.sessions
-        )  # type: ignore[attr-defined]
-        assert container.admission.uow_factory().factory is application.sessions  # type: ignore[attr-defined]
-        assert container.people_writer.uow_factory().factory is people.sessions  # type: ignore[attr-defined]
-        assert container.movies_writer.uow_factory().factory is movies.sessions  # type: ignore[attr-defined]
-        assert (
-            container.services.search_movies.inner.movies_queue
-            is container.movies_writer
-        )  # type: ignore[attr-defined]
-        assert (
-            container.filmography_hydrator.hydrate.factory().factory
-            is hydration.sessions
-        )  # type: ignore[attr-defined]
-        assert (
-            container.services.follow_person.inner.hydration
-            is container.filmography_hydrator
-        )  # type: ignore[attr-defined]
+        observed_follow = container.services.follow_person
+        assert isinstance(observed_follow, ObservedFollowPerson)
+        follow = observed_follow.inner
+        assert isinstance(follow, FollowPerson)
+        follow_uow = follow.factory()
+        assert isinstance(follow_uow, PostgresFollowingUnitOfWork)
+        assert follow_uow.factory is application.sessions
+        assert follow.hydration is container.filmography_hydrator
+
+        observed_following = container.services.list_following
+        assert isinstance(observed_following, ObservedListFollowing)
+        following = observed_following.inner
+        assert isinstance(following, ListFollowing)
+        following_uow = following.factory()
+        assert isinstance(following_uow, PostgresFollowingUnitOfWork)
+        assert following_uow.factory is application.sessions
+
+        observed_unfollow = container.services.unfollow_person
+        assert isinstance(observed_unfollow, ObservedUnfollowPerson)
+        unfollow = observed_unfollow.inner
+        assert isinstance(unfollow, UnfollowPerson)
+        unfollow_uow = unfollow.factory()
+        assert isinstance(unfollow_uow, PostgresFollowingUnitOfWork)
+        assert unfollow_uow.factory is application.sessions
+
+        observed_timeline = container.services.list_timeline
+        assert isinstance(observed_timeline, ObservedListTimeline)
+        timeline = observed_timeline.inner
+        assert isinstance(timeline, ListTimeline)
+        timeline_uow = timeline.factory()
+        assert isinstance(timeline_uow, PostgresTimelineUnitOfWork)
+        assert timeline_uow.factory is application.sessions
+
+        access_uow = container.admission.uow_factory()
+        assert isinstance(access_uow, PostgresAccessUnitOfWork)
+        assert access_uow.factory is application.sessions
+        people_uow = container.people_writer.uow_factory()
+        assert isinstance(people_uow, PostgresPeopleUnitOfWork)
+        assert people_uow.factory is people.sessions
+        movies_uow = container.movies_writer.uow_factory()
+        assert isinstance(movies_uow, PostgresMoviesUnitOfWork)
+        assert movies_uow.factory is movies.sessions
+
+        observed_movies = container.services.search_movies
+        assert isinstance(observed_movies, ObservedMoviesSearch)
+        search_movies = observed_movies.inner
+        assert isinstance(search_movies, SearchMovies)
+        assert search_movies.movies_queue is container.movies_writer
+
         hydrate = container.filmography_hydrator.hydrate
-        catalog = hydrate.catalog.inner  # type: ignore[attr-defined]
+        hydration_uow = hydrate.factory()
+        assert isinstance(hydration_uow, PostgresFilmographyUnitOfWork)
+        assert hydration_uow.factory is hydration.sessions
+        observed_catalog = hydrate.catalog
+        assert isinstance(observed_catalog, ObservedFilmographyCatalog)
+        catalog = observed_catalog.inner
+        assert isinstance(catalog, TMDBFilmographyCatalog)
         assert catalog.client is container.client
         assert catalog.on_throttle == hydrate.dispatch.observe_throttle
         assert hydrate.dispatch._admission is container.admission
         for pool in (application, people, hydration, movies):
-            assert pool.engine.pool.size() == 5  # type: ignore[attr-defined]
-            assert pool.engine.pool._max_overflow == 5  # type: ignore[attr-defined]
-            assert pool.engine.pool.checkedout() == 0  # type: ignore[attr-defined]
+            connection_pool = pool.engine.pool
+            assert isinstance(connection_pool, AsyncAdaptedQueuePool)
+            assert connection_pool.size() == 5
+            assert connection_pool._max_overflow == 5
+            assert connection_pool.checkedout() == 0
     finally:
         await container.close()
