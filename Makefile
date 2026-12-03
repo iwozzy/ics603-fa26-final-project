@@ -49,4 +49,4 @@ lint-evals:
 	$(UV) --directory backend run --group evals pyrefly check evals tests/unit/evals
 
 run-eval:
-	$(UV) --directory backend run --env-file "$(CURDIR)/.env.evals" --group evals python -m $(filter-out $@,$(MAKECMDGOALS))
+	$(UV) --directory backend run --env-file "$(CURDIR)/.env.evals" --group evals python -m $(name)
