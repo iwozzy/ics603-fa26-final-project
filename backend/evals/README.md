@@ -58,12 +58,43 @@ unsupported settings fail visibly. Known unsupported adapter settings are reject
 before dispatch. Nonzero retry overrides, variant headers, tool-only controls, and
 raw `extra_body` overrides of standard Chat request fields are rejected too;
 provider-specific extension fields can use `extra_body` without overriding model,
-messages, generation settings, or output controls. All agents use `PromptedOutput(list[str])`
-with plain Chat Completions, no tools, native schema requirement, or response-format
-constraint. Pydantic AI adds its schema instructions. In the locked version the
-wire format is `{"response": ["Parasite", "Whiplash"]}`; the native parser returns
-`list[str]`. Bare arrays and other malformed responses count as task failures.
-Returned title spelling, whitespace, order, and duplicates are preserved.
+messages, generation settings, or output controls.
+
+Output mode is a separate `Variant` field, independent of `model_settings`.
+It defaults to `"prompted"`; select `"tool"` to compare output mechanisms while
+keeping the model, instructions, and generation settings fixed:
+
+```python
+VARIANTS = [
+    Variant(
+        "nano-prompted",
+        "openai-chat:gpt-4.1-nano",
+        BASELINE_INSTRUCTIONS,
+        model_settings={"temperature": 0},
+        output_mode="prompted",
+    ),
+    Variant(
+        "nano-tool",
+        "openai-chat:gpt-4.1-nano",
+        BASELINE_INSTRUCTIONS,
+        model_settings={"temperature": 0},
+        output_mode="tool",
+    ),
+]
+```
+
+Prompted mode uses `PromptedOutput(list[str])` with plain Chat Completions and no
+tools or response-format constraint. Pydantic AI adds schema instructions to the
+prompt. Tool mode uses `ToolOutput(list[str])`, requesting a `final_result` tool
+call with the titles in its arguments; the model and gateway must support tool
+calling. There is no automatic fallback between modes. Invalid mode values are
+rejected before dispatch, and reports record each variant's selected mode.
+
+In the locked version both modes use the JSON shape
+`{"response": ["Parasite", "Whiplash"]}`, as text in prompted mode and as tool
+arguments in tool mode. The native parser returns `list[str]`. Bare arrays and
+other malformed responses count as task failures. Returned title spelling,
+whitespace, order, and duplicates are preserved.
 
 Call the shared async runner to select datasets and controls:
 

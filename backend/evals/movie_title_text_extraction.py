@@ -1,17 +1,20 @@
-"""Typed extraction over plain OpenAI-compatible Chat Completions."""
+"""Typed extraction over OpenAI-compatible Chat Completions."""
 
 import os
 from copy import deepcopy
+from typing import Literal
 
 from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 from openai.types.chat.completion_create_params import CompletionCreateParamsBase
-from pydantic_ai import Agent, PromptedOutput
+from pydantic_ai import Agent, PromptedOutput, ToolOutput
 from pydantic_ai.models.openai import OpenAIChatModel, OpenAIChatModelSettings
 from pydantic_ai.profiles.openai import OpenAIModelProfile
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.settings import ModelSettings
 
 from evals.costs import GatewayCostChatModel, capture_gateway_cost
+
+OutputMode = Literal["prompted", "tool"]
 
 BASELINE_INSTRUCTIONS = """Extract only movie titles from the supplied note.
 Remove commentary and use conventional title spelling. Return one title per
@@ -30,8 +33,14 @@ def create_client() -> AsyncOpenAI:
 
 
 def build_agent(
-    *, model: str, instructions: str, model_settings: ModelSettings, client: AsyncOpenAI
+    *,
+    model: str,
+    instructions: str,
+    model_settings: ModelSettings,
+    client: AsyncOpenAI,
+    output_mode: OutputMode = "prompted",
 ) -> Agent[None, list[str]]:
+    validate_output_mode(output_mode)
     validate_model_settings(model_settings)
     prefix, separator, model_id = model.partition(":")
     if prefix != "openai-chat" or not separator or not model_id.strip():
@@ -47,11 +56,20 @@ def build_agent(
     )
     return Agent(
         chat,
-        output_type=PromptedOutput(list[str]),
+        output_type=(
+            ToolOutput(list[str])
+            if output_mode == "tool"
+            else PromptedOutput(list[str])
+        ),
         instructions=instructions,
         model_settings=deepcopy(model_settings),
         retries=0,
     )
+
+
+def validate_output_mode(output_mode: OutputMode) -> None:
+    if output_mode not in ("prompted", "tool"):
+        raise ValueError("Extraction output mode must be 'prompted' or 'tool'")
 
 
 def validate_model_settings(settings: ModelSettings) -> None:

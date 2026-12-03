@@ -23,7 +23,7 @@ from pydantic_evals.reporting import EvaluationReport, EvaluatorFailure
 
 from evals import harness
 from evals.harness import ExtractionDataset, ExtractionReport, Variant
-from tests.unit.evals.test_agent import completion
+from tests.unit.evals.test_agent import completion, tool_completion
 
 
 class TrackedClient(AsyncOpenAI):
@@ -177,6 +177,38 @@ async def test_concurrency_bound(environment: tuple[Any, Any, Any]) -> None:
     assert peak == 2
     assert models == ["one"] * 4 + ["two"] * 4
     assert active == 0 and client.is_closed()
+
+
+async def test_mixed_output_modes_reach_requests_and_report_metadata(
+    environment: tuple[Any, Any, Any],
+) -> None:
+    _, install, _ = environment
+    bodies: list[dict[str, Any]] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        bodies.append(body)
+        return tool_completion() if body.get("tools") else completion()
+
+    install(respond)
+    reports = await harness.run(
+        [
+            Variant("prompted", "openai-chat:test-model", "extract"),
+            Variant("tool", "openai-chat:test-model", "extract", output_mode="tool"),
+        ],
+        datasets=["first"],
+    )
+    assert not harness.reports_failed(reports)
+    assert len(bodies) == 4
+    assert [bool(body.get("tools")) for body in bodies] == [False, False, True, True]
+    for report, mode in zip(reports, ["prompted", "tool"], strict=True):
+        assert report.experiment_metadata is not None
+        assert report.experiment_metadata["output_mode"] == mode
+        assert len(report.cases) == 2
+        for case in report.cases:
+            assert case.output == ["Parasite", "PARASITE"]
+            assert case.scores["TitleRecall"].value == 1.0
+            assert case.metrics["cost"] == 0.0
 
 
 @pytest.mark.parametrize(

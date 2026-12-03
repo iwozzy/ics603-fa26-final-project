@@ -10,11 +10,13 @@ VARIANTS = [
         name="gpt-4.1-nano",
         model="openai-chat:gpt-4.1-nano",
         instructions=BASELINE_INSTRUCTIONS,
+        output_mode="prompted",
     ),
     Variant(
         name="claude-haiku-5.5",
         model="openai-chat:claude-haiku-5.5",
         instructions=BASELINE_INSTRUCTIONS,
+        output_mode="prompted",
     ),
 ]
 

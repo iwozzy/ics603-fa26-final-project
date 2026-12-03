@@ -15,9 +15,11 @@ from pydantic_evals.reporting import EvaluationReport
 from evals.costs import GatewayCostLifecycle
 from evals.evaluators import TitleRecall
 from evals.movie_title_text_extraction import (
+    OutputMode,
     build_agent,
     create_client,
     validate_model_settings,
+    validate_output_mode,
 )
 from evals.observability import configure_observability, flush_observability
 
@@ -59,6 +61,7 @@ class Variant:
     name: str
     model: str
     instructions: str
+    output_mode: OutputMode
     _model_settings: ModelSettings
 
     def __init__(
@@ -67,7 +70,10 @@ class Variant:
         model: str,
         instructions: str,
         model_settings: ModelSettings | None = None,
+        *,
+        output_mode: OutputMode = "prompted",
     ) -> None:
+        validate_output_mode(output_mode)
         if not name.strip() or not instructions.strip():
             raise ValueError("Variant name and instructions must be nonempty")
         prefix, separator, model_id = model.partition(":")
@@ -76,6 +82,7 @@ class Variant:
         object.__setattr__(self, "name", name)
         object.__setattr__(self, "model", model)
         object.__setattr__(self, "instructions", instructions)
+        object.__setattr__(self, "output_mode", output_mode)
         object.__setattr__(self, "_model_settings", deepcopy(model_settings or {}))
 
     @property
@@ -138,6 +145,7 @@ async def run(
                         instructions=variant.instructions,
                         model_settings=variant.model_settings,
                         client=client,
+                        output_mode=variant.output_mode,
                     )
 
                     async def extract(
@@ -158,7 +166,7 @@ async def run(
                         "repeat": repeat,
                         "max_concurrency": max_concurrency,
                         "case_timeout": case_timeout,
-                        "output_mode": "prompted",
+                        "output_mode": variant.output_mode,
                         "sdk_retries": 0,
                         "output_retries": 0,
                         "task_retries": 0,
