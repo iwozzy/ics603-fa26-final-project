@@ -5,8 +5,12 @@ from unittest.mock import Mock
 
 import pytest
 
-pytest.importorskip("pydantic_ai", reason="Install optional dependencies with --group evals")
-pytest.importorskip("pydantic_evals", reason="Install optional dependencies with --group evals")
+pytest.importorskip(
+    "pydantic_ai", reason="Install optional dependencies with --group evals"
+)
+pytest.importorskip(
+    "pydantic_evals", reason="Install optional dependencies with --group evals"
+)
 
 import logfire
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
@@ -20,7 +24,9 @@ from tests.unit.evals.test_agent import completion, mock_client
 
 
 @pytest.mark.parametrize("enabled", [True, False])
-def test_otlp_configuration_uses_standard_instrumentation(enabled: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_otlp_configuration_uses_standard_instrumentation(
+    enabled: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("OTEL_TRACES_EXPORTER", "otlp")
     if enabled:
         monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "https://collector.invalid")
@@ -63,11 +69,15 @@ async def test_flush_does_not_block_event_loop(monkeypatch: pytest.MonkeyPatch) 
 
 
 async def test_flush_failure_is_contained(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(logfire, "force_flush", Mock(side_effect=RuntimeError("export unavailable")))
+    monkeypatch.setattr(
+        logfire, "force_flush", Mock(side_effect=RuntimeError("export unavailable"))
+    )
     await observability.flush_observability()
 
 
-async def test_native_spans_capture_evaluation_content(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_native_spans_capture_evaluation_content(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     exporter = InMemorySpanExporter()
     monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
     monkeypatch.delenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", raising=False)
@@ -83,7 +93,12 @@ async def test_native_spans_capture_evaluation_content(monkeypatch: pytest.Monke
         dataset = load_dataset("movie_title_text_extraction")
         assert isinstance(dataset, ExtractionDataset)
         async with mock_client(lambda _: completion()) as client:
-            agent = build_agent(model="openai-chat:test-model", instructions="extract", model_settings={}, client=client)
+            agent = build_agent(
+                model="openai-chat:test-model",
+                instructions="extract",
+                model_settings={},
+                client=client,
+            )
 
             async def extract(note: str) -> list[str]:
                 return (await agent.run(note)).output
@@ -109,7 +124,9 @@ async def test_native_spans_capture_evaluation_content(monkeypatch: pytest.Monke
         exporter.clear()
 
 
-async def test_otlp_exports_each_completed_span_once(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_otlp_exports_each_completed_span_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     import logfire._internal.config as sdk_config
 
     exporters: list[InMemorySpanExporter] = []
@@ -120,7 +137,9 @@ async def test_otlp_exports_each_completed_span_once(monkeypatch: pytest.MonkeyP
         return instance
 
     monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "https://collector.invalid/v1/traces")
+    monkeypatch.setenv(
+        "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "https://collector.invalid/v1/traces"
+    )
     monkeypatch.setenv("OTEL_TRACES_EXPORTER", "otlp")
     monkeypatch.setattr(sdk_config, "OTLPSpanExporter", exporter)
     monkeypatch.setattr(observability, "OTLPSpanExporter", exporter, raising=False)
@@ -129,7 +148,13 @@ async def test_otlp_exports_each_completed_span_once(monkeypatch: pytest.MonkeyP
         with logfire.span("synthetic-export-probe"):
             pass
         await observability.flush_observability()
-        spans = [span for instance in exporters for span in instance.get_finished_spans() if span.name == "synthetic-export-probe" and (span.attributes or {}).get("logfire.span_type") == "span"]
+        spans = [
+            span
+            for instance in exporters
+            for span in instance.get_finished_spans()
+            if span.name == "synthetic-export-probe"
+            and (span.attributes or {}).get("logfire.span_type") == "span"
+        ]
         assert len(spans) == 1
         assert len(exporters) == 1
     finally:

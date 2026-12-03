@@ -19,13 +19,29 @@ class PostgresMoviesRepository:
                 raise ValueError("unsupported provider")
             unique.setdefault(movie.provider_id, movie)
         # Sorted keys keep row-lock order consistent with the filmography writer.
-        statement = insert(MovieRow).values([
-            {"tmdb_id": m.provider_id, "title": m.title, "overview": m.overview,
-             "tmdb_poster_path": m.provider_poster_path, "release_date": m.release_date}
-            for _, m in sorted(unique.items())
-        ])
-        await self.session.execute(statement.on_conflict_do_update(
-            index_elements=[MovieRow.tmdb_id],
-            set_={field: getattr(statement.excluded, field) for field in
-                  ("title", "overview", "tmdb_poster_path", "release_date")},
-        ))
+        statement = insert(MovieRow).values(
+            [
+                {
+                    "tmdb_id": m.provider_id,
+                    "title": m.title,
+                    "overview": m.overview,
+                    "tmdb_poster_path": m.provider_poster_path,
+                    "release_date": m.release_date,
+                }
+                for _, m in sorted(unique.items())
+            ]
+        )
+        await self.session.execute(
+            statement.on_conflict_do_update(
+                index_elements=[MovieRow.tmdb_id],
+                set_={
+                    field: getattr(statement.excluded, field)
+                    for field in (
+                        "title",
+                        "overview",
+                        "tmdb_poster_path",
+                        "release_date",
+                    )
+                },
+            )
+        )

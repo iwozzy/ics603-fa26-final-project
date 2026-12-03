@@ -19,13 +19,17 @@ class MinuteLimiter:
         self.window = ""
         self.counts: dict[CounterKey, int] = {}
 
-    def admit(self, limits: Mapping[CounterKey, int], now: datetime, category: str = "quota") -> None:
+    def admit(
+        self, limits: Mapping[CounterKey, int], now: datetime, category: str = "quota"
+    ) -> None:
         window = minute_window(now)
         if window != self.window:
             self.counts.clear()
             self.window = window
         new_keys = sum(key not in self.counts for key in limits)
-        if len(self.counts) + new_keys > self.max_entries or any(self.counts.get(key, 0) >= cap for key, cap in limits.items()):
+        if len(self.counts) + new_keys > self.max_entries or any(
+            self.counts.get(key, 0) >= cap for key, cap in limits.items()
+        ):
             raise SearchFailed(category)
         for key in limits:
             self.counts[key] = self.counts.get(key, 0) + 1

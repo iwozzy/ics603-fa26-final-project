@@ -7,13 +7,13 @@ from lumiere.domain.people import MAX_PROVIDER_ID, CatalogProvider
 
 
 class RemoveMovieRequest(BaseModel):
-    model_config = ConfigDict(extra='forbid', hide_input_in_errors=True)
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
     provider: CatalogProvider
     provider_id: Annotated[int, Field(strict=True, gt=0, le=MAX_PROVIDER_ID)]
 
 
 class SaveMovieRequest(BaseModel):
-    model_config = ConfigDict(extra='forbid', hide_input_in_errors=True)
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
     provider: CatalogProvider
     provider_id: Annotated[int, Field(strict=True, gt=0, le=MAX_PROVIDER_ID)]
     seen: Annotated[bool, Field(strict=True)]

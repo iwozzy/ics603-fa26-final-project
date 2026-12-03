@@ -24,13 +24,19 @@ async def test_identity_persists_and_uses_current_ip() -> None:
     assert resolved.ip_key == "ip-c"
     assert first.proof.encode() not in store.tokens
     assert len(next(iter(store.tokens))) == 32
-    assert (await service.resolve(first.proof, "ip-a", NOW + timedelta(days=2))).profile_id == first.context.profile_id
-    assert not (await service.bootstrap(first.proof, "ip-a", NOW + timedelta(days=2))).is_new
+    assert (
+        await service.resolve(first.proof, "ip-a", NOW + timedelta(days=2))
+    ).profile_id == first.context.profile_id
+    assert not (
+        await service.bootstrap(first.proof, "ip-a", NOW + timedelta(days=2))
+    ).is_new
 
 
 async def test_bootstrap_limit_and_missing_session_fail_closed() -> None:
     store = MemoryAccess()
-    service = GuestIdentityService(store, replace(POLICY, bootstrap_requests_per_ip_per_minute=1))
+    service = GuestIdentityService(
+        store, replace(POLICY, bootstrap_requests_per_ip_per_minute=1)
+    )
     await service.bootstrap(None, "ip", NOW)
     with pytest.raises(SearchFailed):
         await service.bootstrap(None, "ip", NOW)

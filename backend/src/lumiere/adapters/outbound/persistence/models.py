@@ -31,8 +31,12 @@ class GuestProfileRow(Base):
 class GuestCredentialRow(Base):
     __tablename__ = "guest_credentials"
     id: Mapped[UUID] = mapped_column(primary_key=True)
-    profile_id: Mapped[UUID] = mapped_column(ForeignKey("guest_profiles.id"), nullable=False)
-    token_digest: Mapped[bytes] = mapped_column(LargeBinary(32), unique=True, nullable=False)
+    profile_id: Mapped[UUID] = mapped_column(
+        ForeignKey("guest_profiles.id"), nullable=False
+    )
+    token_digest: Mapped[bytes] = mapped_column(
+        LargeBinary(32), unique=True, nullable=False
+    )
 
 
 class CounterRow(Base):
@@ -47,7 +51,9 @@ class CounterRow(Base):
 
 class UsageFlushCheckpointRow(Base):
     __tablename__ = "usage_flush_checkpoints"
-    __table_args__ = (CheckConstraint("sequence >= 0", name="nonnegative_flush_sequence"),)
+    __table_args__ = (
+        CheckConstraint("sequence >= 0", name="nonnegative_flush_sequence"),
+    )
     writer_id: Mapped[UUID] = mapped_column(primary_key=True)
     sequence: Mapped[int] = mapped_column(BigInteger, nullable=False)
 
@@ -58,20 +64,39 @@ class PersonRow(Base):
         CheckConstraint("tmdb_id > 0"),
         CheckConstraint("length(btrim(name)) > 0"),
     )
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False, server_default=text("((('x'::text || substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 10)))::bit(40))::bigint"))
+    id: Mapped[int] = mapped_column(
+        BigInteger,
+        primary_key=True,
+        autoincrement=False,
+        server_default=text(
+            "((('x'::text || substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 10)))::bit(40))::bigint"
+        ),
+    )
     tmdb_id: Mapped[int] = mapped_column(BigInteger, unique=True, nullable=False)
     known_for_department: Mapped[str | None] = mapped_column(Text)
     name: Mapped[str] = mapped_column(Text, nullable=False)
-    known_for: Mapped[list[str]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    known_for: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
     tmdb_profile_path: Mapped[str | None] = mapped_column(Text)
-    tmdb_last_movies_hydration: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    tmdb_last_movies_hydration: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
 
 
 class FollowRow(Base):
-    __tablename__ = 'follows'
-    profile_id: Mapped[UUID] = mapped_column(ForeignKey('guest_profiles.id'), primary_key=True)
-    person_id: Mapped[int] = mapped_column(BigInteger, ForeignKey('people.id'), primary_key=True)
-    followed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text('clock_timestamp()'))
+    __tablename__ = "follows"
+    profile_id: Mapped[UUID] = mapped_column(
+        ForeignKey("guest_profiles.id"), primary_key=True
+    )
+    person_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("people.id"), primary_key=True
+    )
+    followed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("clock_timestamp()"),
+    )
 
 
 class MovieRow(Base):
@@ -83,7 +108,9 @@ class MovieRow(Base):
     overview: Mapped[str | None] = mapped_column(Text)
     tmdb_poster_path: Mapped[str | None] = mapped_column(Text)
     release_date: Mapped[date | None] = mapped_column(Date, nullable=True)
-    tmdb_last_credits_hydration: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    tmdb_last_credits_hydration: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
 
     __table_args__ = (
         CheckConstraint("tmdb_id > 0", name="positive_movie_tmdb_id"),
@@ -103,8 +130,12 @@ class CreditRow(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     tmdb_id: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
-    movie_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("movies.id"), nullable=False)
-    person_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("people.id"), nullable=False)
+    movie_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("movies.id"), nullable=False
+    )
+    person_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("people.id"), nullable=False
+    )
     credit_type: Mapped[str] = mapped_column(Text, nullable=False)
     credit_character: Mapped[str | None] = mapped_column(Text)
     credit_order: Mapped[int | None]
@@ -113,8 +144,18 @@ class CreditRow(Base):
 
 
 class WatchlistRow(Base):
-    __tablename__ = 'watchlist'
-    profile_id: Mapped[UUID] = mapped_column(ForeignKey('guest_profiles.id'), primary_key=True)
-    movie_id: Mapped[int] = mapped_column(BigInteger, ForeignKey('movies.id'), primary_key=True)
-    saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text('clock_timestamp()'))
-    seen: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text('false'))
+    __tablename__ = "watchlist"
+    profile_id: Mapped[UUID] = mapped_column(
+        ForeignKey("guest_profiles.id"), primary_key=True
+    )
+    movie_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("movies.id"), primary_key=True
+    )
+    saved_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("clock_timestamp()"),
+    )
+    seen: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )

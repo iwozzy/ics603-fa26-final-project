@@ -13,19 +13,27 @@ from lumiere.domain.timeline import (
 
 
 class ListTimelinePort(Protocol):
-    async def execute(self, request: TimelineRequest, context: GuestContext) -> TimelinePage: ...
+    async def execute(
+        self, request: TimelineRequest, context: GuestContext
+    ) -> TimelinePage: ...
 
 
 class TimelineRepository(Protocol):
-    async def read(self, profile_id: UUID, selection: TimelineSelection) -> TimelineWindow: ...
+    async def read(
+        self, profile_id: UUID, selection: TimelineSelection
+    ) -> TimelineWindow: ...
 
 
 class TimelineUnitOfWork(Protocol):
     timeline: TimelineRepository
 
     async def __aenter__(self) -> Self: ...
-    async def __aexit__(self, exc_type: type[BaseException] | None,
-                        exc: BaseException | None, tb: TracebackType | None) -> None: ...
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None: ...
     async def commit(self) -> None: ...
     async def rollback(self) -> None: ...
 

@@ -1,4 +1,5 @@
 """Typed native datasets and shared extraction experiment orchestration."""
+
 import math
 import re
 from collections.abc import Sequence
@@ -42,7 +43,11 @@ def load_dataset(name: str) -> ExtractionDataset:
         if not isinstance(case.inputs, str):
             raise ValueError("Case inputs must be text")  # noqa: TRY004 — fixture validation has one error contract
         expected = case.expected_output
-        if not isinstance(expected, list) or not expected or not all(isinstance(title, str) for title in expected):
+        if (
+            not isinstance(expected, list)
+            or not expected
+            or not all(isinstance(title, str) for title in expected)
+        ):
             raise ValueError("Expected output must be a nonempty list of strings")
     _validate_scoring(dataset)
     return dataset
@@ -55,7 +60,13 @@ class Variant:
     instructions: str
     _model_settings: ModelSettings
 
-    def __init__(self, name: str, model: str, instructions: str, model_settings: ModelSettings | None = None) -> None:
+    def __init__(
+        self,
+        name: str,
+        model: str,
+        instructions: str,
+        model_settings: ModelSettings | None = None,
+    ) -> None:
         if not name.strip() or not instructions.strip():
             raise ValueError("Variant name and instructions must be nonempty")
         prefix, separator, model_id = model.partition(":")
@@ -71,11 +82,22 @@ class Variant:
         return deepcopy(self._model_settings)
 
 
-def _validate_controls(variants: Sequence[Variant], datasets: Sequence[str], experiment: str, repeat: int, max_concurrency: int, case_timeout: float) -> None:
+def _validate_controls(
+    variants: Sequence[Variant],
+    datasets: Sequence[str],
+    experiment: str,
+    repeat: int,
+    max_concurrency: int,
+    case_timeout: float,
+) -> None:
     for value in (repeat, max_concurrency):
         if type(value) is not int or value <= 0:
             raise ValueError("Repeat and concurrency must be positive integers")
-    if isinstance(case_timeout, bool) or not math.isfinite(case_timeout) or case_timeout <= 0:
+    if (
+        isinstance(case_timeout, bool)
+        or not math.isfinite(case_timeout)
+        or case_timeout <= 0
+    ):
         raise ValueError("Case timeout must be positive and finite")
     if not variants or not datasets or not experiment.strip():
         raise ValueError("Select variants, datasets, and a nonempty experiment name")
@@ -83,38 +105,75 @@ def _validate_controls(variants: Sequence[Variant], datasets: Sequence[str], exp
         raise ValueError("Variant names must be unique")
 
 
-async def run(variants: Sequence[Variant], *, datasets: Sequence[str], experiment: str = "movie_title_text_extraction", repeat: int = 1, max_concurrency: int = 1, case_timeout: float = 60.0) -> list[ExtractionReport]:
-    _validate_controls(variants, datasets, experiment, repeat, max_concurrency, case_timeout)
+async def run(
+    variants: Sequence[Variant],
+    *,
+    datasets: Sequence[str],
+    experiment: str = "movie_title_text_extraction",
+    repeat: int = 1,
+    max_concurrency: int = 1,
+    case_timeout: float = 60.0,
+) -> list[ExtractionReport]:
+    _validate_controls(
+        variants, datasets, experiment, repeat, max_concurrency, case_timeout
+    )
     for variant in variants:
         validate_model_settings(variant.model_settings)
     loaded = [(name, load_dataset(name)) for name in datasets]
     reports: list[ExtractionReport] = []
     try:
         remote = configure_observability()
-        print("Evaluation telemetry: OTLP export" if remote else "Evaluation telemetry: terminal-only")
+        print(
+            "Evaluation telemetry: OTLP export"
+            if remote
+            else "Evaluation telemetry: terminal-only"
+        )
         async with create_client() as client:
             for dataset_name, dataset in loaded:
                 baseline: ExtractionReport | None = None
                 for variant in variants:
-                    agent = build_agent(model=variant.model, instructions=variant.instructions, model_settings=variant.model_settings, client=client)
+                    agent = build_agent(
+                        model=variant.model,
+                        instructions=variant.instructions,
+                        model_settings=variant.model_settings,
+                        client=client,
+                    )
 
-                    async def extract(note: str, bound_agent: Agent[None, list[str]] = agent) -> list[str]:
+                    async def extract(
+                        note: str, bound_agent: Agent[None, list[str]] = agent
+                    ) -> list[str]:
                         return (await bound_agent.run(note)).output
 
                     metadata = {
-                        "experiment": experiment, "dataset": dataset_name, "variant": variant.name,
-                        "model": variant.model, "instructions": variant.instructions,
-                        "model_settings": variant.model_settings, "repeat": repeat,
-                        "max_concurrency": max_concurrency, "case_timeout": case_timeout,
-                        "output_mode": "prompted", "sdk_retries": 0, "output_retries": 0,
-                        "task_retries": 0, "evaluator_retries": 0,
+                        "experiment": experiment,
+                        "dataset": dataset_name,
+                        "variant": variant.name,
+                        "model": variant.model,
+                        "instructions": variant.instructions,
+                        "model_settings": variant.model_settings,
+                        "repeat": repeat,
+                        "max_concurrency": max_concurrency,
+                        "case_timeout": case_timeout,
+                        "output_mode": "prompted",
+                        "sdk_retries": 0,
+                        "output_retries": 0,
+                        "task_retries": 0,
+                        "evaluator_retries": 0,
                     }
                     report = await dataset.evaluate(
-                        extract, name=f"{experiment}/{dataset_name}/{variant.name}",
-                        repeat=repeat, max_concurrency=max_concurrency, task_timeout=case_timeout,
+                        extract,
+                        name=f"{experiment}/{dataset_name}/{variant.name}",
+                        repeat=repeat,
+                        max_concurrency=max_concurrency,
+                        task_timeout=case_timeout,
                         metadata=metadata,
                     )
-                    report.print(baseline=baseline, include_durations=True, include_errors=True, include_evaluator_failures=True)
+                    report.print(
+                        baseline=baseline,
+                        include_durations=True,
+                        include_errors=True,
+                        include_evaluator_failures=True,
+                    )
                     reports.append(report)
                     if baseline is None:
                         baseline = report
@@ -125,7 +184,9 @@ async def run(variants: Sequence[Variant], *, datasets: Sequence[str], experimen
 
 def reports_failed(reports: Sequence[ExtractionReport]) -> bool:
     return any(
-        report.failures or report.report_evaluator_failures or any(case.evaluator_failures for case in report.cases)
+        report.failures
+        or report.report_evaluator_failures
+        or any(case.evaluator_failures for case in report.cases)
         for report in reports
     )
 
@@ -136,4 +197,6 @@ def _validate_scoring(dataset: ExtractionDataset) -> None:
     for case in dataset.cases:
         evaluators = [*dataset.evaluators, *case.evaluators]
         if len(evaluators) != 1 or not isinstance(evaluators[0], TitleRecall):
-            raise ValueError("Every case must receive exactly one TitleRecall and no other evaluators")
+            raise ValueError(
+                "Every case must receive exactly one TitleRecall and no other evaluators"
+            )

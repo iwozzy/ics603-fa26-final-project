@@ -7,7 +7,7 @@ from lumiere.domain.timeline import MAX_MOVIE_ID, TimelineDirection, TimelineReq
 
 
 class TimelineQuery(BaseModel):
-    model_config = ConfigDict(extra='forbid', hide_input_in_errors=True)
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
     limit: Annotated[int, Field(ge=1, le=100)] = 20
     cursor: str | None = None
@@ -15,18 +15,18 @@ class TimelineQuery(BaseModel):
     anchor_date: date | None = None
     anchor_id: Annotated[int, Field(ge=1, le=MAX_MOVIE_ID)] | None = None
 
-    @field_validator('limit', 'anchor_id', mode='before')
+    @field_validator("limit", "anchor_id", mode="before")
     @classmethod
     def parse_decimal_integer(cls, value: object) -> object:
         if isinstance(value, str) and not (value.isascii() and value.isdecimal()):
-            raise ValueError('expected a decimal integer')
+            raise ValueError("expected a decimal integer")
         return value
 
-    @field_validator('anchor_date', mode='before')
+    @field_validator("anchor_date", mode="before")
     @classmethod
     def parse_calendar_date(cls, value: object) -> object:
         if isinstance(value, str) and date.fromisoformat(value).isoformat() != value:
-            raise ValueError('expected a YYYY-MM-DD date')
+            raise ValueError("expected a YYYY-MM-DD date")
         return value
 
     def to_request(self) -> TimelineRequest:

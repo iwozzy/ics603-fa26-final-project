@@ -1,4 +1,5 @@
 """Check every quota and charge a provider attempt in one database call."""
+
 from alembic import op
 
 revision = "0002_atomic_admission"
@@ -9,7 +10,11 @@ depends_on = None
 
 def upgrade() -> None:
     op.drop_constraint("reservation_state", "usage_reservations", type_="check")
-    op.create_check_constraint("reservation_state", "usage_reservations", "state IN ('reserved','dispatched','charged','success','failed','cancelled','released')")
+    op.create_check_constraint(
+        "reservation_state",
+        "usage_reservations",
+        "state IN ('reserved','dispatched','charged','success','failed','cancelled','released')",
+    )
     op.execute("""
         CREATE FUNCTION lumiere_admit_and_charge(attempt_id uuid, limits jsonb)
         RETURNS boolean
@@ -64,6 +69,12 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute("DROP FUNCTION lumiere_admit_and_charge(uuid, jsonb)")
     # Older code must continue treating unknown charged attempts as nonrefundable.
-    op.execute("UPDATE usage_reservations SET state = 'dispatched' WHERE state = 'charged'")
+    op.execute(
+        "UPDATE usage_reservations SET state = 'dispatched' WHERE state = 'charged'"
+    )
     op.drop_constraint("reservation_state", "usage_reservations", type_="check")
-    op.create_check_constraint("reservation_state", "usage_reservations", "state IN ('reserved','dispatched','success','failed','cancelled','released')")
+    op.create_check_constraint(
+        "reservation_state",
+        "usage_reservations",
+        "state IN ('reserved','dispatched','success','failed','cancelled','released')",
+    )

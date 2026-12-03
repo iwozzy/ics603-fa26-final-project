@@ -1,4 +1,5 @@
 """Deterministic title recall without hidden title normalization."""
+
 from dataclasses import dataclass
 
 from pydantic_evals.evaluators import Evaluator, EvaluatorContext

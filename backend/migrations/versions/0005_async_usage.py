@@ -1,4 +1,5 @@
 """Checkpoint asynchronous counter batches without per-search history."""
+
 import sqlalchemy as sa
 from alembic import op
 

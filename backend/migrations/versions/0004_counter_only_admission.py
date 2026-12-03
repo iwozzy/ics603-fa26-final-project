@@ -1,4 +1,5 @@
 """Keep quota counters authoritative and discard per-attempt outcome history."""
+
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
@@ -11,14 +12,18 @@ depends_on = None
 
 def _create_admission_function(with_reservations: bool) -> None:
     signature = "attempt_id uuid, limits jsonb" if with_reservations else "limits jsonb"
-    record = """
+    record = (
+        """
         INSERT INTO usage_reservations (id, provider_keys, state)
         SELECT attempt_id,
             COALESCE(jsonb_agg(key - 'cap' ORDER BY key->>'scope', key->>'subject', key->>'feature', key->>'window')
                 FILTER (WHERE key->>'feature' = 'people_provider'), '[]'::jsonb),
             'charged'
         FROM jsonb_array_elements(limits) AS keys(key);
-    """ if with_reservations else ""
+    """
+        if with_reservations
+        else ""
+    )
     op.execute(f"""
         CREATE FUNCTION lumiere_admit_and_charge({signature})
         RETURNS boolean LANGUAGE plpgsql AS $$
@@ -69,5 +74,14 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute("DROP FUNCTION lumiere_admit_and_charge(jsonb)")
     # Counter charges survive rollback; previously dropped audit rows do not.
-    op.create_table("usage_reservations", sa.Column("id", sa.Uuid(), primary_key=True), sa.Column("provider_keys", postgresql.JSONB(), nullable=False), sa.Column("state", sa.String(16), nullable=False), sa.CheckConstraint("state IN ('reserved','dispatched','charged','success','failed','cancelled','released')", name="reservation_state"))
+    op.create_table(
+        "usage_reservations",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column("provider_keys", postgresql.JSONB(), nullable=False),
+        sa.Column("state", sa.String(16), nullable=False),
+        sa.CheckConstraint(
+            "state IN ('reserved','dispatched','charged','success','failed','cancelled','released')",
+            name="reservation_state",
+        ),
+    )
     _create_admission_function(with_reservations=True)

@@ -30,8 +30,12 @@ def map_movie(movie: MovieDTO) -> MovieSearchCandidate | None:
     released = release_date(movie.release_date)
     path = profile_path(movie.poster_path)
     return MovieSearchCandidate(
-        CatalogProvider.TMDB, movie.id, title, released.year if released else None,
+        CatalogProvider.TMDB,
+        movie.id,
+        title,
+        released.year if released else None,
         poster_image_url(path),
         nonblank(movie.overview),
-        released, path,
+        released,
+        path,
     )

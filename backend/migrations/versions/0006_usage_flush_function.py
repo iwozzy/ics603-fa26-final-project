@@ -1,4 +1,5 @@
 """Flush asynchronous usage batches in one database call."""
+
 from alembic import op
 
 revision = "0006_usage_flush_function"

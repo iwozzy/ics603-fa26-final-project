@@ -23,7 +23,9 @@ class PostgresProfileUnitOfWork(PostgresUnitOfWork):
     async def __aenter__(self) -> Self:
         await super().__aenter__()
         try:
-            await self.session.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY'))
+            await self.session.execute(
+                text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            )
         except BaseException as error:
             # `async with` skips __aexit__ when __aenter__ raises; apply the
             # base cleanup (rollback/close, invalidate on cancel, storage error).

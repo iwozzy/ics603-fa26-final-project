@@ -16,7 +16,7 @@ class MemoryProfile:
         self.opened = 0
         self.error: Exception | None = None
 
-    def __call__(self) -> 'MemoryProfileTransaction':
+    def __call__(self) -> "MemoryProfileTransaction":
         self.opened += 1
         return MemoryProfileTransaction(self)
 
@@ -32,6 +32,10 @@ class MemoryProfileTransaction:
             raise self.store.error
         return self
 
-    async def __aexit__(self, exc_type: type[BaseException] | None,
-                        exc: BaseException | None, tb: TracebackType | None) -> None:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
         return None

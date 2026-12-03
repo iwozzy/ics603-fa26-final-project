@@ -48,8 +48,8 @@ from tests.fakes.timeline import UnexpectedTimeline
 from tests.fakes.watchlist import MemoryWatchlist
 
 POLICY = UsagePolicy(*(100 for _ in range(10)))
-TOTAL = CounterKey('global', 'all', 'people_provider', 'total')
-GUEST = GuestContext(uuid4(), 'synthetic-ip')
+TOTAL = CounterKey("global", "all", "people_provider", "total")
+GUEST = GuestContext(uuid4(), "synthetic-ip")
 FIRST = PersonIdentity(CatalogProvider.TMDB, 1)
 SECOND = PersonIdentity(CatalogProvider.TMDB, 2)
 
@@ -77,22 +77,28 @@ def runtime(monkeypatch: pytest.MonkeyPatch, *, attempt_timeout: float = 5) -> R
     async def respond(request: httpx.Request) -> httpx.Response:
         admission.check_ready()
         requests.append(request.url.path)
-        return httpx.Response(200, json={
-            'id': int(request.url.path.rsplit('/', 1)[-1]), 'name': 'Synthetic Person',
-            'movie_credits': {'cast': [], 'crew': []},
-        })
+        return httpx.Response(
+            200,
+            json={
+                "id": int(request.url.path.rsplit("/", 1)[-1]),
+                "name": "Synthetic Person",
+                "movie_credits": {"cast": [], "crew": []},
+            },
+        )
 
-    client = httpx.AsyncClient(base_url='https://provider.test', transport=httpx.MockTransport(respond))
+    client = httpx.AsyncClient(
+        base_url="https://provider.test", transport=httpx.MockTransport(respond)
+    )
     pools = PoolRegistry()
     dispose: dict[AsyncEngine, AsyncMock] = {}
 
     async def verify_disposal() -> None:
         assert not store.active and not access.active and client.is_closed
-        with pytest.raises(SearchFailed, match='storage'):
+        with pytest.raises(SearchFailed, match="storage"):
             admission.check_ready()
 
-    for name in ('application', 'people_writer', 'movie_hydration'):
-        pool = pools.register(name, 'postgresql+psycopg://unused@127.0.0.1:1/unused')
+    for name in ("application", "people_writer", "movie_hydration"):
+        pool = pools.register(name, "postgresql+psycopg://unused@127.0.0.1:1/unused")
         dispose[pool.engine] = AsyncMock(side_effect=verify_disposal)
 
     original_dispose = AsyncEngine.dispose
@@ -101,19 +107,25 @@ def runtime(monkeypatch: pytest.MonkeyPatch, *, attempt_timeout: float = 5) -> R
         await dispose[engine]()
         await original_dispose(engine, close)
 
-    monkeypatch.setattr(AsyncEngine, 'dispose', tracked_dispose)
+    monkeypatch.setattr(AsyncEngine, "dispose", tracked_dispose)
     writer = PeopleWriter(ControlledPeoplePersistence())
     dispatch = ProviderDispatch(admission, clock, rate_limit=1)
     hydrate = HydrateFilmography(
-        store, TMDBFilmographyCatalog(client, clock, on_throttle=dispatch.observe_throttle),
-        dispatch, clock, attempt_timeout=attempt_timeout,
+        store,
+        TMDBFilmographyCatalog(client, clock, on_throttle=dispatch.observe_throttle),
+        dispatch,
+        clock,
+        attempt_timeout=attempt_timeout,
     )
     hydrator = FilmographyHydrator(hydrate)
     services = HttpServices(
         SearchPeople(FakeCatalog(), admission, clock, writer),
         GuestIdentityService(access, POLICY),
-        b'synthetic-test-key',
-        search_movies=SearchMovies(FakeMovieCatalog(), FakeAdmission(), FakeClock(), FakeMoviesQueue()), list_following=ListFollowing(following),
+        b"synthetic-test-key",
+        search_movies=SearchMovies(
+            FakeMovieCatalog(), FakeAdmission(), FakeClock(), FakeMoviesQueue()
+        ),
+        list_following=ListFollowing(following),
         follow_person=FollowPerson(following, hydrator),
         unfollow_person=UnfollowPerson(following),
         list_timeline=UnexpectedTimeline(),
@@ -122,17 +134,32 @@ def runtime(monkeypatch: pytest.MonkeyPatch, *, attempt_timeout: float = 5) -> R
         set_movie_seen=SetMovieSeen(MemoryWatchlist()),
         get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())),
     )
-    container = AppContainer(services, client, pools, admission, writer, hydrator, MoviesWriter(ControlledMoviesPersistence()))
-    return Runtime(container, clock, store, access, requests, tuple(dispose.values()), following)
+    container = AppContainer(
+        services,
+        client,
+        pools,
+        admission,
+        writer,
+        hydrator,
+        MoviesWriter(ControlledMoviesPersistence()),
+    )
+    return Runtime(
+        container, clock, store, access, requests, tuple(dispose.values()), following
+    )
 
 
-@pytest.mark.parametrize(('release_after', 'requests'), [
-    (4.0, ['/3/person/1', '/3/person/2']),
-    (5.0, ['/3/person/1']),
-    (5.1, ['/3/person/1']),
-])
+@pytest.mark.parametrize(
+    ("release_after", "requests"),
+    [
+        (4.0, ["/3/person/1", "/3/person/2"]),
+        (5.0, ["/3/person/1"]),
+        (5.1, ["/3/person/1"]),
+    ],
+)
 async def test_shutdown_drains_gated_work_only_before_deadline(
-    monkeypatch: pytest.MonkeyPatch, release_after: float, requests: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    release_after: float,
+    requests: list[str],
 ) -> None:
     env = runtime(monkeypatch)
     container = env.container
@@ -147,7 +174,7 @@ async def test_shutdown_drains_gated_work_only_before_deadline(
     loop = asyncio.get_running_loop()
     original_time = loop.time
     elapsed = 0.0
-    monkeypatch.setattr(loop, 'time', lambda: original_time() + elapsed)
+    monkeypatch.setattr(loop, "time", lambda: original_time() + elapsed)
     await container.startup()
     try:
         await container.services.follow_person.execute(FIRST, GUEST)
@@ -155,8 +182,8 @@ async def test_shutdown_drains_gated_work_only_before_deadline(
         assert hydrator.enqueue(SECOND, GUEST)
         await asyncio.sleep(0)  # Let the second job park at the rate gate.
         assert env.store.reads == [FIRST, SECOND]
-        assert env.requests == ['/3/person/1']
-        monkeypatch.setattr(hydrator, 'drain', tracked_drain)
+        assert env.requests == ["/3/person/1"]
+        monkeypatch.setattr(hydrator, "drain", tracked_drain)
         closing = asyncio.create_task(container.close())
         await asyncio.wait_for(draining.wait(), 1)
         assert not hydrator.enqueue(PersonIdentity(CatalogProvider.TMDB, 3), GUEST)
@@ -170,13 +197,17 @@ async def test_shutdown_drains_gated_work_only_before_deadline(
 
         assert env.requests == requests
         assert env.access.counts[TOTAL] == len(requests)
-        assert set(env.store.stored) == ({FIRST, SECOND} if len(requests) == 2 else {FIRST})
+        assert set(env.store.stored) == (
+            {FIRST, SECOND} if len(requests) == 2 else {FIRST}
+        )
     finally:
         await container.close()
     assert [probe.await_count for probe in env.dispose] == [1, 1, 1]
 
 
-async def test_shutdown_cancels_pending_dispatch_and_rolls_back_blocked_commit(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_shutdown_cancels_pending_dispatch_and_rolls_back_blocked_commit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     env = runtime(monkeypatch, attempt_timeout=15)
     container = env.container
     hydrator = container.filmography_hydrator
@@ -187,17 +218,19 @@ async def test_shutdown_cancels_pending_dispatch_and_rolls_back_blocked_commit(m
         draining.set()
         await original_drain()
 
-    monkeypatch.setattr(hydrator, 'drain', tracked_drain)
+    monkeypatch.setattr(hydrator, "drain", tracked_drain)
     loop = asyncio.get_running_loop()
     original_time = loop.time
     elapsed = 0.0
-    monkeypatch.setattr(loop, 'time', lambda: original_time() + elapsed)
+    monkeypatch.setattr(loop, "time", lambda: original_time() + elapsed)
     await container.startup()
     try:
         env.store.allow_commit.clear()
         assert hydrator.enqueue(FIRST, GUEST)
         assert hydrator.enqueue(SECOND, GUEST)
-        assert await asyncio.wait_for(container.services.follow_person.execute(FIRST, GUEST), 1)
+        assert await asyncio.wait_for(
+            container.services.follow_person.execute(FIRST, GUEST), 1
+        )
         assert env.following.commits == 1
         await asyncio.wait_for(env.store.committing.wait(), 1)
         assert hydrator.outstanding == 2
@@ -217,13 +250,15 @@ async def test_shutdown_cancels_pending_dispatch_and_rolls_back_blocked_commit(m
         assert hydrator.outstanding == hydrator.in_flight == 0
         assert env.access.counts[TOTAL] == 1
         await env.clock.advance(60)
-        assert env.requests == ['/3/person/1']
+        assert env.requests == ["/3/person/1"]
     finally:
         await container.close()
     assert [probe.await_count for probe in env.dispose] == [1, 1, 1]
 
 
-async def test_hydration_close_error_cannot_skip_cleanup(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_hydration_close_error_cannot_skip_cleanup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     env = runtime(monkeypatch)
     container = env.container
     await container.startup()
@@ -231,11 +266,11 @@ async def test_hydration_close_error_cannot_skip_cleanup(monkeypatch: pytest.Mon
 
     async def fail() -> None:
         await original_close()
-        raise RuntimeError('synthetic hydration close failure')
+        raise RuntimeError("synthetic hydration close failure")
 
-    monkeypatch.setattr(container.filmography_hydrator, 'close', fail)
+    monkeypatch.setattr(container.filmography_hydrator, "close", fail)
     with pytest.raises(ExceptionGroup) as failure:
         await container.close()
-    assert str(failure.value.exceptions[0]) == 'synthetic hydration close failure'
+    assert str(failure.value.exceptions[0]) == "synthetic hydration close failure"
     assert container.client.is_closed
     assert [probe.await_count for probe in env.dispose] == [1, 1, 1]

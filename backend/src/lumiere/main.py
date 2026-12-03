@@ -21,7 +21,17 @@ from lumiere.adapters.inbound.http.routers.v1.watchlist import watchlist_router
 
 
 def create_app(services: HttpServices) -> FastAPI:
-    app = FastAPI(title="Lumiere", version="0.1.0", telemetry={"tracing": False, "metrics": False, "logs": False, "operation_spans": False, "auto_configure": False})
+    app = FastAPI(
+        title="Lumiere",
+        version="0.1.0",
+        telemetry={
+            "tracing": False,
+            "metrics": False,
+            "logs": False,
+            "operation_spans": False,
+            "auto_configure": False,
+        },
+    )
     app.include_router(people_router(services))
     app.include_router(movies_router(services))
     app.include_router(following_router(services))

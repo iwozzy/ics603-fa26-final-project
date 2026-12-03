@@ -9,13 +9,21 @@ from lumiere.domain.search import normalize_query
 
 
 class SearchMovies:
-    def __init__(self, catalog: MovieCatalog, admission: UsageAdmission, clock: Clock, movies_queue: MoviesPersistenceQueue) -> None:
+    def __init__(
+        self,
+        catalog: MovieCatalog,
+        admission: UsageAdmission,
+        clock: Clock,
+        movies_queue: MoviesPersistenceQueue,
+    ) -> None:
         self.catalog = catalog
         self.admission = admission
         self.clock = clock
         self.movies_queue = movies_queue
 
-    async def execute(self, raw_query: str, context: GuestContext) -> SearchMoviesResult:
+    async def execute(
+        self, raw_query: str, context: GuestContext
+    ) -> SearchMoviesResult:
         query = normalize_query(raw_query)
         await self.admission.admit_and_charge(context, self.clock.now())
         try:

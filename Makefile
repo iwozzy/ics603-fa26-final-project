@@ -19,6 +19,7 @@ generate:
 	$(NPM) --prefix frontend run generate:api
 
 lint:
+	$(UV) --directory backend run ruff format src tests scripts migrations evals
 	$(UV) --directory backend run ruff check src tests scripts migrations evals
 	$(UV) --directory backend run pyrefly check
 	$(UV) --directory backend run lint-imports

@@ -14,7 +14,7 @@ async def entered(store: ControlledPeoplePersistence, identifier: int) -> None:
 async def test_inflight_counts_toward_capacity() -> None:
     store = ControlledPeoplePersistence()
     store.barrier(1)
-    writer = PeopleWriter(store, shutdown_timeout=.01)
+    writer = PeopleWriter(store, shutdown_timeout=0.01)
     writer.start()
     try:
         assert writer.enqueue((sample_person(1),))
@@ -32,7 +32,7 @@ async def test_ten_batches_run_concurrently_and_next_starts_on_completion() -> N
     store = ControlledPeoplePersistence()
     for i in range(1, 12):
         store.barrier(i)
-    writer = PeopleWriter(store, shutdown_timeout=.01)
+    writer = PeopleWriter(store, shutdown_timeout=0.01)
     writer.start()
     try:
         for i in range(1, 12):
@@ -63,25 +63,25 @@ async def test_empty_and_stopped_enqueue_do_not_write() -> None:
 
 async def test_three_attempts_then_drop() -> None:
     store = ControlledPeoplePersistence()
-    store.upsert_errors = [RuntimeError('private detail') for _ in range(3)]
+    store.upsert_errors = [RuntimeError("private detail") for _ in range(3)]
     events: list[PeopleWriteEvent] = []
-    writer = PeopleWriter(store, retry_delay=.001, report=events.append)
+    writer = PeopleWriter(store, retry_delay=0.001, report=events.append)
     writer.start()
     writer.enqueue((sample_person(),))
     await asyncio.wait_for(writer.drain(), 1)
     await writer.close()
     assert store.attempts == store.rollbacks == 3
     assert store.commits == writer.outstanding == writer.in_flight == 0
-    assert [e.kind for e in events].count('retry') == 2
-    assert [e.kind for e in events].count('failed') == 1
-    assert [e.attempt for e in events if e.kind == 'retry'] == [1, 2]
+    assert [e.kind for e in events].count("retry") == 2
+    assert [e.kind for e in events].count("failed") == 1
+    assert [e.attempt for e in events if e.kind == "retry"] == [1, 2]
 
 
 async def test_each_attempt_has_five_second_timeout() -> None:
-    assert signature(PeopleWriter).parameters['attempt_timeout'].default == 5
+    assert signature(PeopleWriter).parameters["attempt_timeout"].default == 5
     store = ControlledPeoplePersistence()
     store.allow_commit.clear()
-    writer = PeopleWriter(store, attempt_timeout=.01, retry_delay=.001)
+    writer = PeopleWriter(store, attempt_timeout=0.01, retry_delay=0.001)
     writer.start()
     writer.enqueue((sample_person(),))
     await asyncio.wait_for(writer.drain(), 1)
@@ -92,12 +92,16 @@ async def test_each_attempt_has_five_second_timeout() -> None:
 
 async def test_retry_retains_capacity_and_dispatch_slot() -> None:
     store = ControlledPeoplePersistence()
-    store.upsert_errors = [RuntimeError('synthetic')]
+    store.upsert_errors = [RuntimeError("synthetic")]
     retry = asyncio.Event()
+
     def report(event: PeopleWriteEvent) -> None:
-        if event.kind == 'retry':
+        if event.kind == "retry":
             retry.set()
-    writer = PeopleWriter(store, max_pending=2, max_concurrent=1, retry_delay=.03, report=report)
+
+    writer = PeopleWriter(
+        store, max_pending=2, max_concurrent=1, retry_delay=0.03, report=report
+    )
     writer.start()
     try:
         writer.enqueue((sample_person(1),))
@@ -114,9 +118,12 @@ async def test_retry_retains_capacity_and_dispatch_slot() -> None:
 
 async def test_primary_key_collision_retries_whole_batch() -> None:
     from sqlalchemy.exc import IntegrityError
+
     store = ControlledPeoplePersistence()
-    store.upsert_errors = [IntegrityError('synthetic', None, Exception('primary key collision'))]
-    writer = PeopleWriter(store, retry_delay=.001)
+    store.upsert_errors = [
+        IntegrityError("synthetic", None, Exception("primary key collision"))
+    ]
+    writer = PeopleWriter(store, retry_delay=0.001)
     writer.start()
     batch = (sample_person(1), sample_person(2))
     writer.enqueue(batch)
@@ -129,7 +136,7 @@ async def test_primary_key_collision_retries_whole_batch() -> None:
 async def test_commit_ack_loss_retries_without_double_release() -> None:
     store = ControlledPeoplePersistence()
     store.ack_losses = 1
-    writer = PeopleWriter(store, retry_delay=.001)
+    writer = PeopleWriter(store, retry_delay=0.001)
     writer.start()
     writer.enqueue((sample_person(),))
     await asyncio.wait_for(writer.drain(), 1)
@@ -140,8 +147,8 @@ async def test_commit_ack_loss_retries_without_double_release() -> None:
 
 async def test_failed_batch_does_not_stop_later_batches() -> None:
     store = ControlledPeoplePersistence()
-    store.upsert_errors = [RuntimeError('synthetic') for _ in range(3)]
-    writer = PeopleWriter(store, max_concurrent=1, retry_delay=.001)
+    store.upsert_errors = [RuntimeError("synthetic") for _ in range(3)]
+    writer = PeopleWriter(store, max_concurrent=1, retry_delay=0.001)
     writer.start()
     writer.enqueue((sample_person(1),))
     writer.enqueue((sample_person(2),))
@@ -153,7 +160,7 @@ async def test_failed_batch_does_not_stop_later_batches() -> None:
 async def test_shutdown_drains_then_cancels_and_awaits() -> None:
     store = ControlledPeoplePersistence()
     store.allow_commit.clear()
-    writer = PeopleWriter(store, shutdown_timeout=.02, max_concurrent=1)
+    writer = PeopleWriter(store, shutdown_timeout=0.02, max_concurrent=1)
     writer.start()
     writer.enqueue((sample_person(1),))
     writer.enqueue((sample_person(2),))
@@ -162,14 +169,14 @@ async def test_shutdown_drains_then_cancels_and_awaits() -> None:
     await writer.close()
     assert store.rollbacks == 1 and not store.active_session_tokens
     assert writer.outstanding == writer.in_flight == 0
-    await asyncio.wait_for(writer.drain(), .1)
-    assert not [t for t in asyncio.all_tasks() if t.get_name().startswith('people-')]
+    await asyncio.wait_for(writer.drain(), 0.1)
+    assert not [t for t in asyncio.all_tasks() if t.get_name().startswith("people-")]
 
 
 async def test_cancelled_batch_rolls_back() -> None:
     store = ControlledPeoplePersistence()
     store.barrier(1)
-    writer = PeopleWriter(store, shutdown_timeout=.01)
+    writer = PeopleWriter(store, shutdown_timeout=0.01)
     writer.start()
     writer.enqueue((sample_person(1),))
     await entered(store, 1)
@@ -207,8 +214,10 @@ async def test_dead_dispatcher_rejects_enqueue() -> None:
 
 async def test_report_failure_cannot_break_enqueue_or_dispatch() -> None:
     store = ControlledPeoplePersistence()
+
     def broken(event: PeopleWriteEvent) -> None:
-        raise RuntimeError('private data')
+        raise RuntimeError("private data")
+
     writer = PeopleWriter(store, report=broken)
     writer.start()
     assert writer.enqueue((sample_person(),))
@@ -225,17 +234,25 @@ async def test_terminal_telemetry_reports_released_counts() -> None:
     writer.enqueue((sample_person(),))
     await asyncio.wait_for(writer.drain(), 1)
     await writer.close()
-    assert [(e.kind, e.outstanding, e.in_flight) for e in events] == [('accepted', 1, 0), ('started', 1, 1), ('succeeded', 0, 0)]
+    assert [(e.kind, e.outstanding, e.in_flight) for e in events] == [
+        ("accepted", 1, 0),
+        ("started", 1, 1),
+        ("succeeded", 0, 0),
+    ]
 
 
 async def test_shutdown_cancellation_reports_inflight_drop_after_release() -> None:
     store = ControlledPeoplePersistence()
     store.allow_commit.clear()
     events: list[PeopleWriteEvent] = []
-    writer = PeopleWriter(store, shutdown_timeout=.01, report=events.append)
+    writer = PeopleWriter(store, shutdown_timeout=0.01, report=events.append)
     writer.start()
     writer.enqueue((sample_person(),))
     await asyncio.wait_for(store.committing.wait(), 1)
     await writer.close()
-    assert [(e.kind, e.outstanding, e.in_flight) for e in events] == [('accepted', 1, 0), ('started', 1, 1), ('dropped', 0, 0)]
+    assert [(e.kind, e.outstanding, e.in_flight) for e in events] == [
+        ("accepted", 1, 0),
+        ("started", 1, 1),
+        ("dropped", 0, 0),
+    ]
     assert store.rollbacks == 1

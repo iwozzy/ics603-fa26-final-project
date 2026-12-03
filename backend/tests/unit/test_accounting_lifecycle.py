@@ -54,13 +54,18 @@ class EngineProbe:
         self.disposed = True
 
 
-def make_container(access: ControlledAccess, admission: UsageAdmissionService, probe: EngineProbe) -> AppContainer:
+def make_container(
+    access: ControlledAccess, admission: UsageAdmissionService, probe: EngineProbe
+) -> AppContainer:
     hydration = controlled_hydrator(admission)
     services = HttpServices(
         SearchPeople(FakeCatalog(), admission, FakeClock(), FakePeopleQueue()),
         GuestIdentityService(access, POLICY),
         b"synthetic-test-key",
-        search_movies=SearchMovies(FakeMovieCatalog(), FakeAdmission(), FakeClock(), FakeMoviesQueue()), list_following=ListFollowing(MemoryFollowing()),
+        search_movies=SearchMovies(
+            FakeMovieCatalog(), FakeAdmission(), FakeClock(), FakeMoviesQueue()
+        ),
+        list_following=ListFollowing(MemoryFollowing()),
         follow_person=FollowPerson(MemoryFollowing(), hydration),
         unfollow_person=UnfollowPerson(MemoryFollowing()),
         list_timeline=UnexpectedTimeline(),
@@ -69,7 +74,15 @@ def make_container(access: ControlledAccess, admission: UsageAdmissionService, p
         set_movie_seen=SetMovieSeen(MemoryWatchlist()),
         get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())),
     )
-    return AppContainer(services, httpx.AsyncClient(), cast(PoolRegistry, probe), admission, PeopleWriter(ControlledPeoplePersistence()), hydration, MoviesWriter(ControlledMoviesPersistence()))
+    return AppContainer(
+        services,
+        httpx.AsyncClient(),
+        cast(PoolRegistry, probe),
+        admission,
+        PeopleWriter(ControlledPeoplePersistence()),
+        hydration,
+        MoviesWriter(ControlledMoviesPersistence()),
+    )
 
 
 async def test_container_hydrates_before_serving_and_drains_before_disposal() -> None:

@@ -16,7 +16,12 @@ class ProviderDispatch:
     """Shared admission gate for hydration calls on a single event loop."""
 
     def __init__(
-        self, admission: UsageAdmission, clock: HydrationClock, *, rate_limit: int = 10, max_in_flight: int = 10,
+        self,
+        admission: UsageAdmission,
+        clock: HydrationClock,
+        *,
+        rate_limit: int = 10,
+        max_in_flight: int = 10,
     ) -> None:
         if min(rate_limit, max_in_flight) <= 0:
             raise ValueError("provider dispatch limits must be positive")
@@ -40,16 +45,23 @@ class ProviderDispatch:
         if error.received_at_monotonic is None:
             error.received_at_monotonic = self._clock.monotonic()
         delay = max(_MIN_COOLDOWN_SECONDS, error.retry_after_seconds or 0)
-        self._cooldown_until = max(self._cooldown_until, error.received_at_monotonic + delay)
+        self._cooldown_until = max(
+            self._cooldown_until, error.received_at_monotonic + delay
+        )
 
     async def run(
-        self, context: GuestContext, operation: Callable[[], Awaitable[PersonFilmography]],
+        self,
+        context: GuestContext,
+        operation: Callable[[], Awaitable[PersonFilmography]],
     ) -> PersonFilmography:
         await self._wait_for_availability()
         now = self._clock.now()
         # Existing usage admission never yields. Gates, charge, and provider entry
         # happen in one event-loop turn.
-        if self._shutdown_deadline is not None and asyncio.get_running_loop().time() >= self._shutdown_deadline:
+        if (
+            self._shutdown_deadline is not None
+            and asyncio.get_running_loop().time() >= self._shutdown_deadline
+        ):
             # A ready waiter can resume before the shutdown task cancels it.
             raise asyncio.CancelledError
         await self._admission.admit_and_charge(context, now)

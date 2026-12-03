@@ -23,7 +23,12 @@ class PostgresUnitOfWork:
         await self.session.begin()
         return self
 
-    async def __aexit__(self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None) -> None:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
         try:
             if isinstance(exc, asyncio.CancelledError):
                 # Psycopg closes its socket locally on invalidation, letting

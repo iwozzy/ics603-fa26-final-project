@@ -16,8 +16,12 @@ POLICY = UsagePolicy(*(100 for _ in range(10)))
 CONTEXT = GuestContext(uuid4(), "synthetic-ip")
 
 
-@pytest.mark.parametrize("error", [None, RuntimeError("synthetic"), asyncio.CancelledError()])
-async def test_provider_outcome_keeps_local_charge_and_persists_asynchronously(error: BaseException | None) -> None:
+@pytest.mark.parametrize(
+    "error", [None, RuntimeError("synthetic"), asyncio.CancelledError()]
+)
+async def test_provider_outcome_keeps_local_charge_and_persists_asynchronously(
+    error: BaseException | None,
+) -> None:
     store = ControlledAccess()
     store.allow_flush.clear()
     admission = UsageAdmissionService(store, replace(POLICY, global_provider_total=1))
@@ -63,7 +67,11 @@ async def test_cancelling_request_during_provider_does_not_cancel_persistence() 
             await asyncio.Event().wait()
             return ()
 
-    task = asyncio.create_task(SearchPeople(Catalog(), admission, FakeClock(), FakePeopleQueue()).execute("Tom", CONTEXT))
+    task = asyncio.create_task(
+        SearchPeople(Catalog(), admission, FakeClock(), FakePeopleQueue()).execute(
+            "Tom", CONTEXT
+        )
+    )
     try:
         await asyncio.wait_for(started.wait(), 1)
         task.cancel()

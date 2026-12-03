@@ -15,7 +15,9 @@ from tests.fakes.hydration import ControlledHydrationClock, RecordingAdmission
 
 CONTEXT = GuestContext(uuid4(), "synthetic-ip")
 OTHER_CONTEXT = GuestContext(uuid4(), "another-synthetic-ip")
-PAYLOAD = PersonFilmography(FilmographyPerson(PersonIdentity(CatalogProvider.TMDB, 1), "One", None), ())
+PAYLOAD = PersonFilmography(
+    FilmographyPerson(PersonIdentity(CatalogProvider.TMDB, 1), "One", None), ()
+)
 
 
 async def test_eleventh_start_waits_for_rolling_window() -> None:
@@ -63,7 +65,9 @@ async def test_in_flight_never_exceeds_ten() -> None:
         finally:
             active -= 1
 
-    requests = [asyncio.create_task(dispatch.run(CONTEXT, operation)) for _ in range(11)]
+    requests = [
+        asyncio.create_task(dispatch.run(CONTEXT, operation)) for _ in range(11)
+    ]
     await asyncio.sleep(0)
     await clock.advance(1)
     assert active == peak_in_flight == 10
@@ -82,9 +86,13 @@ async def test_429_pauses_other_people_and_longer_delay_extends() -> None:
     dispatch = ProviderDispatch(RecordingAdmission(), clock)
     first, longer, shorter = asyncio.Event(), asyncio.Event(), asyncio.Event()
     other_start_times: list[float] = []
-    other_payload = PersonFilmography(FilmographyPerson(PersonIdentity(CatalogProvider.TMDB, 2), "Two", None), ())
+    other_payload = PersonFilmography(
+        FilmographyPerson(PersonIdentity(CatalogProvider.TMDB, 2), "Two", None), ()
+    )
 
-    async def throttle(release: asyncio.Event, delay: float | None) -> PersonFilmography:
+    async def throttle(
+        release: asyncio.Event, delay: float | None
+    ) -> PersonFilmography:
         await release.wait()
         raise HydrationThrottled(delay)
 
@@ -94,7 +102,11 @@ async def test_429_pauses_other_people_and_longer_delay_extends() -> None:
 
     routes = [(first, None), (longer, 120), (shorter, 1)]
     responses = [
-        asyncio.create_task(dispatch.run(CONTEXT, lambda event=event, delay=delay: throttle(event, delay)))
+        asyncio.create_task(
+            dispatch.run(
+                CONTEXT, lambda event=event, delay=delay: throttle(event, delay)
+            )
+        )
         for event, delay in routes
     ]
     await asyncio.sleep(0)
@@ -102,13 +114,18 @@ async def test_429_pauses_other_people_and_longer_delay_extends() -> None:
     with pytest.raises(HydrationThrottled):
         await responses[0]
 
-    queued = [asyncio.create_task(dispatch.run(OTHER_CONTEXT, other_person)) for _ in range(11)]
+    queued = [
+        asyncio.create_task(dispatch.run(OTHER_CONTEXT, other_person))
+        for _ in range(11)
+    ]
     await asyncio.sleep(0)
     await clock.advance(40)
     assert other_start_times == []
     longer.set()
     with pytest.raises(HydrationThrottled):
-        await responses[1]  # This caller exits without a retry and still extends the cooldown.
+        await responses[
+            1
+        ]  # This caller exits without a retry and still extends the cooldown.
     await clock.advance(20)
     assert other_start_times == []
     shorter.set()
@@ -171,7 +188,9 @@ async def test_cancellation_while_parked_does_not_charge() -> None:
 
 async def test_admission_rejection_leaves_capacity_and_never_calls_provider() -> None:
     admission = RecordingAdmission()
-    dispatch = ProviderDispatch(admission, ControlledHydrationClock(), rate_limit=1, max_in_flight=1)
+    dispatch = ProviderDispatch(
+        admission, ControlledHydrationClock(), rate_limit=1, max_in_flight=1
+    )
     provider_calls = 0
 
     async def operation() -> PersonFilmography:
@@ -191,7 +210,9 @@ async def test_admission_rejection_leaves_capacity_and_never_calls_provider() ->
     assert provider_calls == 1
 
 
-async def test_dispatch_charges_each_retry_without_holding_an_accounting_session_while_parked() -> None:
+async def test_dispatch_charges_each_retry_without_holding_an_accounting_session_while_parked() -> (
+    None
+):
     clock = ControlledHydrationClock()
     store = ControlledAccess()
     policy = UsagePolicy(*(100 for _ in range(10)))
@@ -224,5 +245,10 @@ async def test_dispatch_charges_each_retry_without_holding_an_accounting_session
 
     assert provider_calls == 2
     assert len(store.counts) == 6
-    assert store.counts[CounterKey("guest", str(CONTEXT.profile_id), "people_provider", "total")] == 2
+    assert (
+        store.counts[
+            CounterKey("guest", str(CONTEXT.profile_id), "people_provider", "total")
+        ]
+        == 2
+    )
     assert set(store.counts.values()) == {2}

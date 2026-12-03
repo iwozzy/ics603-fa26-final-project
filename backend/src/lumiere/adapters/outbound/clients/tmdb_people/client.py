@@ -11,7 +11,12 @@ from lumiere.domain.people import PersonSummary
 
 
 class TMDBPeopleCatalog:
-    def __init__(self, client: httpx.AsyncClient, max_bytes: int = 1048576, report: Callable[[int, int], None] | None = None) -> None:
+    def __init__(
+        self,
+        client: httpx.AsyncClient,
+        max_bytes: int = 1048576,
+        report: Callable[[int, int], None] | None = None,
+    ) -> None:
         self.client = client
         self.max_bytes = max_bytes
         self.report = report
@@ -19,7 +24,9 @@ class TMDBPeopleCatalog:
     async def search_first_page(self, query: str) -> tuple[PersonSummary, ...]:
         try:
             async with asyncio.timeout(5):
-                async with self.client.stream("GET", "/3/search/person", params={"query": query}) as response:
+                async with self.client.stream(
+                    "GET", "/3/search/person", params={"query": query}
+                ) as response:
                     response.raise_for_status()
                     data = bytearray()
                     async for chunk in response.aiter_bytes():

@@ -8,13 +8,21 @@ from lumiere.domain.people import SearchPeopleResult, normalize_query
 
 
 class SearchPeople:
-    def __init__(self, catalog: PeopleCatalog, admission: UsageAdmission, clock: Clock, people_queue: PeoplePersistenceQueue) -> None:
+    def __init__(
+        self,
+        catalog: PeopleCatalog,
+        admission: UsageAdmission,
+        clock: Clock,
+        people_queue: PeoplePersistenceQueue,
+    ) -> None:
         self.catalog = catalog
         self.admission = admission
         self.clock = clock
         self.people_queue = people_queue
 
-    async def execute(self, raw_query: str, context: GuestContext) -> SearchPeopleResult:
+    async def execute(
+        self, raw_query: str, context: GuestContext
+    ) -> SearchPeopleResult:
         query = normalize_query(raw_query)
         # Admission charges locally and queues persistence before provider I/O.
         await self.admission.admit_and_charge(context, self.clock.now())

@@ -13,7 +13,9 @@ from tests.fakes.access import MemoryAccess, MemoryUow
 
 
 @asynccontextmanager
-async def running_accounting(factory: UnitOfWorkFactory, policy: UsagePolicy, now: datetime) -> AsyncGenerator[UsageAdmissionService]:
+async def running_accounting(
+    factory: UnitOfWorkFactory, policy: UsagePolicy, now: datetime
+) -> AsyncGenerator[UsageAdmissionService]:
     service = UsageAdmissionService(factory, policy)
     await service.start(now)
     try:
@@ -47,7 +49,9 @@ class ControlledUow(MemoryUow):
         self.is_flush = False
 
     @override
-    async def flush_charges(self, writer_id: UUID, sequence: int, deltas: Mapping[CounterKey, int]) -> dict[CounterKey, int]:
+    async def flush_charges(
+        self, writer_id: UUID, sequence: int, deltas: Mapping[CounterKey, int]
+    ) -> dict[CounterKey, int]:
         self.is_flush = True
         self.access.attempts.append(sequence)
         if sequence == self.access.block_sequence:

@@ -9,7 +9,11 @@ from lumiere.domain.people import CatalogProvider
 
 
 class FakeMovieCatalog:
-    def __init__(self, movies: tuple[MovieSearchCandidate, ...] = (), error: BaseException | None = None) -> None:
+    def __init__(
+        self,
+        movies: tuple[MovieSearchCandidate, ...] = (),
+        error: BaseException | None = None,
+    ) -> None:
         self.movies = movies
         self.error = error
         self.queries: list[str] = []
@@ -21,8 +25,26 @@ class FakeMovieCatalog:
         return self.movies
 
 
-def sample_movie(provider_id: int = 122906, *, title: str = "About Time", release_year: int | None = 2013, poster_image_url: str | None = None, overview: str | None = None, release_date: date | None = None, provider_poster_path: str | None = None) -> MovieSearchCandidate:
-    return MovieSearchCandidate(CatalogProvider.TMDB, provider_id, title, release_year, poster_image_url, overview, release_date, provider_poster_path)
+def sample_movie(
+    provider_id: int = 122906,
+    *,
+    title: str = "About Time",
+    release_year: int | None = 2013,
+    poster_image_url: str | None = None,
+    overview: str | None = None,
+    release_date: date | None = None,
+    provider_poster_path: str | None = None,
+) -> MovieSearchCandidate:
+    return MovieSearchCandidate(
+        CatalogProvider.TMDB,
+        provider_id,
+        title,
+        release_year,
+        poster_image_url,
+        overview,
+        release_date,
+        provider_poster_path,
+    )
 
 
 class FakeMoviesQueue:
@@ -55,7 +77,7 @@ class ControlledMoviesPersistence:
     def entry(self, identifier: int) -> asyncio.Event:
         return self.entered.setdefault(identifier, asyncio.Event())
 
-    def __call__(self) -> 'ControlledMoviesUow':
+    def __call__(self) -> "ControlledMoviesUow":
         self.attempts += 1
         return ControlledMoviesUow(self)
 
@@ -70,7 +92,12 @@ class ControlledMoviesUow:
         self.store.active_session_tokens.add(self.token)
         return self
 
-    async def __aexit__(self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None) -> None:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
         self.store.active_session_tokens.remove(self.token)
 
     async def upsert_batch(self, movies: tuple[MovieSearchCandidate, ...]) -> None:

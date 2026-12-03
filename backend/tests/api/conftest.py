@@ -61,10 +61,16 @@ async def api() -> AsyncIterator[Api]:
     watchlist = MemoryWatchlist()
     profile = MemoryProfile(following, watchlist)
     timeline = StubTimeline(TimelineWindow((), False, False, date(2026, 11, 26), None))
-    sessions = GuestIdentityService(access, UsagePolicy(100,100,100,100,100,100,100,100,100,100))
-    movies = FakeMovieCatalog((sample_movie(release_date=date(2013, 6, 27), provider_poster_path='/a.jpg'),))
+    sessions = GuestIdentityService(
+        access, UsagePolicy(100, 100, 100, 100, 100, 100, 100, 100, 100, 100)
+    )
+    movies = FakeMovieCatalog(
+        (sample_movie(release_date=date(2013, 6, 27), provider_poster_path="/a.jpg"),)
+    )
     services = HttpServices(
-        SearchPeople(catalog, admission, FakeClock(), FakePeopleQueue()), sessions, b"synthetic-test-key",
+        SearchPeople(catalog, admission, FakeClock(), FakePeopleQueue()),
+        sessions,
+        b"synthetic-test-key",
         search_movies=SearchMovies(movies, admission, FakeClock(), FakeMoviesQueue()),
         list_following=ListFollowing(following),
         follow_person=FollowPerson(following, RecordingFilmographyQueue()),
@@ -76,5 +82,22 @@ async def api() -> AsyncIterator[Api]:
         get_profile=GetProfile(profile),
     )
     app = create_app(services)
-    async with LifespanManager(app), httpx.AsyncClient(transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="https://app.test") as client:
-        yield Api(client, catalog, admission, services, following, access, timeline, movies, watchlist, profile)
+    async with (
+        LifespanManager(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app, raise_app_exceptions=False),
+            base_url="https://app.test",
+        ) as client,
+    ):
+        yield Api(
+            client,
+            catalog,
+            admission,
+            services,
+            following,
+            access,
+            timeline,
+            movies,
+            watchlist,
+            profile,
+        )

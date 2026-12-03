@@ -13,8 +13,10 @@ from lumiere.domain.timeline import (
 
 
 class UnexpectedTimeline:
-    async def execute(self, request: TimelineRequest, context: GuestContext) -> TimelinePage:
-        raise AssertionError('unexpected timeline request')
+    async def execute(
+        self, request: TimelineRequest, context: GuestContext
+    ) -> TimelinePage:
+        raise AssertionError("unexpected timeline request")
 
 
 class StubTimeline:
@@ -22,10 +24,12 @@ class StubTimeline:
         self.window = window
         self.reads: list[tuple[UUID, TimelineSelection]] = []
 
-    def __call__(self) -> 'StubTimelineTransaction':
+    def __call__(self) -> "StubTimelineTransaction":
         return StubTimelineTransaction(self)
 
-    async def read(self, profile_id: UUID, selection: TimelineSelection) -> TimelineWindow:
+    async def read(
+        self, profile_id: UUID, selection: TimelineSelection
+    ) -> TimelineWindow:
         self.reads.append((profile_id, selection))
         return self.window
 
@@ -37,12 +41,16 @@ class StubTimelineTransaction:
     async def __aenter__(self) -> Self:
         return self
 
-    async def __aexit__(self, exc_type: type[BaseException] | None,
-                        exc: BaseException | None, tb: TracebackType | None) -> None:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
         await self.rollback()
 
     async def commit(self) -> None:
-        raise AssertionError('timeline reads must not commit')
+        raise AssertionError("timeline reads must not commit")
 
     async def rollback(self) -> None:
         pass

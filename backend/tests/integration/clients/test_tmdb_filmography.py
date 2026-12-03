@@ -66,7 +66,9 @@ def filmography_response(
 
 
 async def fetch_response(
-    response: httpx.Response, *, max_bytes: int = 10 * 1024 * 1024,
+    response: httpx.Response,
+    *,
+    max_bytes: int = 10 * 1024 * 1024,
     on_throttle: Callable[[HydrationThrottled], None] = unexpected_throttle,
 ) -> PersonFilmography:
     transport = httpx.MockTransport(lambda _: response)
@@ -92,7 +94,9 @@ async def test_cast_and_crew_keep_separate_credit_ids() -> None:
     async with httpx.AsyncClient(
         base_url="https://catalog.test", transport=httpx.MockTransport(respond)
     ) as client:
-        payload = await TMDBFilmographyCatalog(client, FixedClock(), on_throttle=unexpected_throttle).fetch(IDENTITY)
+        payload = await TMDBFilmographyCatalog(
+            client, FixedClock(), on_throttle=unexpected_throttle
+        ).fetch(IDENTITY)
 
     assert len(requests) == 1
     assert requests[0].method == "GET"
@@ -410,7 +414,9 @@ async def test_throttle_exposes_normalized_retry_after(
     headers = {} if header is None else {"Retry-After": header}
     receipts: list[HydrationThrottled] = []
     with pytest.raises(HydrationThrottled) as failure:
-        await fetch_response(httpx.Response(429, headers=headers), on_throttle=receipts.append)
+        await fetch_response(
+            httpx.Response(429, headers=headers), on_throttle=receipts.append
+        )
     assert receipts == [failure.value]
     assert failure.value.retryable
     assert failure.value.retry_after_seconds == delay
@@ -439,7 +445,9 @@ async def test_http_status_emits_one_attempt_with_correct_retryability(
         follow_redirects=True,
     ) as client:
         with pytest.raises(HydrationFailed) as failure:
-            await TMDBFilmographyCatalog(client, FixedClock(), on_throttle=unexpected_throttle).fetch(IDENTITY)
+            await TMDBFilmographyCatalog(
+                client, FixedClock(), on_throttle=unexpected_throttle
+            ).fetch(IDENTITY)
     assert len(requests) == 1
     assert failure.value.retryable is retryable
     assert "synthetic provider failure" not in str(failure.value)
@@ -459,7 +467,9 @@ async def test_transport_failure_is_retryable_without_retrying(
         base_url="https://catalog.test", transport=httpx.MockTransport(respond)
     ) as client:
         with pytest.raises(HydrationFailed) as failure:
-            await TMDBFilmographyCatalog(client, FixedClock(), on_throttle=unexpected_throttle).fetch(IDENTITY)
+            await TMDBFilmographyCatalog(
+                client, FixedClock(), on_throttle=unexpected_throttle
+            ).fetch(IDENTITY)
     assert len(requests) == 1
     assert failure.value.retryable
     assert "synthetic transport failure" not in str(failure.value)

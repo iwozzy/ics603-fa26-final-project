@@ -29,7 +29,7 @@ class ControlledPeoplePersistence:
     def entry(self, identifier: int) -> asyncio.Event:
         return self.entered.setdefault(identifier, asyncio.Event())
 
-    def __call__(self) -> 'ControlledPeopleUow':
+    def __call__(self) -> "ControlledPeopleUow":
         self.attempts += 1
         return ControlledPeopleUow(self)
 
@@ -43,10 +43,17 @@ class ControlledPeopleUow:
 
     async def __aenter__(self) -> Self:
         self.store.active_session_tokens.add(self.token)
-        self.store.max_active = max(self.store.max_active, len(self.store.active_session_tokens))
+        self.store.max_active = max(
+            self.store.max_active, len(self.store.active_session_tokens)
+        )
         return self
 
-    async def __aexit__(self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None) -> None:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
         if exc is not None or not self.committed:
             await self.rollback()
         self.store.active_session_tokens.remove(self.token)
@@ -69,7 +76,7 @@ class ControlledPeopleUow:
         self.committed = True
         if self.store.ack_losses:
             self.store.ack_losses -= 1
-            raise RuntimeError('synthetic ACK loss')
+            raise RuntimeError("synthetic ACK loss")
 
     async def rollback(self) -> None:
         self.store.rollbacks += 1

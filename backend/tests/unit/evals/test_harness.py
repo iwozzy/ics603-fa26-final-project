@@ -7,8 +7,12 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-pytest.importorskip("pydantic_ai", reason="Install optional dependencies with --group evals")
-pytest.importorskip("pydantic_evals", reason="Install optional dependencies with --group evals")
+pytest.importorskip(
+    "pydantic_ai", reason="Install optional dependencies with --group evals"
+)
+pytest.importorskip(
+    "pydantic_evals", reason="Install optional dependencies with --group evals"
+)
 
 import httpx2 as httpx
 from openai import AsyncOpenAI
@@ -32,9 +36,26 @@ class TrackedClient(AsyncOpenAI):
 
 
 @pytest.fixture
-def environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[list[dict[str, Any]], Callable[..., TrackedClient], AsyncMock]:
+def environment(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> tuple[list[dict[str, Any]], Callable[..., TrackedClient], AsyncMock]:
     for name in ("first", "second"):
-        (tmp_path / f"{name}.yaml").write_text(json.dumps({"name": name, "cases": [{"name": f"{name}-{i}", "inputs": f"{name}-note-{i}", "expected_output": ["Parasite"]} for i in range(2)], "evaluators": ["TitleRecall"]}))
+        (tmp_path / f"{name}.yaml").write_text(
+            json.dumps(
+                {
+                    "name": name,
+                    "cases": [
+                        {
+                            "name": f"{name}-{i}",
+                            "inputs": f"{name}-note-{i}",
+                            "expected_output": ["Parasite"],
+                        }
+                        for i in range(2)
+                    ],
+                    "evaluators": ["TitleRecall"],
+                }
+            )
+        )
     monkeypatch.setattr(harness, "_DATASET_DIR", tmp_path)
     monkeypatch.setattr(harness, "configure_observability", Mock(return_value=False))
     flush = AsyncMock()
@@ -46,25 +67,50 @@ def environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[list[d
         return completion()
 
     def install(handler: Any = respond) -> TrackedClient:
-        client = TrackedClient(api_key="synthetic-test-value", base_url="https://provider.invalid/v1", max_retries=0, http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+        client = TrackedClient(
+            api_key="synthetic-test-value",
+            base_url="https://provider.invalid/v1",
+            max_retries=0,
+            http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        )
         monkeypatch.setattr(harness, "create_client", lambda: client)
         return client
 
     return requests, install, flush
 
 
-async def test_runs_all_variants_repeats_and_dataset_baselines(environment: tuple[Any, Any, Any], monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_runs_all_variants_repeats_and_dataset_baselines(
+    environment: tuple[Any, Any, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
     requests, install, flush = environment
     client = install()
     printed: list[tuple[ExtractionReport, ExtractionReport | None]] = []
+
     def capture(self: ExtractionReport, **kwargs: Any) -> None:
         printed.append((self, kwargs.get("baseline")))
 
     monkeypatch.setattr(EvaluationReport, "print", capture)
-    variants = [Variant("base", "openai-chat:first-model", "first instructions", {"temperature": 0}), Variant("other", "openai-chat:second-model", "second instructions", {"temperature": 1})]
-    reports = await harness.run(variants, datasets=["first", "second"], experiment="trial", repeat=2)
+    variants = [
+        Variant(
+            "base", "openai-chat:first-model", "first instructions", {"temperature": 0}
+        ),
+        Variant(
+            "other",
+            "openai-chat:second-model",
+            "second instructions",
+            {"temperature": 1},
+        ),
+    ]
+    reports = await harness.run(
+        variants, datasets=["first", "second"], experiment="trial", repeat=2
+    )
     assert len(requests) == 16
-    assert [r.name for r in reports] == ["trial/first/base", "trial/first/other", "trial/second/base", "trial/second/other"]
+    assert [r.name for r in reports] == [
+        "trial/first/base",
+        "trial/first/other",
+        "trial/second/base",
+        "trial/second/other",
+    ]
     assert [base for _, base in printed] == [None, reports[0], None, reports[2]]
     for index, report in enumerate(reports):
         variant = variants[index % 2]
@@ -78,8 +124,14 @@ async def test_runs_all_variants_repeats_and_dataset_baselines(environment: tupl
         assert metadata["max_concurrency"] == 1
         assert metadata["case_timeout"] == 60.0
         assert metadata["output_mode"] == "prompted"
-        assert metadata["sdk_retries"] == metadata["output_retries"] == metadata["task_retries"] == metadata["evaluator_retries"] == 0
-        for body in requests[index * 4:(index + 1) * 4]:
+        assert (
+            metadata["sdk_retries"]
+            == metadata["output_retries"]
+            == metadata["task_retries"]
+            == metadata["evaluator_retries"]
+            == 0
+        )
+        for body in requests[index * 4 : (index + 1) * 4]:
             assert body["model"] == variant.model.split(":", 1)[1]
             assert body["temperature"] == variant.model_settings["temperature"]
             assert variant.instructions in json.dumps(body["messages"])
@@ -110,8 +162,13 @@ async def test_concurrency_bound(environment: tuple[Any, Any, Any]) -> None:
             active -= 1
 
     client = install(respond)
-    variants = [Variant("one", "openai-chat:one", "extract"), Variant("two", "openai-chat:two", "extract")]
-    task = asyncio.create_task(harness.run(variants, datasets=["first"], repeat=2, max_concurrency=2))
+    variants = [
+        Variant("one", "openai-chat:one", "extract"),
+        Variant("two", "openai-chat:two", "extract"),
+    ]
+    task = asyncio.create_task(
+        harness.run(variants, datasets=["first"], repeat=2, max_concurrency=2)
+    )
     await asyncio.wait_for(full.wait(), 5)
     assert active == 2
     assert models == ["one", "one"]
@@ -122,26 +179,47 @@ async def test_concurrency_bound(environment: tuple[Any, Any, Any]) -> None:
     assert active == 0 and client.is_closed()
 
 
-@pytest.mark.parametrize("kwargs", [
-    *({key: value} for key in ("repeat", "max_concurrency") for value in (0, -1, 1.5, True)),
-    *({"case_timeout": value} for value in (0, -1, float("nan"), float("inf"), True)),
-    {"experiment": " "}, {"variants": []}, {"datasets": []},
-    {"variants": [Variant("same", "openai-chat:a", "extract")] * 2},
-    {"datasets": ["first", "missing"]},
-])
-async def test_preflight_checks_all_inputs(kwargs: dict[str, Any], environment: tuple[Any, Any, Any], monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        *(
+            {key: value}
+            for key in ("repeat", "max_concurrency")
+            for value in (0, -1, 1.5, True)
+        ),
+        *(
+            {"case_timeout": value}
+            for value in (0, -1, float("nan"), float("inf"), True)
+        ),
+        {"experiment": " "},
+        {"variants": []},
+        {"datasets": []},
+        {"variants": [Variant("same", "openai-chat:a", "extract")] * 2},
+        {"datasets": ["first", "missing"]},
+    ],
+)
+async def test_preflight_checks_all_inputs(
+    kwargs: dict[str, Any],
+    environment: tuple[Any, Any, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     client = Mock(side_effect=AssertionError("client created before validation"))
     config = Mock(side_effect=AssertionError("configured before validation"))
     monkeypatch.setattr(harness, "create_client", client)
     monkeypatch.setattr(harness, "configure_observability", config)
-    arguments: dict[str, Any] = {"variants": [Variant("base", "openai-chat:test-model", "extract")], "datasets": ["first"]} | kwargs
+    arguments: dict[str, Any] = {
+        "variants": [Variant("base", "openai-chat:test-model", "extract")],
+        "datasets": ["first"],
+    } | kwargs
     with pytest.raises((ValueError, FileNotFoundError)):
         await harness.run(**arguments)
     client.assert_not_called()
     config.assert_not_called()
 
 
-async def test_settings_metadata_uses_variant_snapshot(environment: tuple[Any, Any, Any]) -> None:
+async def test_settings_metadata_uses_variant_snapshot(
+    environment: tuple[Any, Any, Any],
+) -> None:
     requests, install, _ = environment
     install()
     settings: ModelSettings = {"temperature": 0}
@@ -154,7 +232,9 @@ async def test_settings_metadata_uses_variant_snapshot(environment: tuple[Any, A
 
 
 @pytest.mark.parametrize("mode", ["low", "malformed", "400", "429", "deadline"])
-async def test_failure_and_low_score_are_distinct(mode: str, environment: tuple[Any, Any, Any]) -> None:
+async def test_failure_and_low_score_are_distinct(
+    mode: str, environment: tuple[Any, Any, Any]
+) -> None:
     _, install, flush = environment
     calls = 0
 
@@ -164,11 +244,17 @@ async def test_failure_and_low_score_are_distinct(mode: str, environment: tuple[
         if mode == "deadline":
             await asyncio.Event().wait()
         if mode in ("400", "429"):
-            return httpx.Response(int(mode), json={"error": {"message": "test failure"}})
+            return httpx.Response(
+                int(mode), json={"error": {"message": "test failure"}}
+            )
         return completion('{"response":["Other"]}' if mode == "low" else "not JSON")
 
     client = install(respond)
-    reports = await harness.run([Variant("base", "openai-chat:test-model", "extract")], datasets=["first"], case_timeout=0.05 if mode == "deadline" else 5)
+    reports = await harness.run(
+        [Variant("base", "openai-chat:test-model", "extract")],
+        datasets=["first"],
+        case_timeout=0.05 if mode == "deadline" else 5,
+    )
     assert calls == 2
     assert harness.reports_failed(reports) is (mode != "low")
     if mode == "low":
@@ -184,23 +270,46 @@ class BrokenEvaluator(Evaluator[str, list[str], None]):
         raise RuntimeError("evaluator failure")
 
 
-async def test_evaluator_failure_affects_exit(environment: tuple[Any, Any, Any], monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_evaluator_failure_affects_exit(
+    environment: tuple[Any, Any, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
     _, install, _ = environment
     install()
-    dataset = ExtractionDataset(name="broken", cases=[Case(name="one", inputs="note", expected_output=["Parasite"])], evaluators=[BrokenEvaluator()])
+    dataset = ExtractionDataset(
+        name="broken",
+        cases=[Case(name="one", inputs="note", expected_output=["Parasite"])],
+        evaluators=[BrokenEvaluator()],
+    )
+
     def load(_: str) -> ExtractionDataset:
         return dataset
+
     monkeypatch.setattr(harness, "load_dataset", load)
-    reports = await harness.run([Variant("base", "openai-chat:test-model", "extract")], datasets=["first"])
+    reports = await harness.run(
+        [Variant("base", "openai-chat:test-model", "extract")], datasets=["first"]
+    )
     assert not reports[0].failures
     assert reports[0].cases[0].evaluator_failures
     assert harness.reports_failed(reports)
-    report = ExtractionReport(name="report-level", cases=[], report_evaluator_failures=[EvaluatorFailure(name="broken", source=BrokenEvaluator().as_spec(), error_message="failure", error_stacktrace="")])
+    report = ExtractionReport(
+        name="report-level",
+        cases=[],
+        report_evaluator_failures=[
+            EvaluatorFailure(
+                name="broken",
+                source=BrokenEvaluator().as_spec(),
+                error_message="failure",
+                error_stacktrace="",
+            )
+        ],
+    )
     assert harness.reports_failed([report])
 
 
 @pytest.mark.parametrize("cancel", [True, False])
-async def test_cancel_closes_client_and_flushes(cancel: bool, environment: tuple[Any, Any, Any], monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_cancel_closes_client_and_flushes(
+    cancel: bool, environment: tuple[Any, Any, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
     _, install, flush = environment
     started = asyncio.Event()
     active = 0
@@ -217,10 +326,18 @@ async def test_cancel_closes_client_and_flushes(cancel: bool, environment: tuple
 
     client = install(respond)
     if not cancel:
+
         async def fail(*args: Any, **kwargs: Any) -> ExtractionReport:
             raise RuntimeError("evaluation itself failed")
+
         monkeypatch.setattr(Dataset, "evaluate", fail)
-    task = asyncio.create_task(harness.run([Variant("base", "openai-chat:test-model", "extract")], datasets=["first"], max_concurrency=2))
+    task = asyncio.create_task(
+        harness.run(
+            [Variant("base", "openai-chat:test-model", "extract")],
+            datasets=["first"],
+            max_concurrency=2,
+        )
+    )
     if cancel:
         await asyncio.wait_for(started.wait(), 5)
         task.cancel()
@@ -231,27 +348,61 @@ async def test_cancel_closes_client_and_flushes(cancel: bool, environment: tuple
     flush.assert_awaited_once()
 
 
-@pytest.mark.parametrize("settings", [
-    {"max_retries": 1},
-    {"top_k": 2},
-    {"extra_headers": {"X-Synthetic-Tag": "probe"}},
-    *({"extra_body": {key: "override"}} for key in ("model", "messages", "tools", "tool_choice", "response_format", "stream", "n", "temperature")),
-])
-async def test_variant_settings_rejected_before_dispatch(settings: Any, environment: tuple[Any, Any, Any], monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"max_retries": 1},
+        {"top_k": 2},
+        {"extra_headers": {"X-Synthetic-Tag": "probe"}},
+        *(
+            {"extra_body": {key: "override"}}
+            for key in (
+                "model",
+                "messages",
+                "tools",
+                "tool_choice",
+                "response_format",
+                "stream",
+                "n",
+                "temperature",
+            )
+        ),
+    ],
+)
+async def test_variant_settings_rejected_before_dispatch(
+    settings: Any, environment: tuple[Any, Any, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
     blocked = Mock(side_effect=AssertionError("side effect before settings validation"))
     monkeypatch.setattr(harness, "create_client", blocked)
     monkeypatch.setattr(harness, "configure_observability", blocked)
-    variants = [Variant("baseline", "openai-chat:test-model", "extract"), Variant("invalid", "openai-chat:other", "extract", settings)]
+    variants = [
+        Variant("baseline", "openai-chat:test-model", "extract"),
+        Variant("invalid", "openai-chat:other", "extract", settings),
+    ]
     with pytest.raises(ValueError):
         await harness.run(variants, datasets=["first"])
     blocked.assert_not_called()
 
 
-async def test_scoring_validation_precedes_dispatch(environment: tuple[Any, Any, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    (tmp_path / "unscored.yaml").write_text(json.dumps({"name": "unscored", "cases": [{"name": "one", "inputs": "note", "expected_output": ["Parasite"]}]}))
+async def test_scoring_validation_precedes_dispatch(
+    environment: tuple[Any, Any, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "unscored.yaml").write_text(
+        json.dumps(
+            {
+                "name": "unscored",
+                "cases": [
+                    {"name": "one", "inputs": "note", "expected_output": ["Parasite"]}
+                ],
+            }
+        )
+    )
     blocked = Mock(side_effect=AssertionError("side effect before scoring validation"))
     monkeypatch.setattr(harness, "create_client", blocked)
     monkeypatch.setattr(harness, "configure_observability", blocked)
     with pytest.raises(ValueError, match="TitleRecall"):
-        await harness.run([Variant("baseline", "openai-chat:test-model", "extract")], datasets=["first", "unscored"])
+        await harness.run(
+            [Variant("baseline", "openai-chat:test-model", "extract")],
+            datasets=["first", "unscored"],
+        )
     blocked.assert_not_called()

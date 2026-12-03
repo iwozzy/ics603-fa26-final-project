@@ -1,4 +1,5 @@
 """App-owned summaries of selected TMDB people."""
+
 from alembic import op
 
 revision = "0007_people"

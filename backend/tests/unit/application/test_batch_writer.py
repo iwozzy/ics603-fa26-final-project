@@ -15,7 +15,12 @@ class FakeUnitOfWork:
         self.store.attempts += 1
         return self
 
-    async def __aexit__(self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None) -> None:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
         return None
 
     async def commit(self) -> None:
@@ -47,23 +52,25 @@ class FakeStore:
 async def test_task_names_follow_writer_name() -> None:
     store = FakeStore()
     store.gate = asyncio.Event()
-    writer = BatchWriter(store, store.persist, name='sample', shutdown_timeout=.01)
+    writer = BatchWriter(store, store.persist, name="sample", shutdown_timeout=0.01)
     writer.start()
     try:
         assert writer.enqueue((1,))
         await asyncio.wait_for(store.entered.wait(), 1)
         names = {t.get_name() for t in asyncio.all_tasks()}
-        assert {'sample-dispatcher', 'sample-batch'} <= names
+        assert {"sample-dispatcher", "sample-batch"} <= names
     finally:
         await writer.close()
-    assert not [t for t in asyncio.all_tasks() if t.get_name().startswith('sample-')]
+    assert not [t for t in asyncio.all_tasks() if t.get_name().startswith("sample-")]
 
 
 async def test_independent_writers_do_not_share_capacity() -> None:
     blocked, free = FakeStore(), FakeStore()
     blocked.gate, free.gate = asyncio.Event(), asyncio.Event()
-    a = BatchWriter(blocked, blocked.persist, name='a', max_pending=1, shutdown_timeout=.01)
-    b = BatchWriter(free, free.persist, name='b', max_pending=1, shutdown_timeout=.01)
+    a = BatchWriter(
+        blocked, blocked.persist, name="a", max_pending=1, shutdown_timeout=0.01
+    )
+    b = BatchWriter(free, free.persist, name="b", max_pending=1, shutdown_timeout=0.01)
     a.start()
     b.start()
     try:
@@ -77,8 +84,8 @@ async def test_independent_writers_do_not_share_capacity() -> None:
 
 async def test_each_attempt_uses_fresh_unit_of_work_and_persist() -> None:
     store = FakeStore()
-    store.errors = [RuntimeError('synthetic')]
-    writer = BatchWriter(store, store.persist, name='sample', retry_delay=0)
+    store.errors = [RuntimeError("synthetic")]
+    writer = BatchWriter(store, store.persist, name="sample", retry_delay=0)
     writer.start()
     try:
         assert writer.enqueue((1, 2))
@@ -91,5 +98,5 @@ async def test_each_attempt_uses_fresh_unit_of_work_and_persist() -> None:
 
 def test_bounds_error_names_writer() -> None:
     store = FakeStore()
-    with pytest.raises(ValueError, match='sample writer bounds must be positive'):
-        BatchWriter(store, store.persist, name='sample', max_pending=0)
+    with pytest.raises(ValueError, match="sample writer bounds must be positive"):
+        BatchWriter(store, store.persist, name="sample", max_pending=0)

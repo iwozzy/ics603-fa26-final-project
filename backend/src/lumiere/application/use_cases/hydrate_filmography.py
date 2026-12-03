@@ -28,7 +28,7 @@ class HydrateFilmography:
         retry_delay: float = 1,
     ) -> None:
         if max_attempts <= 0 or attempt_timeout <= 0 or retry_delay < 0:
-            raise ValueError('hydration retry bounds must be positive')
+            raise ValueError("hydration retry bounds must be positive")
         self.factory = factory
         self.catalog = catalog
         self.dispatch = dispatch
@@ -42,7 +42,9 @@ class HydrateFilmography:
             if await self._is_fresh(identity):
                 return
             try:
-                payload = await self.dispatch.run(context, lambda: self._fetch(identity))
+                payload = await self.dispatch.run(
+                    context, lambda: self._fetch(identity)
+                )
             except HydrationFailed as error:
                 if not error.retryable or attempt == self._max_attempts:
                     raise
@@ -57,8 +59,10 @@ class HydrateFilmography:
                 async with self.factory() as uow:
                     last_hydrated = await uow.filmographies.last_hydrated(identity)
         except Exception:  # noqa: BLE001 — storage errors stay outside provider retry policy
-            raise HydrationFailed('storage') from None
-        return last_hydrated is not None and last_hydrated > self.clock.now() - _FRESHNESS
+            raise HydrationFailed("storage") from None
+        return (
+            last_hydrated is not None and last_hydrated > self.clock.now() - _FRESHNESS
+        )
 
     async def _fetch(self, identity: PersonIdentity) -> PersonFilmography:
         try:
@@ -66,7 +70,7 @@ class HydrateFilmography:
             async with asyncio.timeout(self._attempt_timeout):
                 return await self.catalog.fetch(identity)
         except TimeoutError:
-            raise HydrationFailed('provider_transport', retryable=True) from None
+            raise HydrationFailed("provider_transport", retryable=True) from None
 
     async def _persist(self, payload: PersonFilmography) -> None:
         for attempt in range(1, self._max_attempts + 1):
@@ -77,7 +81,7 @@ class HydrateFilmography:
                         await uow.commit()
             except Exception:  # noqa: BLE001 — bound retries without exposing storage errors
                 if attempt == self._max_attempts:
-                    raise HydrationFailed('storage') from None
+                    raise HydrationFailed("storage") from None
                 await self.clock.sleep(self._retry_delay)
             else:
                 return

@@ -96,7 +96,9 @@ class AppContainer:
 
     async def close(self) -> None:
         if self._closing is None:
-            self._closing = asyncio.create_task(self._close_resources(), name="application-close")
+            self._closing = asyncio.create_task(
+                self._close_resources(), name="application-close"
+            )
         try:
             await asyncio.shield(self._closing)
         except asyncio.CancelledError:
@@ -109,7 +111,12 @@ class AppContainer:
             await self.filmography_hydrator.close()
         except BaseException as error:  # noqa: BLE001 — finish resource cleanup even on cancellation
             errors.append(error)
-        results = await asyncio.gather(self.admission.close(), self.people_writer.close(), self.movies_writer.close(), return_exceptions=True)
+        results = await asyncio.gather(
+            self.admission.close(),
+            self.people_writer.close(),
+            self.movies_writer.close(),
+            return_exceptions=True,
+        )
         errors.extend(result for result in results if isinstance(result, BaseException))
         try:
             await self.client.aclose()
@@ -135,7 +142,22 @@ def build_container(settings: Settings) -> AppContainer:
     instrument_database(people_pool.engine.sync_engine)
     instrument_database(hydration_pool.engine.sync_engine)
     instrument_database(movies_pool.engine.sync_engine)
-    client = httpx.AsyncClient(base_url=settings.tmdb_base_url, headers={"Authorization": "Bearer " + settings.tmdb_access_token.get_secret_value()}, transport=ObservedTransport(httpx.AsyncHTTPTransport(http2=True, retries=0, limits=httpx.Limits(max_connections=20, max_keepalive_connections=10))), timeout=httpx.Timeout(5, connect=2), follow_redirects=False, trust_env=False)
+    client = httpx.AsyncClient(
+        base_url=settings.tmdb_base_url,
+        headers={
+            "Authorization": "Bearer " + settings.tmdb_access_token.get_secret_value()
+        },
+        transport=ObservedTransport(
+            httpx.AsyncHTTPTransport(
+                http2=True,
+                retries=0,
+                limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+            )
+        ),
+        timeout=httpx.Timeout(5, connect=2),
+        follow_redirects=False,
+        trust_env=False,
+    )
 
     def uows() -> PostgresAccessUnitOfWork:
         return PostgresAccessUnitOfWork(application.sessions)
@@ -172,10 +194,17 @@ def build_container(settings: Settings) -> AppContainer:
     movies_writer = MoviesWriter(movies_uows, report=record_movies_write)
     clock = SystemClock()
     dispatch = ProviderDispatch(admission, clock)
-    catalog = ObservedFilmographyCatalog(TMDBFilmographyCatalog(client, clock, on_throttle=dispatch.observe_throttle))
+    catalog = ObservedFilmographyCatalog(
+        TMDBFilmographyCatalog(client, clock, on_throttle=dispatch.observe_throttle)
+    )
     hydrate = ObservedHydrateFilmography(filmography_uows, catalog, dispatch, clock)
     hydrator = FilmographyHydrator(hydrate, report=record_hydration)
-    search = SearchPeople(TMDBPeopleCatalog(client, report=record_catalog_counts), admission, clock, people_writer)
+    search = SearchPeople(
+        TMDBPeopleCatalog(client, report=record_catalog_counts),
+        admission,
+        clock,
+        people_writer,
+    )
     services = HttpServices(
         search,
         GuestIdentityService(uows, policy),
@@ -183,7 +212,12 @@ def build_container(settings: Settings) -> AppContainer:
         settings.trusted_proxy_cidrs,
         ready,
         search_cache_max_age_seconds=settings.search_cache_max_age_seconds,
-        search_movies=SearchMovies(TMDBMovieCatalog(client, report=record_catalog_counts), admission, clock, movies_writer),
+        search_movies=SearchMovies(
+            TMDBMovieCatalog(client, report=record_catalog_counts),
+            admission,
+            clock,
+            movies_writer,
+        ),
         list_following=ListFollowing(following_uows),
         follow_person=FollowPerson(following_uows, hydrator),
         unfollow_person=UnfollowPerson(following_uows),
@@ -193,4 +227,12 @@ def build_container(settings: Settings) -> AppContainer:
         set_movie_seen=SetMovieSeen(watchlist_uows),
         get_profile=GetProfile(profile_uows),
     )
-    return AppContainer(observe_services(services), client, pools, admission, people_writer, hydrator, movies_writer)
+    return AppContainer(
+        observe_services(services),
+        client,
+        pools,
+        admission,
+        people_writer,
+        hydrator,
+        movies_writer,
+    )

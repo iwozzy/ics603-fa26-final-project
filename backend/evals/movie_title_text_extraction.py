@@ -1,4 +1,5 @@
 """Typed extraction over plain OpenAI-compatible Chat Completions."""
+
 import os
 from copy import deepcopy
 
@@ -20,15 +21,29 @@ def create_client() -> AsyncOpenAI:
     return AsyncOpenAI(base_url=os.environ.get("OPENAI_BASE_URL"), max_retries=0)
 
 
-def build_agent(*, model: str, instructions: str, model_settings: ModelSettings, client: AsyncOpenAI) -> Agent[None, list[str]]:
+def build_agent(
+    *, model: str, instructions: str, model_settings: ModelSettings, client: AsyncOpenAI
+) -> Agent[None, list[str]]:
     validate_model_settings(model_settings)
     prefix, separator, model_id = model.partition(":")
     if prefix != "openai-chat" or not separator or not model_id.strip():
         raise ValueError("Models must use openai-chat:<model-id>")
     # An explicit profile prevents model-name inference from silently dropping
     # unsupported settings or enabling optional JSON response-format constraints.
-    chat = OpenAIChatModel(model_id, provider=OpenAIProvider(openai_client=client), profile=OpenAIModelProfile(supports_json_object_output=False, supports_json_schema_output=False))
-    return Agent(chat, output_type=PromptedOutput(list[str]), instructions=instructions, model_settings=deepcopy(model_settings), retries=0)
+    chat = OpenAIChatModel(
+        model_id,
+        provider=OpenAIProvider(openai_client=client),
+        profile=OpenAIModelProfile(
+            supports_json_object_output=False, supports_json_schema_output=False
+        ),
+    )
+    return Agent(
+        chat,
+        output_type=PromptedOutput(list[str]),
+        instructions=instructions,
+        model_settings=deepcopy(model_settings),
+        retries=0,
+    )
 
 
 def validate_model_settings(settings: ModelSettings) -> None:
@@ -37,12 +52,19 @@ def validate_model_settings(settings: ModelSettings) -> None:
     if type(retries) is not int or retries != 0:
         raise ValueError("Evaluation SDK retries must be zero")
     if "extra_headers" in settings:
-        raise ValueError("Provider headers must be configured externally, outside variant metadata")
+        raise ValueError(
+            "Provider headers must be configured externally, outside variant metadata"
+        )
     unsupported = set(settings) - OpenAIChatModelSettings.__annotations__.keys()
     unsupported.update(set(settings) & OpenAIChatModel.unsupported_settings)
-    unsupported.update(set(settings) & {"tool_choice", "parallel_tool_calls", "openai_continuous_usage_stats"})
+    unsupported.update(
+        set(settings)
+        & {"tool_choice", "parallel_tool_calls", "openai_continuous_usage_stats"}
+    )
     if unsupported:
-        raise ValueError(f"Settings unsupported by this extraction mode: {sorted(unsupported)}")
+        raise ValueError(
+            f"Settings unsupported by this extraction mode: {sorted(unsupported)}"
+        )
     # The SDK merges extra_body over its generated request. Only provider-specific
     # extension fields belong here; standard Chat fields must use typed settings.
     reserved = CompletionCreateParamsBase.__annotations__.keys() | {"stream"}
@@ -50,4 +72,6 @@ def validate_model_settings(settings: ModelSettings) -> None:
     if not isinstance(extra_body, dict):
         raise ValueError("extra_body must be a JSON object")  # noqa: TRY004 — configuration validation
     if set(extra_body) & reserved:
-        raise ValueError("extra_body must not override standard Chat Completions request fields")
+        raise ValueError(
+            "extra_body must not override standard Chat Completions request fields"
+        )

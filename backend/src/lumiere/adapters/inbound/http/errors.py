@@ -16,7 +16,12 @@ from lumiere.domain.errors import (
     WatchlistFailed,
 )
 
-TIMELINE_FAILURE_CATEGORIES = {'invalid_request', 'invalid_cursor', 'invalid_movie_id', 'storage'}
+TIMELINE_FAILURE_CATEGORIES = {
+    "invalid_request",
+    "invalid_cursor",
+    "invalid_movie_id",
+    "storage",
+}
 
 
 def failure_response() -> Response:
@@ -38,16 +43,27 @@ async def validation_failure(request: Request, exc: RequestValidationError) -> R
 async def http_failure(request: Request, exc: HTTPException) -> Response:
     # FastAPI raises HTTPException(400) when a JSON body cannot be decoded.
     if exc.status_code == 400 and (
-            (request.url.path == '/api/v1/following' and request.method in {'POST', 'DELETE'})
-            or (request.url.path == '/api/v1/watchlist' and request.method in {'POST', 'DELETE', 'PATCH'})):
-        request.state.failure_category = 'invalid_identity'
+        (
+            request.url.path == "/api/v1/following"
+            and request.method in {"POST", "DELETE"}
+        )
+        or (
+            request.url.path == "/api/v1/watchlist"
+            and request.method in {"POST", "DELETE", "PATCH"}
+        )
+    ):
+        request.state.failure_category = "invalid_identity"
         return failure_response()
     return await http_exception_handler(request, exc)
 
 
 def _failure_category(error: Exception) -> str:
     if isinstance(error, TimelineFailed):
-        return error.category if error.category in TIMELINE_FAILURE_CATEGORIES else 'internal'
+        return (
+            error.category
+            if error.category in TIMELINE_FAILURE_CATEGORIES
+            else "internal"
+        )
     if isinstance(error, (SearchFailed, FollowingFailed, WatchlistFailed)):
         return error.category
     return "deadline" if isinstance(error, TimeoutError) else "internal"
@@ -97,7 +113,9 @@ class FailureBoundary:
         except Exception as error:  # noqa: BLE001 — sanitize at the outer HTTP boundary
             expired = True
             if operation.cancel():
-                await asyncio.sleep(0)  # Deliver cancellation without waiting for cleanup.
+                await asyncio.sleep(
+                    0
+                )  # Deliver cancellation without waiting for cleanup.
             scope.setdefault("state", {})["failure_category"] = _failure_category(error)
             if not started:
                 await failure_response()(scope, receive, send)

@@ -21,19 +21,34 @@ def proof_digest(proof: str) -> bytes:
 
 
 class GuestIdentityService:
-    def __init__(self, uow_factory: UnitOfWorkFactory, policy: UsagePolicy, *, cache: GuestIdentityCache | None = None, minute_limiter: MinuteLimiter | None = None) -> None:
+    def __init__(
+        self,
+        uow_factory: UnitOfWorkFactory,
+        policy: UsagePolicy,
+        *,
+        cache: GuestIdentityCache | None = None,
+        minute_limiter: MinuteLimiter | None = None,
+    ) -> None:
         self.uow_factory = uow_factory
         self.policy = policy
         self.cache = cache if cache is not None else GuestIdentityCache()
         self.minutes = minute_limiter if minute_limiter is not None else MinuteLimiter()
 
-    async def bootstrap(self, proof: str | None, ip_key: str, now: datetime) -> GuestBootstrap:
+    async def bootstrap(
+        self, proof: str | None, ip_key: str, now: datetime
+    ) -> GuestBootstrap:
         key = CounterKey("ip", ip_key, "guest_bootstrap", minute_window(now))
-        self.minutes.admit({key: self.policy.bootstrap_requests_per_ip_per_minute}, now, "bootstrap_quota")
+        self.minutes.admit(
+            {key: self.policy.bootstrap_requests_per_ip_per_minute},
+            now,
+            "bootstrap_quota",
+        )
         async with self.uow_factory() as uow:
             stored = await uow.guests.find(proof_digest(proof)) if proof else None
             if stored is not None and proof is not None:
-                result = GuestBootstrap(GuestContext(stored.profile_id, ip_key), proof, False)
+                result = GuestBootstrap(
+                    GuestContext(stored.profile_id, ip_key), proof, False
+                )
             else:
                 context = GuestContext(uuid4(), ip_key)
                 new_proof = secrets.token_urlsafe(32)
@@ -44,7 +59,9 @@ class GuestIdentityService:
         self.cache.put(proof_digest(result.proof), stored)
         return result
 
-    async def resolve(self, proof: str | None, ip_key: str, now: datetime) -> GuestContext:
+    async def resolve(
+        self, proof: str | None, ip_key: str, now: datetime
+    ) -> GuestContext:
         if proof is None or len(proof) > 256:
             raise SearchFailed("session")
         digest = proof_digest(proof)
