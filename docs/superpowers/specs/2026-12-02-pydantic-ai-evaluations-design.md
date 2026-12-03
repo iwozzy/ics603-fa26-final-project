@@ -2,7 +2,7 @@
 
 Date: 2026-12-02
 
-Status: Draft for owner approval. The owner selected the small shared extraction runner. Design calls below are proposals unless identified as owner decisions.
+Status: Approved by the project owner on 2026-12-02. The owner selected the small shared extraction runner and approved the design calls below.
 
 ## Intent
 
