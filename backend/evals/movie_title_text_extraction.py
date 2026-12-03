@@ -3,13 +3,15 @@
 import os
 from copy import deepcopy
 
-from openai import AsyncOpenAI
+from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 from openai.types.chat.completion_create_params import CompletionCreateParamsBase
 from pydantic_ai import Agent, PromptedOutput
 from pydantic_ai.models.openai import OpenAIChatModel, OpenAIChatModelSettings
 from pydantic_ai.profiles.openai import OpenAIModelProfile
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.settings import ModelSettings
+
+from evals.costs import GatewayCostChatModel, capture_gateway_cost
 
 BASELINE_INSTRUCTIONS = """Extract only movie titles from the supplied note.
 Remove commentary and use conventional title spelling. Return one title per
@@ -18,7 +20,13 @@ movie, in first-occurrence order. Do not use catalog lookups or external tools.
 
 
 def create_client() -> AsyncOpenAI:
-    return AsyncOpenAI(base_url=os.environ.get("OPENAI_BASE_URL"), max_retries=0)
+    return AsyncOpenAI(
+        base_url=os.environ.get("OPENAI_BASE_URL"),
+        max_retries=0,
+        http_client=DefaultAsyncHttpxClient(
+            event_hooks={"response": [capture_gateway_cost]}
+        ),
+    )
 
 
 def build_agent(
@@ -30,7 +38,7 @@ def build_agent(
         raise ValueError("Models must use openai-chat:<model-id>")
     # An explicit profile prevents model-name inference from silently dropping
     # unsupported settings or enabling optional JSON response-format constraints.
-    chat = OpenAIChatModel(
+    chat = GatewayCostChatModel(
         model_id,
         provider=OpenAIProvider(openai_client=client),
         profile=OpenAIModelProfile(

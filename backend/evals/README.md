@@ -87,6 +87,20 @@ Reports include durations, scores, task errors, and evaluator errors. Metadata
 records model, instructions, generation settings, controls, output mode, and retry
 policy. The programmatic runner returns the native reports.
 
+Costs come exclusively from the gateway's `x-litellm-response-cost` response
+header, in USD. A missing header means zero (some free models omit it); an
+explicit zero is also retained in reports and comparisons. Finite, nonnegative
+decimal values, including scientific notation, are accepted. Invalid values
+fail the case. Costs are isolated per request, including concurrent cases.
+The cost is supplied to Pydantic AI's response usage before instrumentation
+emits `operation.cost`, so Logfire and the console use the same value without
+falling back to catalog prices. This applies to the runner's nonstreaming
+requests; use `create_client()` when building agents to install the header hook.
+The runner also copies usage cost directly into case metrics, so trace sampling
+does not change the console's cost. Native Evals task-failure rows have no metrics
+field: if a charged response fails output validation, its cost remains on the
+model span but is excluded from native case metrics.
+
 The OpenAI SDK, Pydantic AI output validation, and Evals task/evaluator retries
 are all zero. A repeat represents one attempted generation. HTTP 400/429,
 malformed output, and deadlines are failures; the command exits nonzero for task
@@ -136,8 +150,9 @@ endpoint it announces terminal-only mode. Logfire local credential discovery and
 direct Logfire sending are disabled. Standard Pydantic Evals and Pydantic AI
 instrumentation captures the note, expected/actual titles, model messages,
 timing, usage, scores, and failures; datasets must contain synthetic/public data.
-Provider headers and environment configuration are not captured. Cost information
-depends on provider/model pricing support. Production telemetry policy is separate.
+Provider headers and environment configuration are not captured. Only the parsed
+gateway cost is recorded as usage, span cost, and case metrics, with absent headers
+treated as zero. Production telemetry policy is separate.
 
 After offline checks, an operator can supply the endpoint/authentication and OTLP
 destination externally and run the live command above once. Confirm the terminal

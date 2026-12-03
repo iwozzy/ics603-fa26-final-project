@@ -9,9 +9,10 @@ from pathlib import Path
 
 from pydantic_ai import Agent
 from pydantic_ai.settings import ModelSettings
-from pydantic_evals import Dataset
+from pydantic_evals import Dataset, set_eval_attribute
 from pydantic_evals.reporting import EvaluationReport
 
+from evals.costs import GatewayCostLifecycle
 from evals.evaluators import TitleRecall
 from evals.movie_title_text_extraction import (
     build_agent,
@@ -142,7 +143,10 @@ async def run(
                     async def extract(
                         note: str, bound_agent: Agent[None, list[str]] = agent
                     ) -> list[str]:
-                        return (await bound_agent.run(note)).output
+                        result = await bound_agent.run(note)
+                        assert result.usage.cost is not None
+                        set_eval_attribute("gateway_cost", float(result.usage.cost))
+                        return result.output
 
                     metadata = {
                         "experiment": experiment,
@@ -167,6 +171,7 @@ async def run(
                         max_concurrency=max_concurrency,
                         task_timeout=case_timeout,
                         metadata=metadata,
+                        lifecycle=GatewayCostLifecycle,
                     )
                     report.print(
                         baseline=baseline,
