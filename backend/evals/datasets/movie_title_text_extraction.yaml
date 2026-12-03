@@ -1,0 +1,124 @@
+name: movie_title_text_extraction
+cases:
+  - name: search-note-1
+    inputs: |-
+      > movies ive seen
+      
+      - the truman show
+      - whiplash — sooo stressful
+      - parasite
+      - knives out
+      - get out
+      - interstellar — good but i barely understood what was happening
+      - black swan — weird as hell
+      - little women
+      - shutter island
+      - prisoners!!!! actually loved this
+      - the batman — rob pattinson <3
+      - joker
+      - hereditary — NEVER AGAIN
+      - eternal sunshine of the spotless mind — ouch
+      - about time
+      - good will hunting
+      - dead poets society
+      - the breakfast club
+      - the substance — disgusting. loved it
+      - challengers
+      - anyone but you — it was fine lol
+      - the menu — kinda loved this
+      - bodies bodies bodies
+      - the perks of being a wallflower
+      - beautiful boy — depressing
+      - call me by your name
+      - bottoms — SO funny
+      - licorice pizza
+      - lady bird
+      - little miss sunshine
+      - the florida project
+      - the edge of seventeen
+      - the spectacular now
+      - booksmart
+      - the worst person in the world
+      - mid90s
+      - shiva baby — stressful for no reason
+      - silver linings playbook
+      - the talented mr ripley
+      - the virgin suicides
+      - marriage story
+      - punch drunk love
+      - sound of metal
+      - aftersun — :(
+      - the spectacular now (again)
+      - saltburn — i don't even know
+      - american fiction
+      - the french dispatch
+      - anatomy of a fall
+      - the peanut butter falcon
+      - i, tonya
+      - paterson — nothing really happens but i liked it
+      - the secret life of walter mitty (pretty sure ive seen this twice)
+      - c'mon c'mon
+      - a real pain
+      - the holdovers might actually be one of my favorites
+      - my old ass
+      - the half of it
+    expected_output:
+      - "The Truman Show"
+      - "Whiplash"
+      - "Parasite"
+      - "Knives Out"
+      - "Get Out"
+      - "Interstellar"
+      - "Black Swan"
+      - "Little Women"
+      - "Shutter Island"
+      - "Prisoners"
+      - "The Batman"
+      - "Joker"
+      - "Hereditary"
+      - "Eternal Sunshine of the Spotless Mind"
+      - "About Time"
+      - "Good Will Hunting"
+      - "Dead Poets Society"
+      - "The Breakfast Club"
+      - "The Substance"
+      - "Challengers"
+      - "Anyone But You"
+      - "The Menu"
+      - "Bodies Bodies Bodies"
+      - "The Perks of Being a Wallflower"
+      - "Beautiful Boy"
+      - "Call Me by Your Name"
+      - "Bottoms"
+      - "Licorice Pizza"
+      - "Lady Bird"
+      - "Little Miss Sunshine"
+      - "The Florida Project"
+      - "The Edge of Seventeen"
+      - "The Spectacular Now"
+      - "Booksmart"
+      - "The Worst Person in the World"
+      - "Mid90s"
+      - "Shiva Baby"
+      - "Silver Linings Playbook"
+      - "The Talented Mr. Ripley"
+      - "The Virgin Suicides"
+      - "Marriage Story"
+      - "Punch-Drunk Love"
+      - "Sound of Metal"
+      - "Aftersun"
+      - "Saltburn"
+      - "American Fiction"
+      - "The French Dispatch"
+      - "Anatomy of a Fall"
+      - "The Peanut Butter Falcon"
+      - "I, Tonya"
+      - "Paterson"
+      - "The Secret Life of Walter Mitty"
+      - "C'mon C'mon"
+      - "A Real Pain"
+      - "The Holdovers"
+      - "My Old Ass"
+      - "The Half of It"
+evaluators:
+  - TitleRecall

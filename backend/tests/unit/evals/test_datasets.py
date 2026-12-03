@@ -1,0 +1,71 @@
+import json
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+
+pytest.importorskip("pydantic_ai", reason="Install optional dependencies with --group evals")
+pytest.importorskip("pydantic_evals", reason="Install optional dependencies with --group evals")
+
+from evals import harness
+from evals.evaluators import TitleRecall
+
+
+def test_native_fixture_matches_reference() -> None:
+    dataset = harness.load_dataset("movie_title_text_extraction")
+    reference = Path(__file__).resolve().parents[3] / "evals/datasets/movie-title-text-extraction"
+    assert len(dataset.cases) == 1
+    case = dataset.cases[0]
+    assert case.name == "search-note-1"
+    assert case.inputs == (reference / "search-note-1-input.md").read_text()
+    assert case.expected_output == json.loads((reference / "search-note-1-output.json").read_text())
+    assert case.expected_output is not None and len(case.expected_output) == 57
+    assert len(dataset.evaluators) == 1
+    assert isinstance(dataset.evaluators[0], TitleRecall)
+
+
+def test_dataset_loading_ignores_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert harness.load_dataset("movie_title_text_extraction").cases[0].name == "search-note-1"
+
+
+@pytest.mark.parametrize("cases", [
+    [],
+    [{"name": "same", "inputs": "x", "expected_output": ["A"]}] * 2,
+    [{"name": " ", "inputs": "x", "expected_output": ["A"]}],
+    [{"name": "x", "inputs": "x"}],
+    [{"name": "x", "inputs": "x", "expected_output": []}],
+    [{"name": "x", "inputs": "x", "expected_output": [1]}],
+    [{"name": "x", "inputs": 42, "expected_output": ["A"]}],
+])
+def test_invalid_dataset_rejected(cases: list[dict[str, object]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(harness, "_DATASET_DIR", tmp_path)
+    (tmp_path / "invalid.yaml").write_text(json.dumps({"cases": cases, "evaluators": ["TitleRecall"]}))
+    with pytest.raises(ValueError):
+        harness.load_dataset("invalid")
+
+
+@pytest.mark.parametrize("name", ["../outside", "/tmp/outside", "movie_title_text_extraction.yaml"])
+def test_invalid_name_never_reads(name: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    reader = Mock(side_effect=AssertionError("unexpected read"))
+    monkeypatch.setattr(harness.ExtractionDataset, "from_file", reader)
+    with pytest.raises(ValueError):
+        harness.load_dataset(name)
+    reader.assert_not_called()
+
+
+def test_unknown_name() -> None:
+    with pytest.raises(FileNotFoundError):
+        harness.load_dataset("does_not_exist")
+
+
+def test_dataset_symlink_escape(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    directory = tmp_path / "datasets"
+    directory.mkdir()
+    (directory / "escape.yaml").symlink_to(tmp_path / "outside.yaml")
+    monkeypatch.setattr(harness, "_DATASET_DIR", directory)
+    reader = Mock(side_effect=AssertionError("unexpected read"))
+    monkeypatch.setattr(harness.ExtractionDataset, "from_file", reader)
+    with pytest.raises(ValueError):
+        harness.load_dataset("escape")
+    reader.assert_not_called()
