@@ -2,7 +2,7 @@ UV ?= uv
 NPM ?= npm
 COMPOSE = docker compose --env-file /dev/null
 
-.PHONY: dev local test generate lint migrate test-integration test-e2e test-cache-expiry test-evals lint-evals
+.PHONY: dev local test generate lint migrate test-integration test-e2e test-cache-expiry test-evals lint-evals run-eval
 
 dev:
 	$(COMPOSE) up --build
@@ -46,3 +46,6 @@ test-evals:
 lint-evals:
 	$(UV) --directory backend run --group evals ruff check evals tests/unit/evals
 	$(UV) --directory backend run --group evals pyrefly check evals tests/unit/evals
+
+run-eval:
+	$(UV) --directory backend run --env-file "$$PWD/.env.evals" --group evals python -m $(filter-out $@,$(MAKECMDGOALS))
