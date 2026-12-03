@@ -10,7 +10,9 @@ from tests.fakes.movie_search import sample_movie
 
 @pytest.mark.parametrize("empty", [False, True])
 @pytest.mark.parametrize("seconds", [10, 10001])
-async def test_movie_response_contract_and_headers(api: Api, empty: bool, seconds: int) -> None:
+async def test_movie_response_contract_and_headers(
+    api: Api, empty: bool, seconds: int
+) -> None:
     from dataclasses import replace
 
     from lumiere.main import create_app
@@ -18,7 +20,9 @@ async def test_movie_response_contract_and_headers(api: Api, empty: bool, second
     if empty:
         api.movies.movies = ()
     app = create_app(replace(api.services, search_cache_max_age_seconds=seconds))
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://app.test") as client:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="https://app.test"
+    ) as client:
         await client.post("/api/v1/guest-session")
         response = await client.get("/api/v1/movies/search?query=Tom")
     assert response.status_code == 200
@@ -44,28 +48,60 @@ async def test_success_and_empty_success_headers(api: Api, empty: bool) -> None:
     if empty:
         assert response.json()["movies"] == []
     else:
-        assert set(response.json()["movies"][0]) == {"provider", "provider_id", "title", "release_date", "poster_image_url", "overview"}
+        assert set(response.json()["movies"][0]) == {
+            "provider",
+            "provider_id",
+            "title",
+            "release_date",
+            "poster_image_url",
+            "overview",
+        }
 
 
-@pytest.mark.parametrize(("released", "expected"), [(date(2013, 11, 8), "2013-11-08"), (None, None)])
-async def test_movie_release_date_replaces_year(api: Api, released: date | None, expected: str | None) -> None:
+@pytest.mark.parametrize(
+    ("released", "expected"), [(date(2013, 11, 8), "2013-11-08"), (None, None)]
+)
+async def test_movie_release_date_replaces_year(
+    api: Api, released: date | None, expected: str | None
+) -> None:
     await api.client.post("/api/v1/guest-session")
     api.movies.movies = (sample_movie(release_date=released),)
-    movie = (await api.client.get("/api/v1/movies/search", params={"query": "Tom"})).json()["movies"][0]
+    movie = (
+        await api.client.get("/api/v1/movies/search", params={"query": "Tom"})
+    ).json()["movies"][0]
     assert movie["release_date"] == expected
     assert "release_year" not in movie
 
 
-@pytest.mark.parametrize("kind", ["missing", "blank", "long", "session", "quota", "storage", "provider", "timeout", "unhandled"])
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "missing",
+        "blank",
+        "long",
+        "session",
+        "quota",
+        "storage",
+        "provider",
+        "timeout",
+        "unhandled",
+    ],
+)
 async def test_movie_failures_are_empty_uncached_500(api: Api, kind: str) -> None:
     if kind != "session":
         await api.client.post("/api/v1/guest-session")
     if kind in ("quota", "storage"):
         api.admission.error = SearchFailed(kind)
     if kind in ("provider", "timeout", "unhandled"):
-        api.movies.error = {"provider": SearchFailed("provider"), "timeout": TimeoutError(), "unhandled": RuntimeError("synthetic")}[kind]
+        api.movies.error = {
+            "provider": SearchFailed("provider"),
+            "timeout": TimeoutError(),
+            "unhandled": RuntimeError("synthetic"),
+        }[kind]
     query = {"missing": None, "blank": "   ", "long": "😀" * 201}.get(kind, "Tom")
-    response = await api.client.get("/api/v1/movies/search", params={"query": query} if query is not None else {})
+    response = await api.client.get(
+        "/api/v1/movies/search", params={"query": query} if query is not None else {}
+    )
     assert response.status_code == 500
     assert response.content == b""
     assert response.headers["cache-control"] == "no-store"
@@ -83,9 +119,9 @@ async def test_invalid_output_is_empty_500(api: Api, title: str) -> None:
     assert response.content == b"" and response.headers["cache-control"] == "no-store"
 
 
-
-
-async def test_movie_http_deadline_returns_while_cancelled_dependency_cleans_up() -> None:
+async def test_movie_http_deadline_returns_while_cancelled_dependency_cleans_up() -> (
+    None
+):
     import asyncio
     from time import monotonic
 
@@ -105,11 +141,14 @@ async def test_movie_http_deadline_returns_while_cancelled_dependency_cleans_up(
         cleaned.set()
 
     boundary = FailureBoundary(slow, deadline=0.02)
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=boundary), base_url="https://app.test") as client:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=boundary), base_url="https://app.test"
+    ) as client:
         start = monotonic()
         response = await client.get("/api/v1/movies/search?query=Tom")
-        assert response.status_code == 500 and response.headers["cache-control"] == "no-store"
+        assert (
+            response.status_code == 500
+            and response.headers["cache-control"] == "no-store"
+        )
         assert monotonic() - start < 0.15
         await asyncio.wait_for(cleaned.wait(), 1)
-
-

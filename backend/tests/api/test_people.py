@@ -8,7 +8,9 @@ from tests.fakes.search import FakePeopleQueue, sample_person
 
 @pytest.mark.parametrize("empty", [False, True])
 @pytest.mark.parametrize("seconds", [10, 10001])
-async def test_success_uses_configured_cache_lifetime(api: Api, empty: bool, seconds: int) -> None:
+async def test_success_uses_configured_cache_lifetime(
+    api: Api, empty: bool, seconds: int
+) -> None:
     from dataclasses import replace
 
     from lumiere.main import create_app
@@ -16,7 +18,9 @@ async def test_success_uses_configured_cache_lifetime(api: Api, empty: bool, sec
     if empty:
         api.catalog.people = ()
     app = create_app(replace(api.services, search_cache_max_age_seconds=seconds))
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://app.test") as client:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="https://app.test"
+    ) as client:
         await client.post("/api/v1/guest-session")
         response = await client.get("/api/v1/people/search?query=Tom")
     assert response.status_code == 200
@@ -42,19 +46,45 @@ async def test_success_and_empty_success_headers(api: Api, empty: bool) -> None:
     if empty:
         assert response.json()["people"] == []
     else:
-        assert set(response.json()["people"][0]) == {"provider", "provider_id", "name", "known_for_department", "profile_image_url", "known_for"}
+        assert set(response.json()["people"][0]) == {
+            "provider",
+            "provider_id",
+            "name",
+            "known_for_department",
+            "profile_image_url",
+            "known_for",
+        }
 
 
-@pytest.mark.parametrize("kind", ["missing", "blank", "long", "session", "quota", "storage", "provider", "timeout", "unhandled"])
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "missing",
+        "blank",
+        "long",
+        "session",
+        "quota",
+        "storage",
+        "provider",
+        "timeout",
+        "unhandled",
+    ],
+)
 async def test_every_failure_is_empty_500(api: Api, kind: str) -> None:
     if kind != "session":
         await api.client.post("/api/v1/guest-session")
     if kind in ("quota", "storage"):
         api.admission.error = SearchFailed(kind)
     if kind in ("provider", "timeout", "unhandled"):
-        api.catalog.error = {"provider": SearchFailed("provider"), "timeout": TimeoutError(), "unhandled": RuntimeError("synthetic")}[kind]
+        api.catalog.error = {
+            "provider": SearchFailed("provider"),
+            "timeout": TimeoutError(),
+            "unhandled": RuntimeError("synthetic"),
+        }[kind]
     query = {"missing": None, "blank": "   ", "long": "😀" * 201}.get(kind, "Tom")
-    response = await api.client.get("/api/v1/people/search", params={"query": query} if query is not None else {})
+    response = await api.client.get(
+        "/api/v1/people/search", params={"query": query} if query is not None else {}
+    )
     assert response.status_code == 500
     assert response.content == b""
     assert response.headers["cache-control"] == "no-store"
@@ -79,13 +109,23 @@ async def test_unhandled_session_failure_is_empty_500(api: Api) -> None:
     from lumiere.main import create_app
 
     class BrokenSessions:
-        async def bootstrap(self, proof: str | None, ip_key: str, now: datetime) -> GuestBootstrap:
+        async def bootstrap(
+            self, proof: str | None, ip_key: str, now: datetime
+        ) -> GuestBootstrap:
             raise RuntimeError("synthetic")
 
-        async def resolve(self, proof: str | None, ip_key: str, now: datetime) -> GuestContext:
+        async def resolve(
+            self, proof: str | None, ip_key: str, now: datetime
+        ) -> GuestContext:
             raise RuntimeError("synthetic")
 
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(replace(api.services, guests=BrokenSessions())), raise_app_exceptions=False), base_url="https://app.test") as client:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(
+            app=create_app(replace(api.services, guests=BrokenSessions())),
+            raise_app_exceptions=False,
+        ),
+        base_url="https://app.test",
+    ) as client:
         response = await client.get("/api/v1/people/search?query=Tom")
     assert response.status_code == 500
     assert response.content == b"" and response.headers["cache-control"] == "no-store"
@@ -103,7 +143,9 @@ async def test_application_deadline_cancels_work(api: Api) -> None:
     cancelled = asyncio.Event()
 
     class SlowSearch:
-        async def execute(self, raw_query: str, context: GuestContext) -> SearchPeopleResult:
+        async def execute(
+            self, raw_query: str, context: GuestContext
+        ) -> SearchPeopleResult:
             try:
                 await asyncio.sleep(9)
             except asyncio.CancelledError:
@@ -111,7 +153,12 @@ async def test_application_deadline_cancels_work(api: Api) -> None:
                 raise
             return SearchPeopleResult(raw_query, ())
 
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(replace(api.services, search_people=SlowSearch()))), base_url="https://app.test") as client:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(
+            app=create_app(replace(api.services, search_people=SlowSearch()))
+        ),
+        base_url="https://app.test",
+    ) as client:
         await client.post("/api/v1/guest-session")
         start = monotonic()
         response = await client.get("/api/v1/people/search?query=Tom")
@@ -153,8 +200,17 @@ async def test_real_search_deadline_preserves_admission_charge(api: Api) -> None
             return ()
 
     admission = SlowAdmission()
-    app = create_app(replace(api.services, search_people=SearchPeople(BoundedProvider(), admission, FakeClock(), FakePeopleQueue())))
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://app.test") as client:
+    app = create_app(
+        replace(
+            api.services,
+            search_people=SearchPeople(
+                BoundedProvider(), admission, FakeClock(), FakePeopleQueue()
+            ),
+        )
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="https://app.test"
+    ) as client:
         await client.post("/api/v1/guest-session")
         start = monotonic()
         response = await client.get("/api/v1/people/search?query=Tom")
@@ -185,26 +241,43 @@ async def test_http_deadline_returns_while_cancelled_dependency_cleans_up() -> N
         cleaned.set()
 
     boundary = FailureBoundary(slow, deadline=0.02)
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=boundary), base_url="https://app.test") as client:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=boundary), base_url="https://app.test"
+    ) as client:
         start = monotonic()
         response = await client.get("/api/v1/people/search?query=Tom")
-        assert response.status_code == 500 and response.headers["cache-control"] == "no-store"
+        assert (
+            response.status_code == 500
+            and response.headers["cache-control"] == "no-store"
+        )
         assert monotonic() - start < 0.15
         await asyncio.wait_for(cleaned.wait(), 1)
 
 
-@pytest.mark.parametrize('kind', ['full', 'stopped', 'broken'])
-async def test_unavailable_people_queue_keeps_success_and_cache_headers(api: Api, kind: str) -> None:
+@pytest.mark.parametrize("kind", ["full", "stopped", "broken"])
+async def test_unavailable_people_queue_keeps_success_and_cache_headers(
+    api: Api, kind: str
+) -> None:
     from dataclasses import replace
 
     from lumiere.application.use_cases.search_people import SearchPeople
     from lumiere.main import create_app
     from tests.fakes.search import FakeClock, FakePeopleQueue
-    queue = FakePeopleQueue(accepted=False, error=RuntimeError('synthetic') if kind == 'broken' else None)
-    app = create_app(replace(api.services, search_people=SearchPeople(api.catalog, api.admission, FakeClock(), queue)))
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='https://app.test') as client:
-        await client.post('/api/v1/guest-session')
-        response = await client.get('/api/v1/people/search?query=Tom')
+
+    queue = FakePeopleQueue(
+        accepted=False, error=RuntimeError("synthetic") if kind == "broken" else None
+    )
+    app = create_app(
+        replace(
+            api.services,
+            search_people=SearchPeople(api.catalog, api.admission, FakeClock(), queue),
+        )
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="https://app.test"
+    ) as client:
+        await client.post("/api/v1/guest-session")
+        response = await client.get("/api/v1/people/search?query=Tom")
     assert response.status_code == 200
-    assert response.headers['cache-control'] == 'private, max-age=300'
-    assert response.json()['people'][0]['provider_id'] == 4139
+    assert response.headers["cache-control"] == "private, max-age=300"
+    assert response.json()["people"][0]["provider_id"] == 4139

@@ -13,7 +13,9 @@ COOKIE_NAME = "lumiere_guest"
 
 def _address(raw: str) -> IPv4Address | IPv6Address:
     address = ip_address(raw)
-    return address.ipv4_mapped or address if isinstance(address, IPv6Address) else address
+    return (
+        address.ipv4_mapped or address if isinstance(address, IPv6Address) else address
+    )
 
 
 def _trusted(raw: str, services: HttpServices) -> bool:
@@ -32,7 +34,9 @@ def quota_ip_key(request: Request, services: HttpServices) -> str:
         normalized = str(_address(current))
     except ValueError:
         raise SearchFailed("client_context") from None
-    return hmac.new(services.ip_hash_key, normalized.encode(), hashlib.sha256).hexdigest()
+    return hmac.new(
+        services.ip_hash_key, normalized.encode(), hashlib.sha256
+    ).hexdigest()
 
 
 def transport_scheme(request: Request, services: HttpServices) -> str:
@@ -49,5 +53,8 @@ def check_origin(request: Request, services: HttpServices) -> None:
     origin = request.headers.get("origin")
     if origin:
         parsed = urlsplit(origin)
-        if parsed.scheme != transport_scheme(request, services) or parsed.netloc != request.url.netloc:
+        if (
+            parsed.scheme != transport_scheme(request, services)
+            or parsed.netloc != request.url.netloc
+        ):
             raise SearchFailed("origin")

@@ -37,4 +37,12 @@ def map_person(person: PersonDTO) -> PersonSummary | None:
             title = nonblank(item.get(field)) if field else None
             if title:
                 titles.append(title)
-    return PersonSummary(provider=CatalogProvider.TMDB, provider_id=person.id, name=name, known_for_department=nonblank(person.known_for_department), profile_image_url=image_url(person.profile_path), known_for=tuple(titles[:3]), provider_profile_path=profile_path(person.profile_path))
+    return PersonSummary(
+        provider=CatalogProvider.TMDB,
+        provider_id=person.id,
+        name=name,
+        known_for_department=nonblank(person.known_for_department),
+        profile_image_url=image_url(person.profile_path),
+        known_for=tuple(titles[:3]),
+        provider_profile_path=profile_path(person.profile_path),
+    )

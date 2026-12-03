@@ -54,7 +54,9 @@ async def test_movies_migration_roundtrip_preserves_existing_data(
     followed_at = datetime(2026, 10, 3, tzinfo=UTC)
     release_date = date(2026, 8, 20)
 
-    watchlist = ScriptDirectory(str(Path(__file__).parents[3] / "migrations")).get_revision("0012_watchlist")
+    watchlist = ScriptDirectory(
+        str(Path(__file__).parents[3] / "migrations")
+    ).get_revision("0012_watchlist")
     assert watchlist is not None
 
     def roundtrip(session: Session) -> None:
@@ -64,33 +66,53 @@ async def test_movies_migration_roundtrip_preserves_existing_data(
             watchlist.module.downgrade()
             revision.module.downgrade()
             old_tables = set(inspect(connection).get_table_names())
-            old_people_columns = {column["name"] for column in inspect(connection).get_columns("people")}
-            connection.execute(text("INSERT INTO guest_profiles(id) VALUES (:guest)"), {"guest": guest})
-            person_id = connection.scalar(text(
-                "INSERT INTO people(tmdb_id, name) VALUES (123, 'Jordan Lee') RETURNING id"
-            ))
+            old_people_columns = {
+                column["name"] for column in inspect(connection).get_columns("people")
+            }
             connection.execute(
-                text("INSERT INTO follows(profile_id, person_id, followed_at) VALUES (:guest, :person, :time)"),
+                text("INSERT INTO guest_profiles(id) VALUES (:guest)"), {"guest": guest}
+            )
+            person_id = connection.scalar(
+                text(
+                    "INSERT INTO people(tmdb_id, name) VALUES (123, 'Jordan Lee') RETURNING id"
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO follows(profile_id, person_id, followed_at) VALUES (:guest, :person, :time)"
+                ),
                 {"guest": guest, "person": person_id, "time": followed_at},
             )
-            connection.execute(text(
-                "INSERT INTO usage_counters VALUES ('global', 'all', 'people_provider', 'total', 7)"
-            ))
+            connection.execute(
+                text(
+                    "INSERT INTO usage_counters VALUES ('global', 'all', 'people_provider', 'total', 7)"
+                )
+            )
 
             revision.module.upgrade()
             schema = inspect(connection)
             for table in ("movies", "credits"):
-                columns = {column["name"]: column for column in schema.get_columns(table)}
+                columns = {
+                    column["name"]: column for column in schema.get_columns(table)
+                }
                 assert isinstance(columns["id"]["type"], BigInteger)
                 assert columns["id"]["identity"]["always"] is True
                 assert schema.get_pk_constraint(table)["constrained_columns"] == ["id"]
-            date_type = next(column["type"] for column in schema.get_columns("movies") if column["name"] == "release_date")
+            date_type = next(
+                column["type"]
+                for column in schema.get_columns("movies")
+                if column["name"] == "release_date"
+            )
             assert isinstance(date_type, Date)
             for table, column_name in (
                 ("movies", "tmdb_last_credits_hydration"),
                 ("people", "tmdb_last_movies_hydration"),
             ):
-                column = next(column for column in schema.get_columns(table) if column["name"] == column_name)
+                column = next(
+                    column
+                    for column in schema.get_columns(table)
+                    if column["name"] == column_name
+                )
                 assert column["nullable"]
                 stamp_type = column["type"]
                 assert isinstance(stamp_type, DateTime) and stamp_type.timezone
@@ -109,16 +131,32 @@ async def test_movies_migration_roundtrip_preserves_existing_data(
             assert connection.scalar(text("SELECT id FROM guest_profiles")) == guest
             assert connection.scalar(text("SELECT count FROM usage_counters")) == 7
 
-            movie = MovieRow(tmdb_id=456, title="August Evening", release_date=release_date)
+            movie = MovieRow(
+                tmdb_id=456, title="August Evening", release_date=release_date
+            )
             session.add(movie)
             session.flush()
             assert movie.id > 0
-            session.add_all([
-                CreditRow(tmdb_id="cast-1", movie_id=movie.id, person_id=existing_person.id,
-                          credit_type="cast", credit_character="Alex", credit_order=0),
-                CreditRow(tmdb_id="crew-1", movie_id=movie.id, person_id=existing_person.id,
-                          credit_type="crew", credit_department="Directing", credit_job="Director"),
-            ])
+            session.add_all(
+                [
+                    CreditRow(
+                        tmdb_id="cast-1",
+                        movie_id=movie.id,
+                        person_id=existing_person.id,
+                        credit_type="cast",
+                        credit_character="Alex",
+                        credit_order=0,
+                    ),
+                    CreditRow(
+                        tmdb_id="crew-1",
+                        movie_id=movie.id,
+                        person_id=existing_person.id,
+                        credit_type="crew",
+                        credit_department="Directing",
+                        credit_job="Director",
+                    ),
+                ]
+            )
             session.flush()
             session.expire_all()
             saved_movie = session.scalars(select(MovieRow)).one()
@@ -126,25 +164,53 @@ async def test_movies_migration_roundtrip_preserves_existing_data(
             assert saved_movie.overview is None
             assert saved_movie.tmdb_poster_path is None
             assert saved_movie.tmdb_last_credits_hydration is None
-            cast, crew = session.scalars(select(CreditRow).order_by(CreditRow.tmdb_id)).all()
+            cast, crew = session.scalars(
+                select(CreditRow).order_by(CreditRow.tmdb_id)
+            ).all()
             assert cast.id > 0 and crew.id > 0 and cast.id != crew.id
-            assert (cast.credit_character, cast.credit_order, cast.credit_department, cast.credit_job) == (
-                "Alex", 0, None, None,
+            assert (
+                cast.credit_character,
+                cast.credit_order,
+                cast.credit_department,
+                cast.credit_job,
+            ) == (
+                "Alex",
+                0,
+                None,
+                None,
             )
-            assert (crew.credit_character, crew.credit_order, crew.credit_department, crew.credit_job) == (
-                None, None, "Directing", "Director",
+            assert (
+                crew.credit_character,
+                crew.credit_order,
+                crew.credit_department,
+                crew.credit_job,
+            ) == (
+                None,
+                None,
+                "Directing",
+                "Director",
             )
 
             revision.module.downgrade()
             old_schema = inspect(connection)
             assert set(old_schema.get_table_names()) == old_tables
-            assert {column["name"] for column in old_schema.get_columns("people")} == old_people_columns
+            assert {
+                column["name"] for column in old_schema.get_columns("people")
+            } == old_people_columns
             assert connection.scalar(text("SELECT id FROM guest_profiles")) == guest
-            assert connection.execute(text("SELECT id, tmdb_id, name FROM people")).one() == (
-                person_id, 123, "Jordan Lee",
+            assert connection.execute(
+                text("SELECT id, tmdb_id, name FROM people")
+            ).one() == (
+                person_id,
+                123,
+                "Jordan Lee",
             )
-            assert connection.execute(text("SELECT profile_id, person_id, followed_at FROM follows")).one() == (
-                guest, person_id, followed_at,
+            assert connection.execute(
+                text("SELECT profile_id, person_id, followed_at FROM follows")
+            ).one() == (
+                guest,
+                person_id,
+                followed_at,
             )
             assert connection.scalar(text("SELECT count FROM usage_counters")) == 7
             revision.module.upgrade()
@@ -162,28 +228,83 @@ async def test_movies_and_credits_enforce_catalog_constraints(
     catalog_revision()
 
     def verify_constraints(connection: Connection) -> None:
-        person_id = connection.scalar(text(
-            "INSERT INTO people(tmdb_id, name) VALUES (123, 'Jordan Lee') RETURNING id"
-        ))
+        person_id = connection.scalar(
+            text(
+                "INSERT INTO people(tmdb_id, name) VALUES (123, 'Jordan Lee') RETURNING id"
+            )
+        )
         movie_insert = "INSERT INTO movies(tmdb_id, title, release_date) VALUES (:provider_id, :title, '2026-08-20')"
-        movie_id = connection.scalar(text(movie_insert + " RETURNING id"), {"provider_id": 456, "title": "August Evening"})
+        movie_id = connection.scalar(
+            text(movie_insert + " RETURNING id"),
+            {"provider_id": 456, "title": "August Evening"},
+        )
         credit_insert = (
             "INSERT INTO credits(tmdb_id, movie_id, person_id, credit_type) "
             "VALUES (:provider_id, :movie, :person, :type)"
         )
-        valid_credit = {"provider_id": "cast-1", "movie": movie_id, "person": person_id, "type": "cast"}
+        valid_credit = {
+            "provider_id": "cast-1",
+            "movie": movie_id,
+            "person": person_id,
+            "type": "cast",
+        }
         connection.execute(text(credit_insert), valid_credit)
         violations = [
-            ("duplicate movie provider ID", movie_insert, {"provider_id": 456, "title": "Other"}, "23505"),
-            ("nonpositive movie provider ID", movie_insert, {"provider_id": 0, "title": "Other"}, "23514"),
-            ("blank movie title", movie_insert, {"provider_id": 457, "title": blank}, "23514"),
+            (
+                "duplicate movie provider ID",
+                movie_insert,
+                {"provider_id": 456, "title": "Other"},
+                "23505",
+            ),
+            (
+                "nonpositive movie provider ID",
+                movie_insert,
+                {"provider_id": 0, "title": "Other"},
+                "23514",
+            ),
+            (
+                "blank movie title",
+                movie_insert,
+                {"provider_id": 457, "title": blank},
+                "23514",
+            ),
             ("duplicate credit provider ID", credit_insert, valid_credit, "23505"),
-            ("blank credit provider ID", credit_insert, {**valid_credit, "provider_id": blank}, "23514"),
-            ("invalid credit type", credit_insert, {**valid_credit, "provider_id": "2", "type": "other"}, "23514"),
-            ("invalid movie FK", credit_insert, {**valid_credit, "provider_id": "2", "movie": -1}, "23503"),
-            ("invalid person FK", credit_insert, {**valid_credit, "provider_id": "2", "person": -1}, "23503"),
-            ("referenced movie deletion", "DELETE FROM movies WHERE id = :id", {"id": movie_id}, "23503"),
-            ("referenced person deletion", "DELETE FROM people WHERE id = :id", {"id": person_id}, "23503"),
+            (
+                "blank credit provider ID",
+                credit_insert,
+                {**valid_credit, "provider_id": blank},
+                "23514",
+            ),
+            (
+                "invalid credit type",
+                credit_insert,
+                {**valid_credit, "provider_id": "2", "type": "other"},
+                "23514",
+            ),
+            (
+                "invalid movie FK",
+                credit_insert,
+                {**valid_credit, "provider_id": "2", "movie": -1},
+                "23503",
+            ),
+            (
+                "invalid person FK",
+                credit_insert,
+                {**valid_credit, "provider_id": "2", "person": -1},
+                "23503",
+            ),
+            (
+                "referenced movie deletion",
+                "DELETE FROM movies WHERE id = :id",
+                {"id": movie_id},
+                "23503",
+            ),
+            (
+                "referenced person deletion",
+                "DELETE FROM people WHERE id = :id",
+                {"id": person_id},
+                "23503",
+            ),
         ]
         for label, statement, parameters, sqlstate in violations:
             with pytest.raises(IntegrityError) as error, connection.begin_nested():
@@ -205,7 +326,8 @@ def nullable_release_date_revision() -> Script:
 
 def release_date_nullable(connection: Connection) -> bool:
     return next(
-        column["nullable"] for column in inspect(connection).get_columns("movies")
+        column["nullable"]
+        for column in inspect(connection).get_columns("movies")
         if column["name"] == "release_date"
     )
 
@@ -218,13 +340,19 @@ async def test_release_date_nullable_roundtrip(
     def roundtrip(session: Session) -> None:
         connection = session.connection()
         with Operations.context(MigrationContext.configure(connection)):
-            connection.execute(text("INSERT INTO movies(tmdb_id, title) VALUES (1, 'Undated')"))
+            connection.execute(
+                text("INSERT INTO movies(tmdb_id, title) VALUES (1, 'Undated')")
+            )
             assert release_date_nullable(connection) is True
 
             with pytest.raises(IntegrityError), connection.begin_nested():
                 revision.module.downgrade()
-            assert connection.execute(text("SELECT tmdb_id, title, release_date FROM movies")).one() == (
-                1, "Undated", None,
+            assert connection.execute(
+                text("SELECT tmdb_id, title, release_date FROM movies")
+            ).one() == (
+                1,
+                "Undated",
+                None,
             )
 
             connection.execute(text("DELETE FROM movies WHERE tmdb_id = 1"))

@@ -15,10 +15,14 @@ class PoolRegistry:
     def __init__(self) -> None:
         self._pools: dict[str, DatabasePool] = {}
 
-    def register(self, name: str, url: str, *, pool_size: int = 5, max_overflow: int = 5) -> DatabasePool:
+    def register(
+        self, name: str, url: str, *, pool_size: int = 5, max_overflow: int = 5
+    ) -> DatabasePool:
         if name in self._pools:
             raise ValueError("pool already registered")
-        engine, sessions = create_sessions(url, pool_size=pool_size, max_overflow=max_overflow)
+        engine, sessions = create_sessions(
+            url, pool_size=pool_size, max_overflow=max_overflow
+        )
         pool = DatabasePool(engine, sessions)
         self._pools[name] = pool
         return pool

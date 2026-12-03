@@ -1,4 +1,5 @@
 """Export with inert services; no settings, clients, or sessions are constructed."""
+
 import json
 from pathlib import Path
 from typing import cast
@@ -23,7 +24,9 @@ from lumiere.main import create_app
 
 def export() -> None:
     services = HttpServices(
-        cast(PeopleSearch, None), cast(GuestIdentities, None), b"",
+        cast(PeopleSearch, None),
+        cast(GuestIdentities, None),
+        b"",
         search_movies=cast(MoviesSearch, None),
         list_following=cast(ListFollowingPort, None),
         follow_person=cast(FollowPersonPort, None),

@@ -1,4 +1,5 @@
 """Retain guest identities and aggregate their former session-owned quotas."""
+
 import sqlalchemy as sa
 from alembic import op
 
@@ -47,6 +48,14 @@ def downgrade() -> None:
         DELETE FROM usage_counters AS u USING guest_credentials AS c
         WHERE u.scope = 'guest' AND u.subject = c.profile_id::text
     """)
-    op.add_column("guest_credentials", sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("CURRENT_TIMESTAMP + INTERVAL '24 hours'")))
+    op.add_column(
+        "guest_credentials",
+        sa.Column(
+            "expires_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.text("CURRENT_TIMESTAMP + INTERVAL '24 hours'"),
+        ),
+    )
     op.alter_column("guest_credentials", "expires_at", server_default=None)
     op.rename_table("guest_credentials", "guest_sessions")

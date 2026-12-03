@@ -10,7 +10,9 @@ class FakeClock:
 
 
 class FakeCatalog:
-    def __init__(self, people: tuple[PersonSummary, ...] = (), error: BaseException | None = None) -> None:
+    def __init__(
+        self, people: tuple[PersonSummary, ...] = (), error: BaseException | None = None
+    ) -> None:
         self.people = people
         self.error = error
         self.queries: list[str] = []
@@ -33,8 +35,24 @@ class FakeAdmission:
         self.admissions += 1
 
 
-def sample_person(provider_id: int = 4139, *, name: str = "Tom", known_for_department: str | None = None, profile_image_url: str | None = None, known_for: tuple[str, ...] = (), provider_profile_path: str | None = None) -> PersonSummary:
-    return PersonSummary(provider=CatalogProvider.TMDB, provider_id=provider_id, name=name, known_for_department=known_for_department, profile_image_url=profile_image_url, known_for=known_for, provider_profile_path=provider_profile_path)
+def sample_person(
+    provider_id: int = 4139,
+    *,
+    name: str = "Tom",
+    known_for_department: str | None = None,
+    profile_image_url: str | None = None,
+    known_for: tuple[str, ...] = (),
+    provider_profile_path: str | None = None,
+) -> PersonSummary:
+    return PersonSummary(
+        provider=CatalogProvider.TMDB,
+        provider_id=provider_id,
+        name=name,
+        known_for_department=known_for_department,
+        profile_image_url=profile_image_url,
+        known_for=known_for,
+        provider_profile_path=provider_profile_path,
+    )
 
 
 class FakePeopleQueue:

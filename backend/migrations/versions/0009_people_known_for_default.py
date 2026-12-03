@@ -1,4 +1,5 @@
 """Default omitted known-for titles to an empty JSONB array."""
+
 from alembic import op
 from sqlalchemy import text
 

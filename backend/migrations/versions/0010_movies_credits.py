@@ -21,7 +21,9 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column("people", Column("tmdb_last_movies_hydration", DateTime(timezone=True)))
+    op.add_column(
+        "people", Column("tmdb_last_movies_hydration", DateTime(timezone=True))
+    )
     op.create_table(
         "movies",
         Column("id", BigInteger, Identity(always=True), primary_key=True),
@@ -48,9 +50,17 @@ def upgrade() -> None:
         CheckConstraint("tmdb_id ~ '[^[:space:]]'", name="nonblank_credit_tmdb_id"),
         CheckConstraint("credit_type IN ('cast', 'crew')", name="valid_credit_type"),
     )
-    op.create_index("ix_movies_release_date_id", "movies", [text("release_date DESC"), text("id DESC")])
-    op.create_index("ix_credits_person_id_movie_id", "credits", ["person_id", "movie_id"])
-    op.create_index("ix_credits_movie_id_person_id", "credits", ["movie_id", "person_id"])
+    op.create_index(
+        "ix_movies_release_date_id",
+        "movies",
+        [text("release_date DESC"), text("id DESC")],
+    )
+    op.create_index(
+        "ix_credits_person_id_movie_id", "credits", ["person_id", "movie_id"]
+    )
+    op.create_index(
+        "ix_credits_movie_id_person_id", "credits", ["movie_id", "person_id"]
+    )
 
 
 def downgrade() -> None:

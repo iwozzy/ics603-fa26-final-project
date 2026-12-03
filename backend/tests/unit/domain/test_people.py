@@ -9,7 +9,14 @@ from lumiere.domain.people import normalize_query
 from tests.fakes.search import sample_person
 
 
-@pytest.mark.parametrize(("raw", "expected"), [(" x ", "x"), ("😀" * 200, "😀" * 200), (" Timothée O'Neil & 李😀 ", "Timothée O'Neil & 李😀")])
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (" x ", "x"),
+        ("😀" * 200, "😀" * 200),
+        (" Timothée O'Neil & 李😀 ", "Timothée O'Neil & 李😀"),
+    ],
+)
 def test_query_codepoint_boundaries(raw: str, expected: str) -> None:
     assert normalize_query(raw) == expected
 

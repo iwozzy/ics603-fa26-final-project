@@ -13,12 +13,25 @@ from lumiere.domain.search import normalize_query
 def movies_router(services: HttpServices) -> APIRouter:
     router = APIRouter()
 
-    @router.get("/api/v1/movies/search", operation_id="searchMovies", response_model=SearchMoviesResponse, responses={500: {"description": "Search failed"}})
-    async def search(request: Request, response: Response, query: Annotated[str, Query()]) -> SearchMoviesResult:
+    @router.get(
+        "/api/v1/movies/search",
+        operation_id="searchMovies",
+        response_model=SearchMoviesResponse,
+        responses={500: {"description": "Search failed"}},
+    )
+    async def search(
+        request: Request, response: Response, query: Annotated[str, Query()]
+    ) -> SearchMoviesResult:
         normalized = normalize_query(query)
-        context = await services.guests.resolve(request.cookies.get(COOKIE_NAME), quota_ip_key(request, services), datetime.now(UTC))
+        context = await services.guests.resolve(
+            request.cookies.get(COOKIE_NAME),
+            quota_ip_key(request, services),
+            datetime.now(UTC),
+        )
         result = await services.search_movies.execute(normalized, context)
-        response.headers["Cache-Control"] = f"private, max-age={services.search_cache_max_age_seconds}"
+        response.headers["Cache-Control"] = (
+            f"private, max-age={services.search_cache_max_age_seconds}"
+        )
         return result
 
     return router

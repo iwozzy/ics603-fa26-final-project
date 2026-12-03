@@ -37,25 +37,47 @@ async def test_unstarted_admission_fails_closed_without_dispatch() -> None:
     access, catalog = ControlledAccess(), FakeCatalog()
     service = UsageAdmissionService(access, POLICY)
     with pytest.raises(SearchFailed, match="storage"):
-        await SearchPeople(catalog, service, FakeClock(), FakePeopleQueue()).execute("Tom", CONTEXT)
+        await SearchPeople(catalog, service, FakeClock(), FakePeopleQueue()).execute(
+            "Tom", CONTEXT
+        )
     assert catalog.queries == []
     assert access.opens == 0
 
 
-async def test_search_returns_while_persistence_is_blocked(running: tuple[ControlledAccess, UsageAdmissionService]) -> None:
+async def test_search_returns_while_persistence_is_blocked(
+    running: tuple[ControlledAccess, UsageAdmissionService],
+) -> None:
     access, service = running
     access.allow_flush.clear()
     await service.admit_and_charge(CONTEXT, NOW)
     await asyncio.wait_for(access.entered.wait(), 1)
     opens = access.opens
     catalog = FakeCatalog()
-    await asyncio.wait_for(SearchPeople(catalog, service, FakeClock(), FakePeopleQueue()).execute("Tom", CONTEXT), 0.2)
+    await asyncio.wait_for(
+        SearchPeople(catalog, service, FakeClock(), FakePeopleQueue()).execute(
+            "Tom", CONTEXT
+        ),
+        0.2,
+    )
     assert catalog.queries == ["Tom"]
     assert access.opens == opens
     assert access.counts == {}
 
 
-@pytest.mark.parametrize("field", ["global_requests_per_minute", "session_requests_per_minute", "ip_requests_per_minute", "global_provider_daily", "session_provider_daily", "ip_provider_daily", "global_provider_total", "session_provider_total", "ip_provider_total"])
+@pytest.mark.parametrize(
+    "field",
+    [
+        "global_requests_per_minute",
+        "session_requests_per_minute",
+        "ip_requests_per_minute",
+        "global_provider_daily",
+        "session_provider_daily",
+        "ip_provider_daily",
+        "global_provider_total",
+        "session_provider_total",
+        "ip_provider_total",
+    ],
+)
 async def test_all_caps_reject_without_partially_charging(field: str) -> None:
     access = ControlledAccess()
     service = UsageAdmissionService(access, replace(POLICY, **{field: 1}))
@@ -74,7 +96,9 @@ async def test_all_caps_reject_without_partially_charging(field: str) -> None:
 async def test_database_reply_preserves_charges_admitted_during_flush() -> None:
     access = ControlledAccess()
     access.allow_flush.clear()
-    service = UsageAdmissionService(access, replace(POLICY, global_provider_total=2), batch_size=1)
+    service = UsageAdmissionService(
+        access, replace(POLICY, global_provider_total=2), batch_size=1
+    )
     access.block_sequence = 2
     await service.start(NOW)
     try:
@@ -96,7 +120,9 @@ async def test_database_reply_preserves_charges_admitted_during_flush() -> None:
         await service.close()
 
 
-async def test_queue_capacity_includes_inflight_charge_and_rejection_consumes_nothing() -> None:
+async def test_queue_capacity_includes_inflight_charge_and_rejection_consumes_nothing() -> (
+    None
+):
     access = ControlledAccess()
     access.allow_flush.clear()
     service = UsageAdmissionService(access, POLICY, max_pending=1)
@@ -118,7 +144,9 @@ async def test_queue_capacity_includes_inflight_charge_and_rejection_consumes_no
 
 
 @pytest.mark.parametrize("ambiguous", [False, True])
-async def test_failed_or_ambiguous_flush_retries_same_batch_without_double_count(ambiguous: bool) -> None:
+async def test_failed_or_ambiguous_flush_retries_same_batch_without_double_count(
+    ambiguous: bool,
+) -> None:
     access = ControlledAccess()
     access.ambiguous_commits = int(ambiguous)
     access.failures = int(not ambiguous)
@@ -136,7 +164,9 @@ async def test_failed_or_ambiguous_flush_retries_same_batch_without_double_count
 async def test_midnight_pending_charges_use_original_day_and_total_cap() -> None:
     access = ControlledAccess()
     access.allow_flush.clear()
-    service = UsageAdmissionService(access, replace(POLICY, global_provider_daily=1, global_provider_total=2))
+    service = UsageAdmissionService(
+        access, replace(POLICY, global_provider_daily=1, global_provider_total=2)
+    )
     await service.start(NOW)
     try:
         await service.admit_and_charge(CONTEXT, NOW)
@@ -147,8 +177,14 @@ async def test_midnight_pending_charges_use_original_day_and_total_cap() -> None
         access.allow_flush.set()
         await asyncio.wait_for(service.drain(), 1)
         assert access.counts[TOTAL] == 2
-        assert access.counts[CounterKey("global", "all", "people_provider", "2026-11-15")] == 1
-        assert access.counts[CounterKey("global", "all", "people_provider", "2026-11-16")] == 1
+        assert (
+            access.counts[CounterKey("global", "all", "people_provider", "2026-11-15")]
+            == 1
+        )
+        assert (
+            access.counts[CounterKey("global", "all", "people_provider", "2026-11-16")]
+            == 1
+        )
     finally:
         access.allow_flush.set()
         await service.close()
@@ -201,7 +237,9 @@ async def test_shutdown_timeout_cancels_blocked_writer() -> None:
 
 async def test_bootstrap_minute_limit_never_creates_usage_rows() -> None:
     access = ControlledAccess()
-    guests = GuestIdentityService(access, replace(POLICY, bootstrap_requests_per_ip_per_minute=1))
+    guests = GuestIdentityService(
+        access, replace(POLICY, bootstrap_requests_per_ip_per_minute=1)
+    )
     await guests.bootstrap(None, "synthetic-ip", NOW)
     with pytest.raises(SearchFailed, match="bootstrap_quota"):
         await guests.bootstrap(None, "synthetic-ip", NOW)
@@ -210,11 +248,16 @@ async def test_bootstrap_minute_limit_never_creates_usage_rows() -> None:
     assert len(access.tokens) == 2
 
 
-async def test_concurrent_identities_share_global_cap(running: tuple[ControlledAccess, UsageAdmissionService]) -> None:
+async def test_concurrent_identities_share_global_cap(
+    running: tuple[ControlledAccess, UsageAdmissionService],
+) -> None:
     access, service = running
     service.policy = replace(POLICY, global_provider_total=2)
     contexts = [GuestContext(uuid4(), f"synthetic-{i}") for i in range(20)]
-    results = await asyncio.gather(*(service.admit_and_charge(context, NOW) for context in contexts), return_exceptions=True)
+    results = await asyncio.gather(
+        *(service.admit_and_charge(context, NOW) for context in contexts),
+        return_exceptions=True,
+    )
     assert sum(result is None for result in results) == 2
     assert all(result is None or isinstance(result, SearchFailed) for result in results)
     await service.drain()
@@ -236,7 +279,9 @@ async def test_startup_storage_failure_does_not_enable_searches() -> None:
 async def test_flush_timeout_retries_without_losing_charge() -> None:
     access = ControlledAccess()
     access.allow_flush.clear()
-    service = UsageAdmissionService(access, POLICY, flush_timeout=0.01, retry_delay=0.001)
+    service = UsageAdmissionService(
+        access, POLICY, flush_timeout=0.01, retry_delay=0.001
+    )
     await service.start(NOW)
     try:
         await service.admit_and_charge(CONTEXT, NOW)

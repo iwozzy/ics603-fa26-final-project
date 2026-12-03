@@ -1,4 +1,5 @@
 """Explicit boundary spans. No request URLs, content, SQL parameters, or exceptions."""
+
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -52,14 +53,56 @@ from lumiere.domain.timeline import TimelinePage, TimelineRequest
 from lumiere.domain.watchlist import MovieIdentity, WatchlistSnapshot
 
 _enabled = False
-_ALLOWED = {"selected_count", "invalid_count", "failure_category", "quota_outcome", "status_code", "correlation_id", "db.query.text", "event_kind", "outstanding", "in_flight", "attempt", "duration_ms"}
-_CATEGORIES = {"invalid_query", "quota", "bootstrap_quota", "session", "storage", "provider", "provider_response", "provider_oversize", "deadline", "cancelled", "missing_person", "follow_limit", "invalid_identity", "origin", "missing_movie", "watchlist_limit"} | TIMELINE_FAILURE_CATEGORIES
+_ALLOWED = {
+    "selected_count",
+    "invalid_count",
+    "failure_category",
+    "quota_outcome",
+    "status_code",
+    "correlation_id",
+    "db.query.text",
+    "event_kind",
+    "outstanding",
+    "in_flight",
+    "attempt",
+    "duration_ms",
+}
+_CATEGORIES = {
+    "invalid_query",
+    "quota",
+    "bootstrap_quota",
+    "session",
+    "storage",
+    "provider",
+    "provider_response",
+    "provider_oversize",
+    "deadline",
+    "cancelled",
+    "missing_person",
+    "follow_limit",
+    "invalid_identity",
+    "origin",
+    "missing_movie",
+    "watchlist_limit",
+} | TIMELINE_FAILURE_CATEGORIES
 
 _HYDRATION_PROVIDER_CATEGORIES = {
-    "provider_status", "provider_transport", "provider_throttled", "provider_response",
-    "provider_oversize", "provider_identity_mismatch", "provider_credit_conflict",
+    "provider_status",
+    "provider_transport",
+    "provider_throttled",
+    "provider_response",
+    "provider_oversize",
+    "provider_identity_mismatch",
+    "provider_credit_conflict",
 }
-_HYDRATION_EVENT_KINDS = {"accepted", "coalesced", "dropped", "started", "succeeded", "failed"}
+_HYDRATION_EVENT_KINDS = {
+    "accepted",
+    "coalesced",
+    "dropped",
+    "started",
+    "succeeded",
+    "failed",
+}
 
 
 def _configure_export() -> bool:
@@ -67,7 +110,18 @@ def _configure_export() -> bool:
         return False
     # SDK config/data paths are fresh and empty; never discover local credentials.
     with TemporaryDirectory(prefix="lumiere-telemetry-") as directory:
-        logfire.configure(send_to_logfire=False, console=False, service_name="Lumiere", config_dir=directory, data_dir=directory, inspect_arguments=False, add_baggage_to_attributes=False, metrics=False, distributed_tracing=False, additional_span_processors=[BatchSpanProcessor(OTLPSpanExporter())])
+        logfire.configure(
+            send_to_logfire=False,
+            console=False,
+            service_name="Lumiere",
+            config_dir=directory,
+            data_dir=directory,
+            inspect_arguments=False,
+            add_baggage_to_attributes=False,
+            metrics=False,
+            distributed_tracing=False,
+            additional_span_processors=[BatchSpanProcessor(OTLPSpanExporter())],
+        )
     return True
 
 
@@ -114,15 +168,24 @@ class ObservedSearch:
     def __init__(self, inner: PeopleSearch) -> None:
         self.inner = inner
 
-    async def execute(self, raw_query: str, context: GuestContext) -> SearchPeopleResult:
+    async def execute(
+        self, raw_query: str, context: GuestContext
+    ) -> SearchPeopleResult:
         with safe_span("people.search") as attributes:
             try:
                 result = await self.inner.execute(raw_query, context)
-                attributes.update(selected_count=len(result.people), quota_outcome="admitted")
+                attributes.update(
+                    selected_count=len(result.people), quota_outcome="admitted"
+                )
                 return result
             except SearchFailed as error:
-                category = error.category if error.category in _CATEGORIES else "internal"
-                attributes.update(failure_category=category, quota_outcome="rejected" if category == "quota" else "failed")
+                category = (
+                    error.category if error.category in _CATEGORIES else "internal"
+                )
+                attributes.update(
+                    failure_category=category,
+                    quota_outcome="rejected" if category == "quota" else "failed",
+                )
                 raise
 
 
@@ -130,15 +193,24 @@ class ObservedMoviesSearch:
     def __init__(self, inner: MoviesSearch) -> None:
         self.inner = inner
 
-    async def execute(self, raw_query: str, context: GuestContext) -> SearchMoviesResult:
+    async def execute(
+        self, raw_query: str, context: GuestContext
+    ) -> SearchMoviesResult:
         with safe_span("movies.search") as attributes:
             try:
                 result = await self.inner.execute(raw_query, context)
-                attributes.update(selected_count=len(result.movies), quota_outcome="admitted")
+                attributes.update(
+                    selected_count=len(result.movies), quota_outcome="admitted"
+                )
                 return result
             except SearchFailed as error:
-                category = error.category if error.category in _CATEGORIES else "internal"
-                attributes.update(failure_category=category, quota_outcome="rejected" if category == "quota" else "failed")
+                category = (
+                    error.category if error.category in _CATEGORIES else "internal"
+                )
+                attributes.update(
+                    failure_category=category,
+                    quota_outcome="rejected" if category == "quota" else "failed",
+                )
                 raise
 
 
@@ -174,9 +246,17 @@ class HttpTelemetry:
             "/api/v1/profile": "http.profile.get",
         }.get(scope["path"], "http.other")
         if scope["path"] == "/api/v1/following":
-            name = {"GET": "http.following.list", "POST": "http.following.follow", "DELETE": "http.following.unfollow"}.get(scope["method"], "http.other")
+            name = {
+                "GET": "http.following.list",
+                "POST": "http.following.follow",
+                "DELETE": "http.following.unfollow",
+            }.get(scope["method"], "http.other")
         if scope["path"] == "/api/v1/watchlist":
-            name = {"POST": "http.watchlist.save", "DELETE": "http.watchlist.remove", "PATCH": "http.watchlist.set_seen"}.get(scope["method"], "http.other")
+            name = {
+                "POST": "http.watchlist.save",
+                "DELETE": "http.watchlist.remove",
+                "PATCH": "http.watchlist.set_seen",
+            }.get(scope["method"], "http.other")
         with safe_span(name) as attributes:
             attributes["correlation_id"] = str(uuid4())
 
@@ -188,7 +268,9 @@ class HttpTelemetry:
             await self.app(scope, receive, sanitized_send)
             category = scope.get("state", {}).get("failure_category")
             if category:
-                attributes["failure_category"] = category if category in _CATEGORIES else "internal"
+                attributes["failure_category"] = (
+                    category if category in _CATEGORIES else "internal"
+                )
 
 
 def instrument_http(app: FastAPI) -> None:
@@ -218,13 +300,27 @@ class ObservedTransport(httpx.AsyncBaseTransport):
 def instrument_database(engine: Engine) -> None:
     spans: dict[int, Any] = {}
 
-    def before(connection: Connection, cursor: object, statement: str, parameters: object, context: ExecutionContext, executemany: bool) -> None:
+    def before(
+        connection: Connection,
+        cursor: object,
+        statement: str,
+        parameters: object,
+        context: ExecutionContext,
+        executemany: bool,
+    ) -> None:
         manager = safe_span("database.query")
         attributes = manager.__enter__()
         attributes["db.query.text"] = statement
         spans[id(context)] = manager
 
-    def after(connection: Connection, cursor: object, statement: str, parameters: object, context: ExecutionContext, executemany: bool) -> None:
+    def after(
+        connection: Connection,
+        cursor: object,
+        statement: str,
+        parameters: object,
+        context: ExecutionContext,
+        executemany: bool,
+    ) -> None:
         manager = spans.pop(id(context), None)
         if manager is not None:
             manager.__exit__(None, None, None)
@@ -241,7 +337,13 @@ def instrument_database(engine: Engine) -> None:
 
 def _record_write(span: str, event: WriteEvent) -> None:
     with safe_span(span) as attributes:
-        attributes.update(event_kind=event.kind, outstanding=event.outstanding, in_flight=event.in_flight, attempt=event.attempt, duration_ms=event.duration_ms)
+        attributes.update(
+            event_kind=event.kind,
+            outstanding=event.outstanding,
+            in_flight=event.in_flight,
+            attempt=event.attempt,
+            duration_ms=event.duration_ms,
+        )
 
 
 def record_people_write(event: PeopleWriteEvent) -> None:
@@ -256,15 +358,21 @@ class ObservedListTimeline:
     def __init__(self, inner: ListTimelinePort) -> None:
         self.inner = inner
 
-    async def execute(self, request: TimelineRequest, context: GuestContext) -> TimelinePage:
-        with safe_span('timeline.list') as attributes:
+    async def execute(
+        self, request: TimelineRequest, context: GuestContext
+    ) -> TimelinePage:
+        with safe_span("timeline.list") as attributes:
             try:
                 return await self.inner.execute(request, context)
             except TimelineFailed as error:
-                attributes['failure_category'] = error.category if error.category in TIMELINE_FAILURE_CATEGORIES else 'internal'
+                attributes["failure_category"] = (
+                    error.category
+                    if error.category in TIMELINE_FAILURE_CATEGORIES
+                    else "internal"
+                )
                 raise
             except TimeoutError:
-                attributes['failure_category'] = 'deadline'
+                attributes["failure_category"] = "deadline"
                 raise
 
 
@@ -273,14 +381,16 @@ class ObservedListFollowing:
         self.inner = inner
 
     async def execute(self, context: GuestContext) -> FollowingSnapshot:
-        with safe_span('following.list') as attributes:
+        with safe_span("following.list") as attributes:
             try:
                 return await self.inner.execute(context)
             except (FollowingFailed, SearchFailed) as error:
-                attributes['failure_category'] = error.category if error.category in _CATEGORIES else 'internal'
+                attributes["failure_category"] = (
+                    error.category if error.category in _CATEGORIES else "internal"
+                )
                 raise
             except TimeoutError:
-                attributes['failure_category'] = 'deadline'
+                attributes["failure_category"] = "deadline"
                 raise
 
 
@@ -288,15 +398,19 @@ class ObservedFollowPerson:
     def __init__(self, inner: FollowPersonPort) -> None:
         self.inner = inner
 
-    async def execute(self, identity: PersonIdentity, context: GuestContext) -> FollowingSnapshot:
-        with safe_span('following.follow') as attributes:
+    async def execute(
+        self, identity: PersonIdentity, context: GuestContext
+    ) -> FollowingSnapshot:
+        with safe_span("following.follow") as attributes:
             try:
                 return await self.inner.execute(identity, context)
             except (FollowingFailed, SearchFailed) as error:
-                attributes['failure_category'] = error.category if error.category in _CATEGORIES else 'internal'
+                attributes["failure_category"] = (
+                    error.category if error.category in _CATEGORIES else "internal"
+                )
                 raise
             except TimeoutError:
-                attributes['failure_category'] = 'deadline'
+                attributes["failure_category"] = "deadline"
                 raise
 
 
@@ -305,31 +419,36 @@ class ObservedUnfollowPerson:
         self.inner = inner
 
     async def execute(self, identity: PersonIdentity, context: GuestContext) -> None:
-        with safe_span('following.unfollow') as attributes:
+        with safe_span("following.unfollow") as attributes:
             try:
                 await self.inner.execute(identity, context)
             except (FollowingFailed, SearchFailed) as error:
-                attributes['failure_category'] = error.category if error.category in _CATEGORIES else 'internal'
+                attributes["failure_category"] = (
+                    error.category if error.category in _CATEGORIES else "internal"
+                )
                 raise
             except TimeoutError:
-                attributes['failure_category'] = 'deadline'
+                attributes["failure_category"] = "deadline"
                 raise
-
 
 
 class ObservedSaveMovie:
     def __init__(self, inner: SaveMoviePort) -> None:
         self.inner = inner
 
-    async def execute(self, identity: MovieIdentity, seen: bool, context: GuestContext) -> WatchlistSnapshot:
-        with safe_span('watchlist.save') as attributes:
+    async def execute(
+        self, identity: MovieIdentity, seen: bool, context: GuestContext
+    ) -> WatchlistSnapshot:
+        with safe_span("watchlist.save") as attributes:
             try:
                 return await self.inner.execute(identity, seen, context)
             except (WatchlistFailed, SearchFailed) as error:
-                attributes['failure_category'] = error.category if error.category in _CATEGORIES else 'internal'
+                attributes["failure_category"] = (
+                    error.category if error.category in _CATEGORIES else "internal"
+                )
                 raise
             except TimeoutError:
-                attributes['failure_category'] = 'deadline'
+                attributes["failure_category"] = "deadline"
                 raise
 
 
@@ -338,14 +457,16 @@ class ObservedRemoveMovie:
         self.inner = inner
 
     async def execute(self, identity: MovieIdentity, context: GuestContext) -> None:
-        with safe_span('watchlist.remove') as attributes:
+        with safe_span("watchlist.remove") as attributes:
             try:
                 await self.inner.execute(identity, context)
             except (WatchlistFailed, SearchFailed) as error:
-                attributes['failure_category'] = error.category if error.category in _CATEGORIES else 'internal'
+                attributes["failure_category"] = (
+                    error.category if error.category in _CATEGORIES else "internal"
+                )
                 raise
             except TimeoutError:
-                attributes['failure_category'] = 'deadline'
+                attributes["failure_category"] = "deadline"
                 raise
 
 
@@ -353,15 +474,19 @@ class ObservedSetMovieSeen:
     def __init__(self, inner: SetMovieSeenPort) -> None:
         self.inner = inner
 
-    async def execute(self, identity: MovieIdentity, seen: bool, context: GuestContext) -> None:
-        with safe_span('watchlist.set_seen') as attributes:
+    async def execute(
+        self, identity: MovieIdentity, seen: bool, context: GuestContext
+    ) -> None:
+        with safe_span("watchlist.set_seen") as attributes:
             try:
                 await self.inner.execute(identity, seen, context)
             except (WatchlistFailed, SearchFailed) as error:
-                attributes['failure_category'] = error.category if error.category in _CATEGORIES else 'internal'
+                attributes["failure_category"] = (
+                    error.category if error.category in _CATEGORIES else "internal"
+                )
                 raise
             except TimeoutError:
-                attributes['failure_category'] = 'deadline'
+                attributes["failure_category"] = "deadline"
                 raise
 
 
@@ -370,21 +495,25 @@ class ObservedGetProfile:
         self.inner = inner
 
     async def execute(self, context: GuestContext) -> ProfileSnapshot:
-        with safe_span('profile.get') as attributes:
+        with safe_span("profile.get") as attributes:
             try:
                 return await self.inner.execute(context)
             except (FollowingFailed, WatchlistFailed, SearchFailed) as error:
-                attributes['failure_category'] = error.category if error.category in _CATEGORIES else 'internal'
+                attributes["failure_category"] = (
+                    error.category if error.category in _CATEGORIES else "internal"
+                )
                 raise
             except TimeoutError:
-                attributes['failure_category'] = 'deadline'
+                attributes["failure_category"] = "deadline"
                 raise
 
 
 def record_hydration(event: HydrationEvent) -> None:
     with safe_span("filmography.queue") as attributes:
         attributes.update(
-            event_kind=event.kind if event.kind in _HYDRATION_EVENT_KINDS else "internal",
+            event_kind=event.kind
+            if event.kind in _HYDRATION_EVENT_KINDS
+            else "internal",
             outstanding=event.outstanding,
             in_flight=event.in_flight,
             attempt=event.attempt,
@@ -402,7 +531,11 @@ class ObservedFilmographyCatalog:
                 return await self.inner.fetch(identity)
             except HydrationFailed as error:
                 category = error.category
-                attributes["failure_category"] = category if category in _HYDRATION_PROVIDER_CATEGORIES else "internal"
+                attributes["failure_category"] = (
+                    category
+                    if category in _HYDRATION_PROVIDER_CATEGORIES
+                    else "internal"
+                )
                 raise
 
 
@@ -413,10 +546,22 @@ class ObservedHydrateFilmography(HydrateFilmography):
             try:
                 await super().execute(identity, context)
             except SearchFailed as error:
-                category = error.category if error.category in {"quota", "storage"} else "internal"
-                attributes.update(failure_category=category, quota_outcome="rejected" if category == "quota" else "failed")
+                category = (
+                    error.category
+                    if error.category in {"quota", "storage"}
+                    else "internal"
+                )
+                attributes.update(
+                    failure_category=category,
+                    quota_outcome="rejected" if category == "quota" else "failed",
+                )
                 raise
             except HydrationFailed as error:
                 category = error.category
-                attributes["failure_category"] = category if category == "storage" or category in _HYDRATION_PROVIDER_CATEGORIES else "internal"
+                attributes["failure_category"] = (
+                    category
+                    if category == "storage"
+                    or category in _HYDRATION_PROVIDER_CATEGORIES
+                    else "internal"
+                )
                 raise

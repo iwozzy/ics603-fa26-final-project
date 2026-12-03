@@ -22,14 +22,23 @@ from tests.fakes.search import FakeCatalog, FakePeopleQueue
 
 
 async def test_movie_runtime_shares_admission_and_client() -> None:
-    settings = Settings.model_construct(_fields_set=None, database_url=SecretStr('postgresql+psycopg://unused@127.0.0.1:1/unused'), tmdb_access_token=SecretStr('synthetic'), ip_hash_key=SecretStr('synthetic'), **{name: 100 for name in UsagePolicy.__dataclass_fields__})
+    settings = Settings.model_construct(
+        _fields_set=None,
+        database_url=SecretStr("postgresql+psycopg://unused@127.0.0.1:1/unused"),
+        tmdb_access_token=SecretStr("synthetic"),
+        ip_hash_key=SecretStr("synthetic"),
+        **{name: 100 for name in UsagePolicy.__dataclass_fields__},
+    )
     container = bootstrap.build_container(settings)
     try:
         movies = container.services.search_movies.inner  # type: ignore[attr-defined]
         people = container.services.search_people.inner  # type: ignore[attr-defined]
         assert movies.admission is people.admission is container.admission
         assert movies.catalog.client is people.catalog.client is container.client
-        assert container.filmography_hydrator.hydrate.dispatch._admission is container.admission
+        assert (
+            container.filmography_hydrator.hydrate.dispatch._admission
+            is container.admission
+        )
     finally:
         await container.close()
 
@@ -39,19 +48,29 @@ async def test_people_movies_and_hydration_share_allowance() -> None:
     policy = replace(UsagePolicy(*(100 for _ in range(10))), global_provider_total=3)
     admission = UsageAdmissionService(access, policy)
     await admission.start(clock.now())
-    context = GuestContext(uuid4(), 'synthetic')
+    context = GuestContext(uuid4(), "synthetic")
     catalog = FakeMovieCatalog()
     try:
-        await SearchPeople(FakeCatalog(), admission, clock, FakePeopleQueue()).execute('People', context)
-        await SearchMovies(catalog, admission, clock, FakeMoviesQueue()).execute('Movie', context)
+        await SearchPeople(FakeCatalog(), admission, clock, FakePeopleQueue()).execute(
+            "People", context
+        )
+        await SearchMovies(catalog, admission, clock, FakeMoviesQueue()).execute(
+            "Movie", context
+        )
         identity = PersonIdentity(CatalogProvider.TMDB, 1)
+
         async def hydration():
-            return PersonFilmography(FilmographyPerson(identity, 'Person', None), ())
+            return PersonFilmography(FilmographyPerson(identity, "Person", None), ())
+
         await ProviderDispatch(admission, clock).run(context, hydration)
-        with pytest.raises(SearchFailed, match='quota'):
-            await SearchMovies(catalog, admission, clock, FakeMoviesQueue()).execute('Rejected', context)
-        assert catalog.queries == ['Movie']
+        with pytest.raises(SearchFailed, match="quota"):
+            await SearchMovies(catalog, admission, clock, FakeMoviesQueue()).execute(
+                "Rejected", context
+            )
+        assert catalog.queries == ["Movie"]
         await admission.drain()
-        assert access.counts[CounterKey('global', 'all', 'people_provider', 'total')] == 3
+        assert (
+            access.counts[CounterKey("global", "all", "people_provider", "total")] == 3
+        )
     finally:
         await admission.close()

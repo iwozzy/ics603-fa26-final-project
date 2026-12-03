@@ -2,9 +2,9 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Literal, TypeGuard
 
-type TimelineDirection = Literal['older', 'newer']
-type TimelineMode = Literal['initial', 'older', 'newer', 'future_boundary', 'anchored']
-type TimelineCursorKind = Literal['row', 'future_boundary']
+type TimelineDirection = Literal["older", "newer"]
+type TimelineMode = Literal["initial", "older", "newer", "future_boundary", "anchored"]
+type TimelineCursorKind = Literal["row", "future_boundary"]
 
 MAX_MOVIE_ID = 9007199254740991
 

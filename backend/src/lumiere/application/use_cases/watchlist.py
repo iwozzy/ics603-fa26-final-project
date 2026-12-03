@@ -8,26 +8,33 @@ GUEST_WATCHLIST_LIMIT = 10
 
 
 def valid_identity(identity: MovieIdentity) -> bool:
-    return (identity.provider == CatalogProvider.TMDB
-            and type(identity.provider_id) is int
-            and 1 <= identity.provider_id <= MAX_PROVIDER_ID)
+    return (
+        identity.provider == CatalogProvider.TMDB
+        and type(identity.provider_id) is int
+        and 1 <= identity.provider_id <= MAX_PROVIDER_ID
+    )
 
 
 class SaveMovie:
     def __init__(self, factory: WatchlistUnitOfWorkFactory) -> None:
         self.factory = factory
 
-    async def execute(self, identity: MovieIdentity, seen: bool, context: GuestContext) -> WatchlistSnapshot:
+    async def execute(
+        self, identity: MovieIdentity, seen: bool, context: GuestContext
+    ) -> WatchlistSnapshot:
         if not valid_identity(identity) or type(seen) is not bool:
-            raise WatchlistFailed('invalid_identity')
+            raise WatchlistFailed("invalid_identity")
         async with self.factory() as uow:
             if not await uow.watchlist.lock_profile(context.profile_id):
-                raise WatchlistFailed('session')
+                raise WatchlistFailed("session")
             if not await uow.watchlist.add(context.profile_id, identity, seen):
-                raise WatchlistFailed('missing_movie')
-            snapshot = WatchlistSnapshot(await uow.watchlist.list_movies(context.profile_id), GUEST_WATCHLIST_LIMIT)
+                raise WatchlistFailed("missing_movie")
+            snapshot = WatchlistSnapshot(
+                await uow.watchlist.list_movies(context.profile_id),
+                GUEST_WATCHLIST_LIMIT,
+            )
             if len(snapshot.movies) > GUEST_WATCHLIST_LIMIT:
-                raise WatchlistFailed('watchlist_limit')
+                raise WatchlistFailed("watchlist_limit")
             await uow.commit()
             return snapshot
 
@@ -38,7 +45,7 @@ class RemoveMovie:
 
     async def execute(self, identity: MovieIdentity, context: GuestContext) -> None:
         if not valid_identity(identity):
-            raise WatchlistFailed('invalid_identity')
+            raise WatchlistFailed("invalid_identity")
         # Removal cannot exceed the cap, so no profile lock: one idempotent statement.
         async with self.factory() as uow:
             await uow.watchlist.remove(context.profile_id, identity)
@@ -49,9 +56,11 @@ class SetMovieSeen:
     def __init__(self, factory: WatchlistUnitOfWorkFactory) -> None:
         self.factory = factory
 
-    async def execute(self, identity: MovieIdentity, seen: bool, context: GuestContext) -> None:
+    async def execute(
+        self, identity: MovieIdentity, seen: bool, context: GuestContext
+    ) -> None:
         if not valid_identity(identity) or type(seen) is not bool:
-            raise WatchlistFailed('invalid_identity')
+            raise WatchlistFailed("invalid_identity")
         # Never inserts, so no profile lock: one idempotent statement.
         async with self.factory() as uow:
             await uow.watchlist.set_seen(context.profile_id, identity, seen)

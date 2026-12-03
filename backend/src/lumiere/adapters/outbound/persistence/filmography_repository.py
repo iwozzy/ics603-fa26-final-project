@@ -56,27 +56,35 @@ class PostgresFilmographyRepository:
         if identity.provider != CatalogProvider.TMDB:
             raise ValueError("unsupported provider")
         return await self.session.scalar(
-            select(PersonRow.tmdb_last_movies_hydration).where(PersonRow.tmdb_id == identity.provider_id)
+            select(PersonRow.tmdb_last_movies_hydration).where(
+                PersonRow.tmdb_id == identity.provider_id
+            )
         )
 
     async def upsert(self, payload: PersonFilmography) -> None:
         person = payload.person
         if person.identity.provider != CatalogProvider.TMDB:
             raise ValueError("unsupported provider")
-        statement = insert(PersonRow).inline().values(
-            tmdb_id=person.identity.provider_id,
-            name=person.name,
-            known_for_department=person.known_for_department,
-            tmdb_last_movies_hydration=func.now(),
+        statement = (
+            insert(PersonRow)
+            .inline()
+            .values(
+                tmdb_id=person.identity.provider_id,
+                name=person.name,
+                known_for_department=person.known_for_department,
+                tmdb_last_movies_hydration=func.now(),
+            )
         )
-        await self.session.execute(statement.on_conflict_do_update(
-            index_elements=[PersonRow.tmdb_id],
-            set_={
-                "name": statement.excluded.name,
-                "known_for_department": statement.excluded.known_for_department,
-                "tmdb_last_movies_hydration": statement.excluded.tmdb_last_movies_hydration,
-            },
-        ))
+        await self.session.execute(
+            statement.on_conflict_do_update(
+                index_elements=[PersonRow.tmdb_id],
+                set_={
+                    "name": statement.excluded.name,
+                    "known_for_department": statement.excluded.known_for_department,
+                    "tmdb_last_movies_hydration": statement.excluded.tmdb_last_movies_hydration,
+                },
+            )
+        )
         if not payload.credits:
             return
 
@@ -87,26 +95,36 @@ class PostgresFilmographyRepository:
             movies.setdefault(credit.movie_provider_id, credit)
             credits.setdefault(credit.provider_credit_id, credit)
 
-        await self.session.execute(_UPSERT_MOVIES, {"movies": [
+        await self.session.execute(
+            _UPSERT_MOVIES,
             {
-                "tmdb_id": movie.movie_provider_id,
-                "title": movie.title,
-                "overview": movie.overview,
-                "tmdb_poster_path": movie.poster_path,
-                "release_date": movie.release_date.isoformat(),
-            }
-            for movie in movies.values()
-        ]})
-        await self.session.execute(_UPSERT_CREDITS, {"credits": [
+                "movies": [
+                    {
+                        "tmdb_id": movie.movie_provider_id,
+                        "title": movie.title,
+                        "overview": movie.overview,
+                        "tmdb_poster_path": movie.poster_path,
+                        "release_date": movie.release_date.isoformat(),
+                    }
+                    for movie in movies.values()
+                ]
+            },
+        )
+        await self.session.execute(
+            _UPSERT_CREDITS,
             {
-                "tmdb_id": credit.provider_credit_id,
-                "movie_tmdb_id": credit.movie_provider_id,
-                "person_tmdb_id": credit.person_provider_id,
-                "credit_type": credit.credit_type,
-                "credit_character": credit.character,
-                "credit_order": credit.order,
-                "credit_department": credit.department,
-                "credit_job": credit.job,
-            }
-            for credit in credits.values()
-        ]})
+                "credits": [
+                    {
+                        "tmdb_id": credit.provider_credit_id,
+                        "movie_tmdb_id": credit.movie_provider_id,
+                        "person_tmdb_id": credit.person_provider_id,
+                        "credit_type": credit.credit_type,
+                        "credit_character": credit.character,
+                        "credit_order": credit.order,
+                        "credit_department": credit.department,
+                        "credit_job": credit.job,
+                    }
+                    for credit in credits.values()
+                ]
+            },
+        )

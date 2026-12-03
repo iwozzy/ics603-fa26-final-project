@@ -14,9 +14,12 @@ def identity(number: int) -> PersonIdentity:
 
 
 async def test_duplicate_enqueue_keeps_first_requester_through_retry() -> None:
-    first_guest, second_guest = GuestContext(uuid4(), 'first-ip'), GuestContext(uuid4(), 'second-ip')
+    first_guest, second_guest = (
+        GuestContext(uuid4(), "first-ip"),
+        GuestContext(uuid4(), "second-ip"),
+    )
     env = setup()
-    env.catalog.errors.append(HydrationFailed('provider_transport', retryable=True))
+    env.catalog.errors.append(HydrationFailed("provider_transport", retryable=True))
     hydrator = FilmographyHydrator(env.hydrate)
     hydrator.start()
     try:
@@ -38,7 +41,7 @@ async def test_duplicate_enqueue_keeps_first_requester_through_retry() -> None:
 
 
 async def test_queue_caps_distinct_outstanding_including_open_transactions() -> None:
-    guest = GuestContext(uuid4(), 'synthetic-ip')
+    guest = GuestContext(uuid4(), "synthetic-ip")
     env = setup()
     env.store.allow_read.clear()
     hydrator = FilmographyHydrator(env.hydrate, shutdown_timeout=0.01)

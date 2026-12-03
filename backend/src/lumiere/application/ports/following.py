@@ -13,6 +13,7 @@ class FollowingRepository(Protocol):
     async def add(self, profile_id: UUID, identity: PersonIdentity) -> bool:
         """Ensure membership; return whether the local person exists, including on repeats."""
         ...
+
     async def list_people(self, profile_id: UUID) -> tuple[PersonSummary, ...]: ...
 
 
@@ -20,8 +21,12 @@ class FollowingUnitOfWork(Protocol):
     follows: FollowingRepository
 
     async def __aenter__(self) -> Self: ...
-    async def __aexit__(self, exc_type: type[BaseException] | None,
-                        exc: BaseException | None, tb: TracebackType | None) -> None: ...
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None: ...
     async def commit(self) -> None: ...
     async def rollback(self) -> None: ...
 
@@ -31,7 +36,9 @@ class FollowingUnitOfWorkFactory(Protocol):
 
 
 class FollowPersonPort(Protocol):
-    async def execute(self, identity: PersonIdentity, context: GuestContext) -> FollowingSnapshot: ...
+    async def execute(
+        self, identity: PersonIdentity, context: GuestContext
+    ) -> FollowingSnapshot: ...
 
 
 class ListFollowingPort(Protocol):
@@ -39,4 +46,6 @@ class ListFollowingPort(Protocol):
 
 
 class UnfollowPersonPort(Protocol):
-    async def execute(self, identity: PersonIdentity, context: GuestContext) -> None: ...
+    async def execute(
+        self, identity: PersonIdentity, context: GuestContext
+    ) -> None: ...

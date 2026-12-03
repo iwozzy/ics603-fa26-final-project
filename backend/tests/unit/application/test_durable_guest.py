@@ -25,13 +25,17 @@ async def test_returning_guest_keeps_profile_and_cookie(days: int) -> None:
     assert returning.proof == first.proof
     assert returning.context.profile_id == first.context.profile_id
     assert returning.context.ip_key == "ip-b"
-    assert (await service.resolve(first.proof, "ip-c", later)).profile_id == first.context.profile_id
+    assert (
+        await service.resolve(first.proof, "ip-c", later)
+    ).profile_id == first.context.profile_id
 
 
 async def test_identity_resolution_does_not_require_bootstrap_after_48_hours() -> None:
     access = MemoryAccess()
     first = await GuestIdentityService(access, POLICY).bootstrap(None, "ip-a", NOW)
-    returning = await GuestIdentityService(access, POLICY).resolve(first.proof, "ip-b", NOW + timedelta(days=2))
+    returning = await GuestIdentityService(access, POLICY).resolve(
+        first.proof, "ip-b", NOW + timedelta(days=2)
+    )
     assert returning.profile_id == first.context.profile_id
     assert returning.ip_key == "ip-b"
 
@@ -49,4 +53,11 @@ async def test_cookie_renewal_does_not_reset_guest_total_budget() -> None:
     with pytest.raises(SearchFailed, match="quota"):
         await admission.admit_and_charge(returning.context, later)
     await admission.close()
-    assert access.counts[CounterKey("guest", str(first.context.profile_id), "people_provider", "total")] == 1
+    assert (
+        access.counts[
+            CounterKey(
+                "guest", str(first.context.profile_id), "people_provider", "total"
+            )
+        ]
+        == 1
+    )

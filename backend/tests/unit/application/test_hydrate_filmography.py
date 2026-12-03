@@ -21,7 +21,7 @@ from tests.fakes.hydration import (
 )
 
 IDENTITY = PersonIdentity(CatalogProvider.TMDB, 4139)
-GUEST = GuestContext(uuid4(), 'synthetic-ip')
+GUEST = GuestContext(uuid4(), "synthetic-ip")
 
 
 @dataclass
@@ -45,22 +45,34 @@ def setup(*, timeout: float = 5) -> Setup:
 
     catalog = CatalogWithoutTransaction()
     admission = RecordingAdmission()
-    hydrate = HydrateFilmography(store, catalog, ProviderDispatch(admission, clock), clock,
-                                attempt_timeout=timeout)
+    hydrate = HydrateFilmography(
+        store,
+        catalog,
+        ProviderDispatch(admission, clock),
+        clock,
+        attempt_timeout=timeout,
+    )
     return Setup(clock, store, catalog, admission, hydrate)
 
 
-@pytest.mark.parametrize(('age', 'eligible'), [
-    ('missing', True),
-    (None, True),
-    (timedelta(hours=24), True),
-    (timedelta(hours=24) - timedelta(microseconds=1), False),
-    (-timedelta(days=1), False),
-])
-async def test_freshness_edge_precedes_admission(age: str | timedelta | None, eligible: bool) -> None:
+@pytest.mark.parametrize(
+    ("age", "eligible"),
+    [
+        ("missing", True),
+        (None, True),
+        (timedelta(hours=24), True),
+        (timedelta(hours=24) - timedelta(microseconds=1), False),
+        (-timedelta(days=1), False),
+    ],
+)
+async def test_freshness_edge_precedes_admission(
+    age: str | timedelta | None, eligible: bool
+) -> None:
     env = setup()
-    if age != 'missing':
-        env.store.timestamps[IDENTITY] = env.clock.now() - age if isinstance(age, timedelta) else None
+    if age != "missing":
+        env.store.timestamps[IDENTITY] = (
+            env.clock.now() - age if isinstance(age, timedelta) else None
+        )
 
     await env.hydrate.execute(IDENTITY, GUEST)
 
@@ -77,7 +89,7 @@ async def test_freshness_edge_precedes_admission(age: str | timedelta | None, el
 
 async def test_provider_retry_rechecks_freshness_in_a_closed_read_transaction() -> None:
     env = setup()
-    env.catalog.errors.append(HydrationFailed('provider_transport', retryable=True))
+    env.catalog.errors.append(HydrationFailed("provider_transport", retryable=True))
     task = asyncio.create_task(env.hydrate.execute(IDENTITY, GUEST))
     await env.catalog.fetching.wait()
     assert len(env.store.transactions) == 1
@@ -96,8 +108,10 @@ async def test_provider_retry_rechecks_freshness_in_a_closed_read_transaction() 
     assert not env.store.writes
 
 
-@pytest.mark.parametrize('retryable_error', ['provider_transport', 'provider_status'])
-async def test_provider_retries_end_after_three_charged_attempts(retryable_error: str) -> None:
+@pytest.mark.parametrize("retryable_error", ["provider_transport", "provider_status"])
+async def test_provider_retries_end_after_three_charged_attempts(
+    retryable_error: str,
+) -> None:
     env = setup()
     env.catalog.errors.extend([HydrationFailed(retryable_error, retryable=True)] * 3)
     task = asyncio.create_task(env.hydrate.execute(IDENTITY, GUEST))
@@ -129,8 +143,12 @@ async def test_retry_in_cooldown_is_outside_provider_timeout() -> None:
     assert env.store.timestamps[IDENTITY] == env.clock.now()
 
 
-@pytest.mark.parametrize('category', ['provider_status', 'provider_response', 'provider_oversize'])
-async def test_terminal_provider_failure_never_retries_or_marks_fresh(category: str) -> None:
+@pytest.mark.parametrize(
+    "category", ["provider_status", "provider_response", "provider_oversize"]
+)
+async def test_terminal_provider_failure_never_retries_or_marks_fresh(
+    category: str,
+) -> None:
     env = setup()
     env.catalog.errors.append(HydrationFailed(category))
     with pytest.raises(HydrationFailed, match=category):
@@ -143,14 +161,14 @@ async def test_terminal_provider_failure_never_retries_or_marks_fresh(category: 
 async def test_accounting_rejection_never_dispatches_or_retries() -> None:
     env = setup()
     env.admission.reject = True
-    with pytest.raises(SearchFailed, match='quota'):
+    with pytest.raises(SearchFailed, match="quota"):
         await env.hydrate.execute(IDENTITY, GUEST)
     assert env.store.reads == [IDENTITY]
     assert not env.catalog.calls and not env.store.timestamps
     assert not env.admission.charged_contexts
 
 
-@pytest.mark.parametrize('failed_commits', [2, 3])
+@pytest.mark.parametrize("failed_commits", [2, 3])
 async def test_database_retries_reuse_payload(failed_commits: int) -> None:
     env = setup()
     env.store.fail_commits = failed_commits
@@ -161,7 +179,7 @@ async def test_database_retries_reuse_payload(failed_commits: int) -> None:
     await env.clock.advance(1)
 
     if failed_commits == 3:
-        with pytest.raises(HydrationFailed, match='storage'):
+        with pytest.raises(HydrationFailed, match="storage"):
             await asyncio.wait_for(task, 1)
         assert not env.store.stored and not env.store.timestamps
     else:
@@ -180,7 +198,7 @@ async def test_freshness_read_timeout_closes_the_transaction_without_charging() 
     env = setup(timeout=0.01)
     env.store.allow_read.clear()
 
-    with pytest.raises(HydrationFailed, match='storage'):
+    with pytest.raises(HydrationFailed, match="storage"):
         await asyncio.wait_for(env.hydrate.execute(IDENTITY, GUEST), 1)
 
     assert not env.store.active and not env.admission.charged_contexts

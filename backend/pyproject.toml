@@ -20,6 +20,10 @@ dev = [
     "ruff>=0.17.4",
     "sqlfluff>=4.5.0",
 ]
+evals = [
+    "pydantic-ai-slim[openai]>=2.77.0",
+    "pydantic-evals>=2.77.0",
+]
 
 [tool.uv]
 exclude-newer = "3 days"
@@ -28,6 +32,7 @@ exclude-newer = "3 days"
 preset = "strict"
 python-interpreter-path = ".venv/bin/python"
 search-path = ["src", "."]
+project-excludes = ["evals/**", "tests/unit/evals/**"]
 
 [tool.coverage.run]
 branch = true
@@ -65,3 +70,6 @@ name = "Framework-free core"
 type = "forbidden"
 source_modules = ["lumiere.domain", "lumiere.application"]
 forbidden_modules = ["fastapi", "pydantic", "pydantic_settings", "httpx", "sqlalchemy", "psycopg", "alembic", "logfire", "uvicorn"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/unit/evals/*.py" = ["E402"]

@@ -6,8 +6,12 @@ from lumiere.domain.people import SearchPeopleResult
 
 
 class PeopleSearch(Protocol):
-    async def execute(self, raw_query: str, context: GuestContext) -> SearchPeopleResult: ...
+    async def execute(
+        self, raw_query: str, context: GuestContext
+    ) -> SearchPeopleResult: ...
 
 
 class MoviesSearch(Protocol):
-    async def execute(self, raw_query: str, context: GuestContext) -> SearchMoviesResult: ...
+    async def execute(
+        self, raw_query: str, context: GuestContext
+    ) -> SearchMoviesResult: ...

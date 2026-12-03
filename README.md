@@ -2,6 +2,8 @@
 
 Search for movies by title, or actors, directors, and creative contributors. Submit with Enter or the search icon; typing never sends a request. Cast & Crew returns up to seven valid people from the provider’s first page in provider order, with up to three movie/TV recognition titles. Movies returns up to seven provider-ordered title matches with optional year, thumbnail poster, and a one-line overview; no details, Add/Seen, or Watchlist actions. Both tabs retain independent state across tab/sidebar visits, allow pending completion while hidden, and reset on reload.
 
+Movie-title model comparisons use separate [optional evaluation tooling](backend/evals/README.md), with offline tests and an explicit live baseline command.
+
 ## Local setup
 
 Use Python 3.13+, uv 0.13.7+, Node 24+, npm, Docker Compose with named build contexts, and a running Docker engine. The three projects have independent lockfiles; there is no root npm workspace.

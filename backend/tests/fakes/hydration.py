@@ -88,7 +88,7 @@ class ControlledFilmography:
         self.allow_read.set()
         self.allow_commit.set()
 
-    def __call__(self) -> 'FilmographyTransaction':
+    def __call__(self) -> "FilmographyTransaction":
         uow = FilmographyTransaction(self)
         self.transactions.append(uow)
         return uow
@@ -104,8 +104,12 @@ class FilmographyTransaction:
         self.store.active.add(self)
         return self
 
-    async def __aexit__(self, exc_type: type[BaseException] | None,
-                        exc: BaseException | None, tb: TracebackType | None) -> None:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
         await self.rollback()
         self.store.active.remove(self)
 
@@ -125,7 +129,7 @@ class FilmographyTransaction:
         await self.store.allow_commit.wait()
         if self.store.fail_commits:
             self.store.fail_commits -= 1
-            raise RuntimeError('synthetic commit failure')
+            raise RuntimeError("synthetic commit failure")
         identity = self._pending.person.identity
         self.store.stored[identity] = self._pending
         self.store.timestamps[identity] = self.store.clock.now()
@@ -151,10 +155,19 @@ class ControlledFilmographyCatalog:
         await self.allow_fetch.wait()
         if self.errors:
             raise self.errors.popleft()
-        return PersonFilmography(FilmographyPerson(identity, 'Synthetic Person', None), ())
+        return PersonFilmography(
+            FilmographyPerson(identity, "Synthetic Person", None), ()
+        )
 
 
 def controlled_hydrator(admission: UsageAdmission) -> FilmographyHydrator:
     clock = ControlledHydrationClock()
     dispatch = ProviderDispatch(admission, clock)
-    return FilmographyHydrator(HydrateFilmography(ControlledFilmography(clock), ControlledFilmographyCatalog(), dispatch, clock))
+    return FilmographyHydrator(
+        HydrateFilmography(
+            ControlledFilmography(clock),
+            ControlledFilmographyCatalog(),
+            dispatch,
+            clock,
+        )
+    )

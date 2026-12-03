@@ -19,8 +19,12 @@ class PostgresTimelineUnitOfWork(PostgresUnitOfWork):
         return self
 
     @override
-    async def __aexit__(self, exc_type: type[BaseException] | None,
-                        exc: BaseException | None, tb: TracebackType | None) -> None:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
         try:
             await super().__aexit__(exc_type, exc, tb)
         except SearchFailed as error:

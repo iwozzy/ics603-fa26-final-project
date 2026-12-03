@@ -35,12 +35,19 @@ class HeldClose(httpx.AsyncByteStream):
 
 
 def success(person_id: int) -> httpx.Response:
-    return httpx.Response(200, json={
-        "id": person_id, "name": "Synthetic Person", "movie_credits": {"cast": [], "crew": []},
-    })
+    return httpx.Response(
+        200,
+        json={
+            "id": person_id,
+            "name": "Synthetic Person",
+            "movie_credits": {"cast": [], "crew": []},
+        },
+    )
 
 
-async def test_receipt_blocks_dispatch_during_close_and_later_receipt_extends_it() -> None:
+async def test_receipt_blocks_dispatch_during_close_and_later_receipt_extends_it() -> (
+    None
+):
     clock, admission = ControlledHydrationClock(), RecordingAdmission()
     dispatch = ProviderDispatch(admission, clock)
     starts: list[tuple[str, float]] = []
@@ -55,17 +62,24 @@ async def test_receipt_blocks_dispatch_during_close_and_later_receipt_extends_it
             return httpx.Response(429, headers={"Retry-After": "95"}, stream=close)
         if path == "/3/person/2":
             await second_headers.wait()
-            return httpx.Response(429, headers={"Retry-After": "Thu, 26 Nov 2026 00:02:00 GMT"})
+            return httpx.Response(
+                429, headers={"Retry-After": "Thu, 26 Nov 2026 00:02:00 GMT"}
+            )
         return success(3)
 
-    async with httpx.AsyncClient(base_url="https://provider.test", transport=httpx.MockTransport(respond)) as client:
-        catalog = TMDBFilmographyCatalog(client, clock, on_throttle=dispatch.observe_throttle)
+    async with httpx.AsyncClient(
+        base_url="https://provider.test", transport=httpx.MockTransport(respond)
+    ) as client:
+        catalog = TMDBFilmographyCatalog(
+            client, clock, on_throttle=dispatch.observe_throttle
+        )
 
         async def fetch(person_id: int, context: GuestContext) -> PersonFilmography:
             identity = PersonIdentity(CatalogProvider.TMDB, person_id)
             return await dispatch.run(context, lambda: catalog.fetch(identity))
 
         async with asyncio.TaskGroup() as group:
+
             async def expect_throttle(person_id: int) -> None:
                 with pytest.raises(HydrationThrottled):
                     await fetch(person_id, GUEST)
@@ -105,11 +119,17 @@ async def test_interrupted_close_preserves_receipt_deadline(outcome: str) -> Non
             return httpx.Response(429, headers={"Retry-After": "95"}, stream=close)
         return success(2)
 
-    async with httpx.AsyncClient(base_url="https://provider.test", transport=httpx.MockTransport(respond)) as client:
-        catalog = TMDBFilmographyCatalog(client, clock, on_throttle=dispatch.observe_throttle)
+    async with httpx.AsyncClient(
+        base_url="https://provider.test", transport=httpx.MockTransport(respond)
+    ) as client:
+        catalog = TMDBFilmographyCatalog(
+            client, clock, on_throttle=dispatch.observe_throttle
+        )
         first_identity = PersonIdentity(CatalogProvider.TMDB, 1)
         second_identity = PersonIdentity(CatalogProvider.TMDB, 2)
-        first = asyncio.create_task(dispatch.run(GUEST, lambda: catalog.fetch(first_identity)))
+        first = asyncio.create_task(
+            dispatch.run(GUEST, lambda: catalog.fetch(first_identity))
+        )
         await asyncio.wait_for(close.started.wait(), 1)
         await clock.advance(15)
         if outcome == "failure":
@@ -125,11 +145,15 @@ async def test_interrupted_close_preserves_receipt_deadline(outcome: str) -> Non
                 await asyncio.wait_for(first, 0)
 
         async with asyncio.TaskGroup() as group:
-            second = group.create_task(dispatch.run(OTHER_GUEST, lambda: catalog.fetch(second_identity)))
+            second = group.create_task(
+                dispatch.run(OTHER_GUEST, lambda: catalog.fetch(second_identity))
+            )
             await clock.advance(79.75)
             assert starts == [("/3/person/1", 0)]
             assert admission.charged_contexts == [GUEST]
             await clock.advance(0.25)
-            assert (await asyncio.wait_for(second, 1)).person.identity == second_identity
+            assert (
+                await asyncio.wait_for(second, 1)
+            ).person.identity == second_identity
             assert starts == [("/3/person/1", 0), ("/3/person/2", 95)]
             assert admission.charged_contexts == [GUEST, OTHER_GUEST]

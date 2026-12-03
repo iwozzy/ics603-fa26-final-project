@@ -35,13 +35,18 @@ class CountedAccess(MemoryAccess):
         return super().__call__()
 
 
-def test_cache_retention_is_independent_of_elapsed_monotonic_time(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cache_retention_is_independent_of_elapsed_monotonic_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     elapsed = 0.0
     # Isolate module loading so any restored default clock captures this timer.
     with monkeypatch.context() as patch:
         patch.setattr("time.monotonic", lambda: elapsed)
         assert cache_module.__file__ is not None
-        cache_type = cast(type[GuestIdentityCache], run_path(cache_module.__file__)["GuestIdentityCache"])
+        cache_type = cast(
+            type[GuestIdentityCache],
+            run_path(cache_module.__file__)["GuestIdentityCache"],
+        )
     cache = cache_type()
     identity = StoredGuestIdentity(uuid4())
     cache.put(b"synthetic-digest", identity)
@@ -64,25 +69,33 @@ async def test_cold_worker_falls_back_once_then_uses_validated_session() -> None
     access = CountedAccess()
     first = await GuestIdentityService(access, POLICY).bootstrap(None, "ip-a", NOW)
     other_worker = GuestIdentityService(access, POLICY)
-    assert (await other_worker.resolve(first.proof, "ip-b", NOW)).profile_id == first.context.profile_id
+    assert (
+        await other_worker.resolve(first.proof, "ip-b", NOW)
+    ).profile_id == first.context.profile_id
     assert access.opens == 2
     assert (await other_worker.resolve(first.proof, "ip-c", NOW)).ip_key == "ip-c"
     assert access.opens == 2
 
 
-async def test_warm_session_resolves_during_storage_outage_but_miss_fails_closed() -> None:
+async def test_warm_session_resolves_during_storage_outage_but_miss_fails_closed() -> (
+    None
+):
     access = CountedAccess()
     service = GuestIdentityService(access, POLICY)
     first = await service.bootstrap(None, "ip-a", NOW)
     access.error = SearchFailed("storage")
-    assert (await service.resolve(first.proof, "ip-b", NOW)).profile_id == first.context.profile_id
+    assert (
+        await service.resolve(first.proof, "ip-b", NOW)
+    ).profile_id == first.context.profile_id
     with pytest.raises(SearchFailed, match="storage"):
         await service.resolve("synthetic-unknown-proof", "ip-b", NOW)
 
 
 async def test_warm_session_does_not_bypass_bootstrap_quota() -> None:
     access = CountedAccess()
-    service = GuestIdentityService(access, replace(POLICY, bootstrap_requests_per_ip_per_minute=1))
+    service = GuestIdentityService(
+        access, replace(POLICY, bootstrap_requests_per_ip_per_minute=1)
+    )
     first = await service.bootstrap(None, "ip-a", NOW)
     with pytest.raises(SearchFailed, match="bootstrap_quota"):
         await service.bootstrap(first.proof, "ip-a", NOW)
@@ -90,7 +103,9 @@ async def test_warm_session_does_not_bypass_bootstrap_quota() -> None:
 
 async def test_deleted_credential_stays_cached_until_eviction() -> None:
     access = CountedAccess()
-    service = GuestIdentityService(access, POLICY, cache=GuestIdentityCache(max_entries=1))
+    service = GuestIdentityService(
+        access, POLICY, cache=GuestIdentityCache(max_entries=1)
+    )
     first = await service.bootstrap(None, "ip-a", NOW)
     access.tokens.clear()
     later = NOW + timedelta(days=365)
@@ -139,7 +154,12 @@ async def test_failed_bootstrap_never_publishes_session_to_cache(failure: str) -
                 raise SearchFailed("storage")
 
         @override
-        async def __aexit__(self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None) -> None:
+        async def __aexit__(
+            self,
+            exc_type: type[BaseException] | None,
+            exc: BaseException | None,
+            tb: TracebackType | None,
+        ) -> None:
             await super().__aexit__(exc_type, exc, tb)
             if failure == "exit":
                 raise SearchFailed("storage")
@@ -157,7 +177,12 @@ async def test_failed_lookup_exit_does_not_warm_cache() -> None:
 
     class BrokenUow(MemoryUow):
         @override
-        async def __aexit__(self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None) -> None:
+        async def __aexit__(
+            self,
+            exc_type: type[BaseException] | None,
+            exc: BaseException | None,
+            tb: TracebackType | None,
+        ) -> None:
             await super().__aexit__(exc_type, exc, tb)
             raise SearchFailed("storage")
 
@@ -169,7 +194,9 @@ async def test_failed_lookup_exit_does_not_warm_cache() -> None:
 
 async def test_only_digests_and_stored_identity_are_cached() -> None:
     access, cache = MemoryAccess(), GuestIdentityCache()
-    first = await GuestIdentityService(access, POLICY, cache=cache).bootstrap(None, "ip-a", NOW)
+    first = await GuestIdentityService(access, POLICY, cache=cache).bootstrap(
+        None, "ip-a", NOW
+    )
     stored = cache.get(proof_digest(first.proof))
     assert stored is not None
     assert stored.profile_id == first.context.profile_id

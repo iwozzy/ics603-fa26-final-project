@@ -10,7 +10,9 @@ from lumiere.domain.access import CounterKey
 KEY = CounterKey("global", "all", "people_provider", "total")
 
 
-async def test_repository_does_not_commit(uows: Callable[[], PostgresAccessUnitOfWork]) -> None:
+async def test_repository_does_not_commit(
+    uows: Callable[[], PostgresAccessUnitOfWork],
+) -> None:
     async with uows() as uow:
         await uow.usage.lock_counters((KEY,))
         await uow.usage.add_counts({KEY: 2})
@@ -18,7 +20,9 @@ async def test_repository_does_not_commit(uows: Callable[[], PostgresAccessUnitO
         assert (await other.usage.lock_counters((KEY,)))[KEY] == 0
 
 
-async def test_uncommitted_exit_rolls_back(uows: Callable[[], PostgresAccessUnitOfWork]) -> None:
+async def test_uncommitted_exit_rolls_back(
+    uows: Callable[[], PostgresAccessUnitOfWork],
+) -> None:
     async with uows() as uow:
         await uow.usage.lock_counters((KEY,))
         await uow.usage.add_counts({KEY: 1})
@@ -33,16 +37,27 @@ async def test_uncommitted_exit_rolls_back(uows: Callable[[], PostgresAccessUnit
     async with uows() as uow:
         assert (await uow.usage.lock_counters((KEY,)))[KEY] == 1
         # Inspect the complete migrated schema.
-        tables = await uow.session.run_sync(lambda session: inspect(session.connection()).get_table_names())
+        tables = await uow.session.run_sync(
+            lambda session: inspect(session.connection()).get_table_names()
+        )
         tables = [table for table in tables if table != "alembic_version"]
         assert set(tables) == {
-            "guest_profiles", "guest_credentials", "usage_counters", "usage_flush_checkpoints",
-            "people", "follows", "movies", "credits", "watchlist",
+            "guest_profiles",
+            "guest_credentials",
+            "usage_counters",
+            "usage_flush_checkpoints",
+            "people",
+            "follows",
+            "movies",
+            "credits",
+            "watchlist",
         }
         assert set(Base.metadata.tables) == set(tables)
 
 
-async def test_cancellation_discards_connection_without_waiting_for_network_rollback(uows: Callable[[], PostgresAccessUnitOfWork], monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_cancellation_discards_connection_without_waiting_for_network_rollback(
+    uows: Callable[[], PostgresAccessUnitOfWork], monkeypatch: pytest.MonkeyPatch
+) -> None:
     import asyncio
 
     started = asyncio.Event()

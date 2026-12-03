@@ -15,5 +15,7 @@ class GetProfile:
         async with self.factory() as uow:
             people = await uow.follows.list_people(context.profile_id)
             movies = await uow.watchlist.list_movies(context.profile_id)
-        return ProfileSnapshot(FollowingSnapshot(people, GUEST_FOLLOW_LIMIT),
-                               WatchlistSnapshot(movies, GUEST_WATCHLIST_LIMIT))
+        return ProfileSnapshot(
+            FollowingSnapshot(people, GUEST_FOLLOW_LIMIT),
+            WatchlistSnapshot(movies, GUEST_WATCHLIST_LIMIT),
+        )

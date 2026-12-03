@@ -9,4 +9,6 @@ class PeopleCatalog(Protocol):
 
 
 class MovieCatalog(Protocol):
-    async def search_first_page(self, query: str) -> tuple[MovieSearchCandidate, ...]: ...
+    async def search_first_page(
+        self, query: str
+    ) -> tuple[MovieSearchCandidate, ...]: ...
