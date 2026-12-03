@@ -69,3 +69,25 @@ def test_dataset_symlink_escape(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     with pytest.raises(ValueError):
         harness.load_dataset("escape")
     reader.assert_not_called()
+
+
+@pytest.mark.parametrize("dataset_evaluators,case_evaluators", [
+    ([], []),
+    (["TitleRecall", "TitleRecall"], []),
+    (["TitleRecall"], ["TitleRecall"]),
+    ([{"LLMJudge": {"rubric": "synthetic judge"}}], []),
+    (["TitleRecall"], [{"LLMJudge": {"rubric": "synthetic judge"}}]),
+    (["EqualsExpected"], []),
+])
+def test_dataset_requires_exactly_one_recall_per_case(dataset_evaluators: list[object], case_evaluators: list[object], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(harness, "_DATASET_DIR", tmp_path)
+    (tmp_path / "unscored.yaml").write_text(json.dumps({"name": "unscored", "cases": [{"name": "one", "inputs": "note", "expected_output": ["Parasite"], "evaluators": case_evaluators}], "evaluators": dataset_evaluators}))
+    with pytest.raises(ValueError, match="TitleRecall"):
+        harness.load_dataset("unscored")
+
+
+def test_case_level_recall_is_valid(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(harness, "_DATASET_DIR", tmp_path)
+    (tmp_path / "scored.yaml").write_text(json.dumps({"name": "scored", "cases": [{"name": "one", "inputs": "note", "expected_output": ["Parasite"], "evaluators": ["TitleRecall"]}]}))
+    dataset = harness.load_dataset("scored")
+    assert isinstance(dataset.cases[0].evaluators[0], TitleRecall)

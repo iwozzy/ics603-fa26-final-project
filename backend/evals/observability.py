@@ -4,18 +4,18 @@ import os
 from tempfile import TemporaryDirectory
 
 import logfire
-from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
 
 def configure_observability() -> bool:
-    remote = bool(os.environ.get("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT") or os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"))
+    endpoint_configured = bool(os.environ.get("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT") or os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"))
+    remote = endpoint_configured and os.environ.get("OTEL_TRACES_EXPORTER", "").lower() in ("", "otlp")
     with TemporaryDirectory(prefix="lumiere-evals-") as directory:
         logfire.configure(
             service_name="lumiere-evals", send_to_logfire=False, console=False,
             config_dir=directory, data_dir=directory, inspect_arguments=False,
             add_baggage_to_attributes=False, metrics=False, distributed_tracing=False,
-            additional_span_processors=[BatchSpanProcessor(OTLPSpanExporter())] if remote else [],
+            # Logfire installs the standard OTLP processor from OTEL_* itself.
+            # Adding our own processor would export each span twice.
         )
     logfire.instrument_pydantic_ai()
     return remote

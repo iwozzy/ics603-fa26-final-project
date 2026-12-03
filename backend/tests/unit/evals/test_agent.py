@@ -105,3 +105,18 @@ def test_invalid_variant(kwargs: dict[str, str]) -> None:
     values = {"name": "baseline", "model": "openai-chat:test-model", "instructions": "extract"} | kwargs
     with pytest.raises(ValueError):
         Variant(values["name"], values["model"], values["instructions"])
+
+
+@pytest.mark.parametrize("settings", [{"max_retries": 1}, {"top_k": 2}, {"extra_body": {"model": "actual"}}, {"extra_headers": {"X-Synthetic-Tag": "probe"}}])
+async def test_factory_rejects_settings_that_break_experiment_contract(settings: Any) -> None:
+    requests: list[httpx.Request] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(429, json={"error": {"message": "synthetic"}})
+
+    async with mock_client(respond) as client:
+        with pytest.raises(ValueError):
+            agent = build_agent(model="openai-chat:declared", instructions="extract", model_settings=settings, client=client)
+            await agent.run("note")
+    assert requests == []

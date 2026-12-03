@@ -12,7 +12,11 @@ from pydantic_evals import Dataset
 from pydantic_evals.reporting import EvaluationReport
 
 from evals.evaluators import TitleRecall
-from evals.movie_title_text_extraction import build_agent, create_client
+from evals.movie_title_text_extraction import (
+    build_agent,
+    create_client,
+    validate_model_settings,
+)
 from evals.observability import configure_observability, flush_observability
 
 ExtractionDataset = Dataset[str, list[str], None]
@@ -40,6 +44,7 @@ def load_dataset(name: str) -> ExtractionDataset:
         expected = case.expected_output
         if not isinstance(expected, list) or not expected or not all(isinstance(title, str) for title in expected):
             raise ValueError("Expected output must be a nonempty list of strings")
+    _validate_scoring(dataset)
     return dataset
 
 
@@ -80,6 +85,8 @@ def _validate_controls(variants: Sequence[Variant], datasets: Sequence[str], exp
 
 async def run(variants: Sequence[Variant], *, datasets: Sequence[str], experiment: str = "movie_title_text_extraction", repeat: int = 1, max_concurrency: int = 1, case_timeout: float = 60.0) -> list[ExtractionReport]:
     _validate_controls(variants, datasets, experiment, repeat, max_concurrency, case_timeout)
+    for variant in variants:
+        validate_model_settings(variant.model_settings)
     loaded = [(name, load_dataset(name)) for name in datasets]
     reports: list[ExtractionReport] = []
     try:
@@ -121,3 +128,12 @@ def reports_failed(reports: Sequence[ExtractionReport]) -> bool:
         report.failures or report.report_evaluator_failures or any(case.evaluator_failures for case in report.cases)
         for report in reports
     )
+
+
+def _validate_scoring(dataset: ExtractionDataset) -> None:
+    if dataset.report_evaluators:
+        raise ValueError("Only TitleRecall case scoring is supported")
+    for case in dataset.cases:
+        evaluators = [*dataset.evaluators, *case.evaluators]
+        if len(evaluators) != 1 or not isinstance(evaluators[0], TitleRecall):
+            raise ValueError("Every case must receive exactly one TitleRecall and no other evaluators")

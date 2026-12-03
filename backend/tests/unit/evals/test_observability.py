@@ -21,12 +21,12 @@ from tests.unit.evals.test_agent import completion, mock_client
 
 @pytest.mark.parametrize("enabled", [True, False])
 def test_otlp_configuration_uses_standard_instrumentation(enabled: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OTEL_TRACES_EXPORTER", "otlp")
     if enabled:
         monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "https://collector.invalid")
     else:
         monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
         monkeypatch.delenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", raising=False)
-    exporter = Mock()
     instrument = Mock()
 
     def configure(**kwargs: object) -> None:
@@ -38,14 +38,11 @@ def test_otlp_configuration_uses_standard_instrumentation(enabled: bool, monkeyp
             directory = kwargs[key]
             assert isinstance(directory, str)
             assert list(Path(directory).iterdir()) == []
-        assert bool(kwargs["additional_span_processors"]) is enabled
+        assert not kwargs.get("additional_span_processors")
 
-    monkeypatch.setattr(observability, "OTLPSpanExporter", exporter)
-    monkeypatch.setattr(observability, "BatchSpanProcessor", Mock())
     monkeypatch.setattr(logfire, "configure", configure)
     monkeypatch.setattr(logfire, "instrument_pydantic_ai", instrument)
     assert observability.configure_observability() is enabled
-    assert exporter.call_count == int(enabled)
     instrument.assert_called_once_with()
 
 
@@ -110,3 +107,32 @@ async def test_native_spans_capture_evaluation_content(monkeypatch: pytest.Monke
     finally:
         Agent.instrument_all(False)
         exporter.clear()
+
+
+async def test_otlp_exports_each_completed_span_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    import logfire._internal.config as sdk_config
+
+    exporters: list[InMemorySpanExporter] = []
+
+    def exporter() -> InMemorySpanExporter:
+        instance = InMemorySpanExporter()
+        exporters.append(instance)
+        return instance
+
+    monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "https://collector.invalid/v1/traces")
+    monkeypatch.setenv("OTEL_TRACES_EXPORTER", "otlp")
+    monkeypatch.setattr(sdk_config, "OTLPSpanExporter", exporter)
+    monkeypatch.setattr(observability, "OTLPSpanExporter", exporter, raising=False)
+    try:
+        assert observability.configure_observability()
+        with logfire.span("synthetic-export-probe"):
+            pass
+        await observability.flush_observability()
+        spans = [span for instance in exporters for span in instance.get_finished_spans() if span.name == "synthetic-export-probe" and (span.attributes or {}).get("logfire.span_type") == "span"]
+        assert len(spans) == 1
+        assert len(exporters) == 1
+    finally:
+        Agent.instrument_all(False)
+        for instance in exporters:
+            instance.clear()

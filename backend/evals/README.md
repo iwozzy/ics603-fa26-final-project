@@ -54,7 +54,11 @@ VARIANTS = [
 
 Model, instructions, and settings are required/explicit choices, with settings
 snapshotted when a variant is constructed. The runner passes settings through;
-unsupported settings fail visibly. All agents use `PromptedOutput(list[str])`
+unsupported settings fail visibly. Known unsupported adapter settings are rejected
+before dispatch. Nonzero retry overrides, variant headers, tool-only controls, and
+raw `extra_body` overrides of standard Chat request fields are rejected too;
+provider-specific extension fields can use `extra_body` without overriding model,
+messages, generation settings, or output controls. All agents use `PromptedOutput(list[str])`
 with plain Chat Completions, no tools, native schema requirement, or response-format
 constraint. Pydantic AI adds its schema instructions. In the locked version the
 wire format is `{"response": ["Parasite", "Whiplash"]}`; the native parser returns
@@ -101,7 +105,10 @@ note and title list were copied from the original Markdown/JSON in
 `datasets/movie-title-text-extraction/`. Those originals remain reference material;
 they are not read or synchronized at runtime. Add native cases with unique,
 nonempty names, text inputs, and a nonempty list of expected strings. Add datasets
-as YAML under `datasets/` and select by name without paths or extensions.
+as YAML under `datasets/` and select by name without paths or extensions. Each
+case must receive exactly one `TitleRecall`, declared at dataset or case scope.
+Other case evaluators and report evaluators are rejected before dispatch, including
+LLM judges.
 
 `TitleRecall` is the only custom evaluator:
 
@@ -123,7 +130,8 @@ photo scaffolding in this implementation.
 
 With externally configured `OTEL_EXPORTER_OTLP_ENDPOINT` or
 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, the process announces OTLP export and uses
-service `lumiere-evals`. Standard OTLP exporter configuration applies. Without an
+service `lumiere-evals`. Logfire owns the single standard OTLP trace exporter; standard OTLP exporter
+configuration applies, including disabling export with `OTEL_TRACES_EXPORTER=none`. Without an
 endpoint it announces terminal-only mode. Logfire local credential discovery and
 direct Logfire sending are disabled. Standard Pydantic Evals and Pydantic AI
 instrumentation captures the note, expected/actual titles, model messages,

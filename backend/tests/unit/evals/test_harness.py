@@ -229,3 +229,29 @@ async def test_cancel_closes_client_and_flushes(cancel: bool, environment: tuple
     assert active == 0
     assert client.close_count == 1 and client.is_closed()
     flush.assert_awaited_once()
+
+
+@pytest.mark.parametrize("settings", [
+    {"max_retries": 1},
+    {"top_k": 2},
+    {"extra_headers": {"X-Synthetic-Tag": "probe"}},
+    *({"extra_body": {key: "override"}} for key in ("model", "messages", "tools", "tool_choice", "response_format", "stream", "n", "temperature")),
+])
+async def test_variant_settings_rejected_before_dispatch(settings: Any, environment: tuple[Any, Any, Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    blocked = Mock(side_effect=AssertionError("side effect before settings validation"))
+    monkeypatch.setattr(harness, "create_client", blocked)
+    monkeypatch.setattr(harness, "configure_observability", blocked)
+    variants = [Variant("baseline", "openai-chat:test-model", "extract"), Variant("invalid", "openai-chat:other", "extract", settings)]
+    with pytest.raises(ValueError):
+        await harness.run(variants, datasets=["first"])
+    blocked.assert_not_called()
+
+
+async def test_scoring_validation_precedes_dispatch(environment: tuple[Any, Any, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    (tmp_path / "unscored.yaml").write_text(json.dumps({"name": "unscored", "cases": [{"name": "one", "inputs": "note", "expected_output": ["Parasite"]}]}))
+    blocked = Mock(side_effect=AssertionError("side effect before scoring validation"))
+    monkeypatch.setattr(harness, "create_client", blocked)
+    monkeypatch.setattr(harness, "configure_observability", blocked)
+    with pytest.raises(ValueError, match="TitleRecall"):
+        await harness.run([Variant("baseline", "openai-chat:test-model", "extract")], datasets=["first", "unscored"])
+    blocked.assert_not_called()
