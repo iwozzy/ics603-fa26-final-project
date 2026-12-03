@@ -2,14 +2,18 @@
 
 from dataclasses import dataclass
 
-from pydantic_evals.evaluators import Evaluator, EvaluatorContext
+from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
 
 
 @dataclass
 class TitleRecall(Evaluator[str, list[str], None]):
-    def evaluate(self, ctx: EvaluatorContext[str, list[str], None]) -> float:
+    def evaluate(self, ctx: EvaluatorContext[str, list[str], None]) -> EvaluationReason:
         if not ctx.expected_output:
             raise ValueError("TitleRecall requires a nonempty expected title list")
-        expected = {title.casefold() for title in ctx.expected_output}
+        expected = {title.casefold(): title for title in ctx.expected_output}
         actual = {title.casefold() for title in ctx.output}
-        return len(expected & actual) / len(expected)
+        missing = [title for folded, title in expected.items() if folded not in actual]
+        return EvaluationReason(
+            value=len(expected.keys() & actual) / len(expected),
+            reason=f"Missing: {', '.join(missing)}" if missing else "",
+        )
