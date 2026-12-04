@@ -176,7 +176,7 @@ async def test_real_search_deadline_preserves_admission_charge(api: Api) -> None
     from typing import override
 
     from lumiere.application.use_cases.search_people import SearchPeople
-    from lumiere.domain.access import GuestContext
+    from lumiere.domain.access import GuestContext, ProviderBudget
     from lumiere.domain.people import PersonSummary
     from lumiere.main import create_app
     from tests.fakes.search import FakeAdmission, FakeClock
@@ -185,9 +185,15 @@ async def test_real_search_deadline_preserves_admission_charge(api: Api) -> None
 
     class SlowAdmission(FakeAdmission):
         @override
-        async def admit_and_charge(self, context: GuestContext, now: datetime) -> None:
+        async def admit_and_charge(
+            self,
+            context: GuestContext,
+            now: datetime,
+            *,
+            budget: ProviderBudget = "people_provider",
+        ) -> None:
             await asyncio.sleep(3)
-            await super().admit_and_charge(context, now)
+            await super().admit_and_charge(context, now, budget=budget)
 
     class BoundedProvider:
         async def search_first_page(self, query: str) -> tuple[PersonSummary, ...]:
