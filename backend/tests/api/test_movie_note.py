@@ -117,3 +117,98 @@ async def test_note_query_over_2000_code_points_is_rejected(api: Api) -> None:
     assert response.headers["cache-control"] == "no-store"
     assert api.extractor.notes == []
     assert api.admission.admissions == 0
+
+
+async def _status_through_slow_boundary(path: str, params: dict[str, str]) -> int:
+    import asyncio
+
+    import httpx
+    from starlette.responses import Response
+    from starlette.types import Receive, Scope, Send
+
+    from lumiere.adapters.inbound.http.errors import FailureBoundary
+
+    async def slow(scope: Scope, receive: Receive, send: Send) -> None:
+        await asyncio.sleep(0.1)
+        await Response()(scope, receive, send)
+
+    boundary = FailureBoundary(slow, deadline=0.02, note_search_deadline=0.5)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=boundary), base_url="https://app.test"
+    ) as client:
+        # httpx drops a URL query string when given an empty params mapping.
+        return (await client.get(path, params=params or None)).status_code
+
+
+@pytest.mark.parametrize(
+    ("query", "status"),
+    [
+        ("a" * 31, 200),
+        ("a" * 30, 500),
+        ("🎬" * 31, 200),
+        ("🎬" * 30, 500),
+        ("  " + "a" * 30 + "  ", 500),
+        ("a b " * 8, 200),
+        ("é" * 2000, 200),
+        ("é" * 2001, 500),
+    ],
+)
+async def test_note_search_gets_longer_deadline(query: str, status: int) -> None:
+    assert (
+        await _status_through_slow_boundary("/api/v1/movies/search", {"query": query})
+        == status
+    )
+
+
+async def test_missing_query_keeps_short_deadline() -> None:
+    assert await _status_through_slow_boundary("/api/v1/movies/search", {}) == 500
+
+
+async def test_other_paths_keep_short_deadline() -> None:
+    assert (
+        await _status_through_slow_boundary(
+            "/api/v1/people/search", {"query": "a" * 31}
+        )
+        == 500
+    )
+
+
+def test_runtime_image_accepts_large_note_request_heads() -> None:
+    import shlex
+    from pathlib import Path
+
+    dockerfile = Path(__file__).resolve().parents[2] / "Dockerfile"
+    [command] = [
+        line for line in dockerfile.read_text().splitlines() if line.startswith("CMD")
+    ]
+    words = shlex.split(
+        command.replace("CMD", "", 1).strip().strip("[]").replace(",", " ")
+    )
+    flag = words.index("--h11-max-incomplete-event-size")
+    assert words[flag + 1] == "65536"
+
+
+@pytest.mark.parametrize(
+    ("query_string", "status"),
+    [
+        (f"query=Tom&query={'a' * 31}", 200),
+        (f"query={'a' * 31}&query=Tom", 500),
+        (f"query={'a' * 31}&query=", 500),
+    ],
+)
+async def test_deadline_follows_the_query_value_fastapi_binds(
+    query_string: str, status: int
+) -> None:
+    # FastAPI binds the last repeated value; the deadline must judge the same one.
+    assert (
+        await _status_through_slow_boundary(f"/api/v1/movies/search?{query_string}", {})
+        == status
+    )
+
+
+async def test_router_binds_the_last_repeated_query(api: Api) -> None:
+    await api.client.post("/api/v1/guest-session")
+    response = await api.client.get(f"/api/v1/movies/search?query=Tom&query={NOTE}")
+    assert response.status_code == 200
+    assert api.extractor.notes == [NOTE]
+    assert api.movies.queries == []
