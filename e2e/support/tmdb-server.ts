@@ -4,7 +4,9 @@ import { readFile } from 'node:fs/promises';
 interface Scenario { delayMs?: number; empty?: boolean; status?: number; prefix?: string; personIds?: number[] }
 interface MovieScenario { delayMs?: number; empty?: boolean; status?: number; prefix?: string; results?: object[] }
 interface Filmography { body?: object; status?: number; delayMs?: number; retryAfter?: string }
+interface LlmScenario { delayMs?: number; status?: number; titles?: string[] }
 interface Control {
+  llm?: LlmScenario;
   scenarios?: Record<string, Scenario>;
   movieScenarios?: Record<string, MovieScenario>;
   filmographies?: Record<string, Filmography>;
@@ -13,8 +15,20 @@ const fixture = JSON.parse(await readFile(process.env.LUMIERE_TEST_FIXTURE_PATH 
 
 const movieFixture = JSON.parse(await readFile(process.env.LUMIERE_TEST_MOVIE_FIXTURE_PATH ?? new URL('../../docs/samples/api/tmdb/v3/search/movie.json', import.meta.url), 'utf8')) as { results: { title: string; [key: string]: unknown }[] };
 
+// Prompted-output reply for the sample note, shared with the eval dataset.
+const noteTitles = JSON.parse(await readFile(process.env.LUMIERE_TEST_NOTE_OUTPUT_PATH ?? new URL('../../backend/evals/datasets/movie-title-text-extraction/search-note-1-output.json', import.meta.url), 'utf8')) as string[];
+
+interface ChatRequest { model?: string; messages?: { role: string; content: unknown }[] }
+function lastUserContent(body: ChatRequest): string | null {
+  const content = body.messages?.filter(message => message.role === 'user').at(-1)?.content;
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) return content.map(part => (part as { text?: string }).text ?? '').join('');
+  return null;
+}
+
 function emptyCounts() {
   return {
+    llmTotal: 0, llmLastUserContent: null as string | null,
     movieTotal: 0, movieCompleted: 0, moviesByQuery: {} as Record<string, number>,
     total: 0, completed: 0, byQuery: {} as Record<string, number>,
     filmographyTotal: 0, filmographyCompleted: 0, byPerson: {} as Record<string, number>,
@@ -40,6 +54,23 @@ createServer(async (request, response) => {
   // A delayed response belongs to the test that started it, even after a fixture reset.
   const current = counts;
   const currentControl = control;
+  if (request.method === 'POST' && url.pathname === '/v1/chat/completions') {
+    let raw = '';
+    for await (const chunk of request) raw += String(chunk);
+    const body = JSON.parse(raw || '{}') as ChatRequest;
+    const scenario = currentControl.llm ?? {};
+    current.llmTotal++;
+    current.llmLastUserContent = lastUserContent(body);
+    if (scenario.delayMs) await new Promise(resolve => setTimeout(resolve, scenario.delayMs));
+    response.statusCode = scenario.status ?? 200;
+    if (response.statusCode !== 200) { response.end(JSON.stringify({ error: { message: 'fixture failure', type: 'server_error' } })); return; }
+    response.end(JSON.stringify({
+      id: 'fixture', object: 'chat.completion', created: 0, model: body.model ?? 'fixture-model',
+      choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify({ response: scenario.titles ?? noteTitles }) } }],
+      usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+    }));
+    return;
+  }
   const person = /^\/3\/person\/(\d+)$/.exec(url.pathname)?.[1];
   if (request.method === 'GET' && person && url.searchParams.get('append_to_response') === 'movie_credits') {
     const film = currentControl.filmographies?.[person] ?? { status: 404 };

@@ -1,4 +1,9 @@
 {
+    servers {
+        # Pasted-note searches put up to 2,000 code points (~24 KB percent-encoded)
+        # in the URL; Caddy's default rejects request heads near 20 KB with 431.
+        max_header_size 64KB
+    }
     log {
         format filter {
             wrap json

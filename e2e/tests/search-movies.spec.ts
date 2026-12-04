@@ -60,14 +60,16 @@ test('movie overlapping submissions and clear ignore late completion', async ({ 
 
 test('movie Unicode query and codepoint limits', async ({ page, request }) => {
   await open(page);
-  for (const query of ["Timothée O'Neil & 李😀", '😀'.repeat(200)]) {
+  // Up to 30 code points is a typed title (TMDB); longer is a pasted note (LLM), up to 2,000.
+  for (const query of ["Timothée O'Neil & 李😀", '😀'.repeat(30), '😀'.repeat(2000)]) {
     await input(page).fill(query); const finished = page.waitForResponse(r => r.url().includes('/movies/search?'));
     await input(page).press('Enter'); const response = await finished;
     expect(response.status()).toBe(200); expect(new URL(response.url()).searchParams.get('query')).toBe(query);
     await expect(row(page)).toBeVisible();
   }
-  await input(page).fill('😀'.repeat(201)); await input(page).press('Enter');
-  await expect(row(page)).toHaveCount(0); expect((await counts(request)).movieTotal).toBe(2);
+  await input(page).fill('😀'.repeat(2001)); await input(page).press('Enter');
+  await expect(row(page)).toHaveCount(0);
+  expect(await counts(request)).toMatchObject({ movieTotal: 2, llmTotal: 1 });
 });
 
 for (const width of [375, 1280]) test('movie duplicates, long titles and actual ellipsis at ' + width, async ({ page, request }) => {

@@ -21,6 +21,7 @@ services:
       context: e2e
       additional_contexts:
         fixture: docs/samples/api/tmdb/v3/search
+        note-output: backend/evals/datasets/movie-title-text-extraction
     ports:
       - "127.0.0.1:18081:9000"
     healthcheck:

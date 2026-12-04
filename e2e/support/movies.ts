@@ -4,9 +4,12 @@ import { fixtureUrl } from './timeline.ts';
 export const searchInput = (page: Page) => page.getByRole('textbox', { name: 'Search movies' });
 export const searchRow = (page: Page, index = 0) => page.getByTestId('movie-search-result-' + index);
 
-/** Resets the fixture TMDB server, optionally scripting movie search results. */
-export async function controlMovies(request: APIRequestContext, movieScenarios = {}) {
-  await request.post(fixtureUrl + '/__control', { data: { movieScenarios } });
+/** Scripts the fixture gateway's chat completion for pasted-note searches. */
+export interface LlmScenario { delayMs?: number; status?: number; titles?: string[] }
+
+/** Resets the fixture TMDB server, optionally scripting movie search results and the LLM gateway. */
+export async function controlMovies(request: APIRequestContext, movieScenarios = {}, llm?: LlmScenario) {
+  await request.post(fixtureUrl + '/__control', { data: { movieScenarios, llm } });
 }
 
 export async function openMovies(page: Page) {
