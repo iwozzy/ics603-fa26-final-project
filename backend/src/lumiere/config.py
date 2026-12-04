@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     global_provider_total: Positive
     session_provider_total: Positive
     ip_provider_total: Positive
+    global_llm_provider_daily: Positive
+    session_llm_provider_daily: Positive
+    ip_llm_provider_daily: Positive
+    global_llm_provider_total: Positive
+    session_llm_provider_total: Positive
+    ip_llm_provider_total: Positive
 
     @field_validator("database_url")
     @classmethod

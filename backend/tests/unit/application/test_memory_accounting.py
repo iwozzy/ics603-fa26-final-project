@@ -9,7 +9,7 @@ import pytest
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
-from lumiere.domain.access import CounterKey, GuestContext, UsagePolicy
+from lumiere.domain.access import CounterKey, GuestContext, ProviderBudget, UsagePolicy
 from lumiere.domain.errors import SearchFailed
 from tests.fakes.access import MemoryUow
 from tests.fakes.accounting import ControlledAccess
@@ -17,7 +17,7 @@ from tests.fakes.search import FakeCatalog, FakeClock, FakePeopleQueue
 
 NOW = datetime(2026, 11, 15, 23, 59, tzinfo=UTC)
 CONTEXT = GuestContext(uuid4(), "synthetic-ip")
-POLICY = UsagePolicy(*(100 for _ in range(10)))
+POLICY = UsagePolicy(*(100 for _ in range(16)))
 TOTAL = CounterKey("global", "all", "people_provider", "total")
 
 
@@ -310,3 +310,97 @@ async def test_writer_combines_queued_charges_in_bounded_batches() -> None:
         assert access.attempts == [1, 2, 3]
     finally:
         await service.close()
+
+
+async def test_llm_budget_charges_llm_provider_keys_only() -> None:
+    access = ControlledAccess()
+    service = UsageAdmissionService(access, POLICY)
+    await service.start(NOW)
+    try:
+        await service.admit_and_charge(CONTEXT, NOW, budget="llm_provider")
+        await asyncio.wait_for(service.drain(), 1)
+        assert {key.feature for key in access.counts} == {"llm_provider"}
+        assert {key.window for key in access.counts} == {"2026-11-15", "total"}
+        assert {key.scope for key in access.counts} == {"global", "guest", "ip"}
+        assert len(access.counts) == 6
+        assert set(access.counts.values()) == {1}
+    finally:
+        await service.close()
+
+
+@pytest.mark.parametrize(
+    ("exhausted_field", "exhausted", "other"),
+    [
+        ("global_llm_provider_total", "llm_provider", "people_provider"),
+        ("global_provider_total", "people_provider", "llm_provider"),
+    ],
+)
+async def test_llm_and_people_budgets_are_independent(
+    exhausted_field: str, exhausted: ProviderBudget, other: ProviderBudget
+) -> None:
+    access = ControlledAccess()
+    service = UsageAdmissionService(access, replace(POLICY, **{exhausted_field: 1}))
+    await service.start(NOW)
+    try:
+        await service.admit_and_charge(CONTEXT, NOW, budget=exhausted)
+        with pytest.raises(SearchFailed, match="quota"):
+            await service.admit_and_charge(CONTEXT, NOW, budget=exhausted)
+        await service.admit_and_charge(CONTEXT, NOW, budget=other)
+        await service.admit_and_charge(CONTEXT, NOW, budget=other)
+    finally:
+        await service.close()
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "global_llm_provider_daily",
+        "session_llm_provider_daily",
+        "ip_llm_provider_daily",
+        "global_llm_provider_total",
+        "session_llm_provider_total",
+        "ip_llm_provider_total",
+    ],
+)
+async def test_each_llm_cap_rejects(field: str) -> None:
+    access = ControlledAccess()
+    service = UsageAdmissionService(access, replace(POLICY, **{field: 1}))
+    await service.start(NOW)
+    try:
+        await service.admit_and_charge(CONTEXT, NOW, budget="llm_provider")
+        with pytest.raises(SearchFailed, match="quota"):
+            await service.admit_and_charge(CONTEXT, NOW, budget="llm_provider")
+    finally:
+        await service.close()
+
+
+async def test_llm_admission_shares_minute_limit() -> None:
+    access = ControlledAccess()
+    service = UsageAdmissionService(
+        access, replace(POLICY, session_requests_per_minute=1)
+    )
+    await service.start(NOW)
+    try:
+        await service.admit_and_charge(CONTEXT, NOW)
+        with pytest.raises(SearchFailed, match="quota"):
+            await service.admit_and_charge(CONTEXT, NOW, budget="llm_provider")
+    finally:
+        await service.close()
+
+
+async def test_startup_restores_llm_usage() -> None:
+    access = ControlledAccess()
+    policy = replace(POLICY, global_llm_provider_total=1)
+    first = UsageAdmissionService(access, policy)
+    await first.start(NOW)
+    await first.admit_and_charge(CONTEXT, NOW, budget="llm_provider")
+    await first.close()
+    second = UsageAdmissionService(access, policy)
+    await second.start(NOW)
+    try:
+        with pytest.raises(SearchFailed, match="quota"):
+            await second.admit_and_charge(
+                CONTEXT, NOW + timedelta(minutes=1), budget="llm_provider"
+            )
+    finally:
+        await second.close()

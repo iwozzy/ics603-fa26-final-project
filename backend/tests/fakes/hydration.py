@@ -9,7 +9,7 @@ from lumiere.application.ports.filmography import FilmographyRepository
 from lumiere.application.ports.usage import UsageAdmission
 from lumiere.application.provider_dispatch import ProviderDispatch
 from lumiere.application.use_cases.hydrate_filmography import HydrateFilmography
-from lumiere.domain.access import GuestContext
+from lumiere.domain.access import GuestContext, ProviderBudget
 from lumiere.domain.errors import SearchFailed
 from lumiere.domain.filmography import FilmographyPerson, PersonFilmography
 from lumiere.domain.following import PersonIdentity
@@ -52,7 +52,13 @@ class RecordingAdmission:
         self.charged_contexts: list[GuestContext] = []
         self.reject = False
 
-    async def admit_and_charge(self, context: GuestContext, now: datetime) -> None:
+    async def admit_and_charge(
+        self,
+        context: GuestContext,
+        now: datetime,
+        *,
+        budget: ProviderBudget = "people_provider",
+    ) -> None:
         if self.reject:
             raise SearchFailed("quota")
         self.charged_contexts.append(context)

@@ -62,7 +62,25 @@ async def api() -> AsyncIterator[Api]:
     profile = MemoryProfile(following, watchlist)
     timeline = StubTimeline(TimelineWindow((), False, False, date(2026, 11, 26), None))
     sessions = GuestIdentityService(
-        access, UsagePolicy(100, 100, 100, 100, 100, 100, 100, 100, 100, 100)
+        access,
+        UsagePolicy(
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+        ),
     )
     movies = FakeMovieCatalog(
         (sample_movie(release_date=date(2013, 6, 27), provider_poster_path="/a.jpg"),)

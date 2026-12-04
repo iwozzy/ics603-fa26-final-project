@@ -215,7 +215,7 @@ async def test_dispatch_charges_each_retry_without_holding_an_accounting_session
 ):
     clock = ControlledHydrationClock()
     store = ControlledAccess()
-    policy = UsagePolicy(*(100 for _ in range(10)))
+    policy = UsagePolicy(*(100 for _ in range(16)))
     provider_calls = 0
 
     async def operation() -> PersonFilmography:

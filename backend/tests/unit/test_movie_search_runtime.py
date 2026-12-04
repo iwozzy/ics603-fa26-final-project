@@ -45,7 +45,7 @@ async def test_movie_runtime_shares_admission_and_client() -> None:
 
 async def test_people_movies_and_hydration_share_allowance() -> None:
     access, clock = MemoryAccess(), ControlledHydrationClock()
-    policy = replace(UsagePolicy(*(100 for _ in range(10))), global_provider_total=3)
+    policy = replace(UsagePolicy(*(100 for _ in range(16))), global_provider_total=3)
     admission = UsageAdmissionService(access, policy)
     await admission.start(clock.now())
     context = GuestContext(uuid4(), "synthetic")

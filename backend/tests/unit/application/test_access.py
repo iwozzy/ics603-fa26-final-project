@@ -9,7 +9,7 @@ from lumiere.domain.errors import SearchFailed
 from tests.fakes.access import MemoryAccess
 
 NOW = datetime(2026, 11, 15, 23, 59, tzinfo=UTC)
-POLICY = UsagePolicy(100, 100, 100, 100, 2, 2, 2, 3, 3, 3)
+POLICY = UsagePolicy(100, 100, 100, 100, 2, 2, 2, 3, 3, 3, 100, 100, 100, 100, 100, 100)
 
 
 async def test_identity_persists_and_uses_current_ip() -> None:

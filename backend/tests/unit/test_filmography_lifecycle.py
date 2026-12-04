@@ -47,7 +47,7 @@ from tests.fakes.search import FakeAdmission, FakeCatalog, FakeClock, sample_per
 from tests.fakes.timeline import UnexpectedTimeline
 from tests.fakes.watchlist import MemoryWatchlist
 
-POLICY = UsagePolicy(*(100 for _ in range(10)))
+POLICY = UsagePolicy(*(100 for _ in range(16)))
 TOTAL = CounterKey("global", "all", "people_provider", "total")
 GUEST = GuestContext(uuid4(), "synthetic-ip")
 FIRST = PersonIdentity(CatalogProvider.TMDB, 1)

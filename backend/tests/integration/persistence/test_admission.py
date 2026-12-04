@@ -12,7 +12,7 @@ from lumiere.domain.errors import SearchFailed
 from tests.fakes.accounting import running_accounting
 from tests.fakes.search import FakePeopleQueue
 
-POLICY = UsagePolicy(100, 100, 100, 100, 2, 2, 2, 3, 3, 3)
+POLICY = UsagePolicy(100, 100, 100, 100, 2, 2, 2, 3, 3, 3, 100, 100, 100, 100, 100, 100)
 NOW = datetime(2026, 11, 15, 23, 59, tzinfo=UTC)
 CONTEXT = GuestContext(uuid4(), "synthetic-ip")
 

@@ -72,7 +72,24 @@ async def test_sanitized_correlated_boundary_spans(
         ),
     ) as provider:
         catalog = TMDBPeopleCatalog(provider, report=telemetry.record_catalog_counts)
-        policy = UsagePolicy(100, 100, 100, 100, 100, 100, 100, 100, 100, 100)
+        policy = UsagePolicy(
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+        )
         services = HttpServices(
             SearchPeople(catalog, admission, FakeClock(), FakePeopleQueue()),
             GuestIdentityService(MemoryAccess(), policy),
@@ -623,7 +640,9 @@ async def test_http_spans_name_watchlist_and_profile(
     monkeypatch.setattr(telemetry, "_configure_export", lambda: True)
     telemetry.configure_observability(True)
     admission = FakeAdmission()
-    policy = UsagePolicy(100, 100, 100, 100, 100, 100, 100, 100, 100, 100)
+    policy = UsagePolicy(
+        100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100
+    )
     following = MemoryFollowing()
     services = HttpServices(
         SearchPeople(FakeCatalog(), admission, FakeClock(), FakePeopleQueue()),

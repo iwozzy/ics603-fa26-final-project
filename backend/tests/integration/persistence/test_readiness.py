@@ -27,6 +27,12 @@ async def test_readiness_uses_database_without_provider(
         global_provider_total=10,
         session_provider_total=10,
         ip_provider_total=10,
+        global_llm_provider_daily=10,
+        session_llm_provider_daily=10,
+        ip_llm_provider_daily=10,
+        global_llm_provider_total=10,
+        session_llm_provider_total=10,
+        ip_llm_provider_total=10,
     )
     container = build_container(settings)
     requests: list[httpx.Request] = []

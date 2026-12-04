@@ -67,7 +67,7 @@ async def test_movie_search_offers_selection_without_writing_catalog_rows(
             ]
 
     before = await snapshot()
-    admission = UsageAdmissionService(uows, UsagePolicy(*(100 for _ in range(10))))
+    admission = UsageAdmissionService(uows, UsagePolicy(*(100 for _ in range(16))))
     await admission.start(clock.now())
     payload = {
         "results": [

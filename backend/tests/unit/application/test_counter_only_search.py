@@ -12,7 +12,7 @@ from lumiere.domain.people import PersonSummary
 from tests.fakes.accounting import ControlledAccess
 from tests.fakes.search import FakeClock, FakePeopleQueue, sample_person
 
-POLICY = UsagePolicy(*(100 for _ in range(10)))
+POLICY = UsagePolicy(*(100 for _ in range(16)))
 CONTEXT = GuestContext(uuid4(), "synthetic-ip")
 
 

@@ -176,7 +176,7 @@ async def test_concurrent_duplicate_batches_apply_once(
 async def test_search_task_executes_no_sql_and_background_writer_persists_six_counters(
     uows: Callable[[], PostgresAccessUnitOfWork],
 ) -> None:
-    service = UsageAdmissionService(uows, UsagePolicy(*(100 for _ in range(10))))
+    service = UsageAdmissionService(uows, UsagePolicy(*(100 for _ in range(16))))
     await service.start(FakeClock().now())
     request_task = asyncio.current_task()
     request_calls: list[object] = []
@@ -220,7 +220,7 @@ async def test_real_commit_with_lost_acknowledgment_retries_without_double_count
 
     service = UsageAdmissionService(
         lambda: UncertainUow(uows().factory),
-        UsagePolicy(*(100 for _ in range(10))),
+        UsagePolicy(*(100 for _ in range(16))),
         retry_delay=0.001,
     )
     await service.start(datetime(2026, 11, 15, tzinfo=UTC))
@@ -234,3 +234,31 @@ async def test_real_commit_with_lost_acknowledgment_retries_without_double_count
         assert not lose_acknowledgment
     finally:
         await service.close()
+
+
+async def test_llm_provider_charges_flush_and_reload(
+    uows: Callable[[], PostgresAccessUnitOfWork],
+) -> None:
+    llm_total = CounterKey("global", "all", "llm_provider", "total")
+    llm_day = CounterKey("guest", "synthetic", "llm_provider", "2026-11-15")
+    async with uows() as uow:
+        assert await uow.usage.flush_charges(
+            uuid4(), 1, {llm_total: 2, llm_day: 1, TOTAL: 1}
+        ) == {llm_total: 2, llm_day: 1, TOTAL: 1}
+        await uow.commit()
+    async with uows() as uow:
+        assert await uow.usage.load_counts("2026-11-15") == {
+            llm_total: 2,
+            llm_day: 1,
+            TOTAL: 1,
+        }
+
+
+async def test_flush_refuses_unknown_feature(
+    uows: Callable[[], PostgresAccessUnitOfWork],
+) -> None:
+    async with uows() as uow:
+        with pytest.raises(ValueError):
+            await uow.usage.flush_charges(
+                uuid4(), 1, {CounterKey("global", "all", "other_provider", "total"): 1}
+            )

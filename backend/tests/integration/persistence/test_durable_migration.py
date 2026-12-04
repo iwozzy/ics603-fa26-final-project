@@ -17,7 +17,9 @@ from lumiere.domain.errors import SearchFailed
 from tests.fakes.accounting import running_accounting
 
 NOW = datetime(2026, 11, 15, tzinfo=UTC)
-POLICY = UsagePolicy(100, 100, 100, 100, 100, 100, 100, 100, 5, 100)
+POLICY = UsagePolicy(
+    100, 100, 100, 100, 100, 100, 100, 100, 5, 100, 100, 100, 100, 100, 100, 100
+)
 
 
 async def test_durable_migration_preserves_profiles_proofs_and_aggregate_usage(
