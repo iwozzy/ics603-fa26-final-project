@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
     [
         ("domain", "import fastapi"),
         ("application", "import lumiere.adapters.outbound.persistence.models"),
+        ("application", "import pydantic_ai"),
+        ("domain", "import openai"),
     ],
 )
 def test_real_import_linter_rejects_forbidden_edges(layer: str, statement: str) -> None:

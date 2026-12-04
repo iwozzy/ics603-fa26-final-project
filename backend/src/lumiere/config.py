@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     database_url: SecretStr
     tmdb_access_token: SecretStr
     ip_hash_key: SecretStr
+    ai_llm_model: str
+    ai_gateway_base_url: str
+    ai_gateway_api_key: SecretStr
     tmdb_base_url: str = "https://api.themoviedb.org"
     trusted_proxy_cidrs: tuple[str, ...] = ()
     telemetry_enabled: bool = False
@@ -52,7 +55,15 @@ class Settings(BaseSettings):
             ip_network(cidr)
         return value
 
-    @field_validator("ip_hash_key", "tmdb_access_token")
+    @field_validator("ai_llm_model")
+    @classmethod
+    def validate_llm_model(cls, value: str) -> str:
+        prefix, separator, model_id = value.partition(":")
+        if prefix != "openai-chat" or not separator or not model_id.strip():
+            raise ValueError("an openai-chat:<model-id> model is required")
+        return value
+
+    @field_validator("ip_hash_key", "tmdb_access_token", "ai_gateway_api_key")
     @classmethod
     def validate_nonempty(cls, value: SecretStr) -> SecretStr:
         if not value.get_secret_value().strip():

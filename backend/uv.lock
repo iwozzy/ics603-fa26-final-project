@@ -831,6 +831,7 @@ dependencies = [
     { name = "logfire" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
+    { name = "pydantic-ai-slim", extra = ["openai"] },
     { name = "pydantic-settings" },
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "uvicorn" },
@@ -848,7 +849,6 @@ dev = [
     { name = "sqlfluff" },
 ]
 evals = [
-    { name = "pydantic-ai-slim", extra = ["openai"] },
     { name = "pydantic-evals" },
 ]
 
@@ -860,6 +860,7 @@ requires-dist = [
     { name = "logfire", specifier = ">=4.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.12" },
+    { name = "pydantic-ai-slim", extras = ["openai"], specifier = ">=2.77.0" },
     { name = "pydantic-settings", specifier = ">=2.11" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0" },
     { name = "uvicorn", specifier = ">=0.38" },
@@ -876,10 +877,7 @@ dev = [
     { name = "ruff", specifier = ">=0.17.4" },
     { name = "sqlfluff", specifier = ">=4.5.0" },
 ]
-evals = [
-    { name = "pydantic-ai-slim", extras = ["openai"], specifier = ">=2.77.0" },
-    { name = "pydantic-evals", specifier = ">=2.77.0" },
-]
+evals = [{ name = "pydantic-evals", specifier = ">=2.77.0" }]
 
 [[package]]
 name = "mako"

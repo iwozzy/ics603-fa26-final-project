@@ -38,6 +38,9 @@ services:
       LUMIERE_TMDB_ACCESS_TOKEN: synthetic-test-only
       LUMIERE_IP_HASH_KEY: synthetic-test-only
       LUMIERE_TMDB_BASE_URL: http://tmdb:9000
+      LUMIERE_AI_LLM_MODEL: openai-chat:fixture-model
+      LUMIERE_AI_GATEWAY_BASE_URL: http://tmdb:9000/v1
+      LUMIERE_AI_GATEWAY_API_KEY: synthetic-test-only
       LUMIERE_SEARCH_CACHE_MAX_AGE_SECONDS: ${LUMIERE_TEST_SEARCH_CACHE_MAX_AGE_SECONDS:-300}
       LUMIERE_TRUSTED_PROXY_CIDRS: '["172.16.0.0/12", "192.168.0.0/16"]'
       LUMIERE_GLOBAL_REQUESTS_PER_MINUTE: 10000

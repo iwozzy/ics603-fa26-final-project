@@ -23,6 +23,9 @@ def configured_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     monkeypatch.setenv("LUMIERE_TMDB_ACCESS_TOKEN", "synthetic-test-only")
     monkeypatch.setenv("LUMIERE_IP_HASH_KEY", "synthetic-test-only")
+    monkeypatch.setenv("LUMIERE_AI_LLM_MODEL", "openai-chat:gpt-4.1-nano")
+    monkeypatch.setenv("LUMIERE_AI_GATEWAY_BASE_URL", "http://gateway.test/v1")
+    monkeypatch.setenv("LUMIERE_AI_GATEWAY_API_KEY", "synthetic-test-only")
     for name in (
         "LUMIERE_GLOBAL_REQUESTS_PER_MINUTE",
         "LUMIERE_SESSION_REQUESTS_PER_MINUTE",
@@ -124,3 +127,46 @@ def test_llm_provider_caps_must_be_positive(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setenv("LUMIERE_SESSION_LLM_PROVIDER_DAILY", "0")
     with pytest.raises(ValidationError):
         Settings()
+
+
+@pytest.mark.usefixtures("configured_environment")
+def test_ai_settings_parse() -> None:
+    settings = Settings()
+    assert settings.ai_llm_model == "openai-chat:gpt-4.1-nano"
+    assert settings.ai_gateway_base_url == "http://gateway.test/v1"
+    assert settings.ai_gateway_api_key.get_secret_value() == "synthetic-test-only"
+
+
+@pytest.mark.usefixtures("configured_environment")
+@pytest.mark.parametrize(
+    "name",
+    [
+        "LUMIERE_AI_LLM_MODEL",
+        "LUMIERE_AI_GATEWAY_BASE_URL",
+        "LUMIERE_AI_GATEWAY_API_KEY",
+    ],
+)
+def test_ai_settings_are_required(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    monkeypatch.delenv(name)
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+@pytest.mark.usefixtures("configured_environment")
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("LUMIERE_AI_LLM_MODEL", "openai:gpt-4.1-nano"),
+        ("LUMIERE_AI_LLM_MODEL", "gpt-4.1-nano"),
+        ("LUMIERE_AI_LLM_MODEL", "openai-chat:"),
+        ("LUMIERE_AI_LLM_MODEL", "openai-chat:  "),
+        ("LUMIERE_AI_GATEWAY_API_KEY", "  "),
+    ],
+)
+def test_invalid_ai_settings_are_rejected(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValidationError) as error:
+        Settings()
+    assert "gpt-4.1-nano" not in str(error.value)

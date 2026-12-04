@@ -7,6 +7,7 @@ dependencies = [
     "fastapi>=0.120", "uvicorn>=0.38", "httpx[http2]>=0.28",
     "pydantic>=2.12", "pydantic-settings>=2.11", "sqlalchemy[asyncio]>=2.0",
     "psycopg[binary]>=3.2", "alembic>=1.17", "logfire>=4.0",
+    "pydantic-ai-slim[openai]>=2.77.0",
 ]
 
 [dependency-groups]
@@ -21,7 +22,6 @@ dev = [
     "sqlfluff>=4.5.0",
 ]
 evals = [
-    "pydantic-ai-slim[openai]>=2.77.0",
     "pydantic-evals>=2.77.0",
 ]
 
@@ -69,7 +69,7 @@ layers = ["(lumiere.main) : (lumiere.config) : (lumiere.observability) : (lumier
 name = "Framework-free core"
 type = "forbidden"
 source_modules = ["lumiere.domain", "lumiere.application"]
-forbidden_modules = ["fastapi", "pydantic", "pydantic_settings", "httpx", "sqlalchemy", "psycopg", "alembic", "logfire", "uvicorn"]
+forbidden_modules = ["fastapi", "pydantic", "pydantic_settings", "httpx", "sqlalchemy", "psycopg", "alembic", "logfire", "uvicorn", "pydantic_ai", "openai"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/unit/evals/*.py" = ["E402"]
