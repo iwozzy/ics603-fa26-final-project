@@ -1,3 +1,9 @@
+from lumiere.adapters.outbound.clients.llm_titles import (
+    PydanticAIMovieTitleExtractor,
+    build_movie_title_extractor,
+)
+
+
 class FakeTitleExtractor:
     def __init__(
         self, titles: tuple[str, ...] = (), error: BaseException | None = None
@@ -11,3 +17,10 @@ class FakeTitleExtractor:
         if self.error is not None:
             raise self.error
         return self.titles
+
+
+def synthetic_title_extractor() -> PydanticAIMovieTitleExtractor:
+    """A real adapter pointed at an unroutable gateway, for lifecycle wiring only."""
+    return build_movie_title_extractor(
+        "openai-chat:synthetic-model", "http://gateway.test/v1", "synthetic"
+    )

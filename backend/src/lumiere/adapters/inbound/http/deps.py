@@ -8,7 +8,11 @@ from lumiere.application.ports.following import (
 )
 from lumiere.application.ports.guests import GuestIdentities
 from lumiere.application.ports.profile import GetProfilePort
-from lumiere.application.ports.search import MoviesSearch, PeopleSearch
+from lumiere.application.ports.search import (
+    MovieNoteSearch,
+    MoviesSearch,
+    PeopleSearch,
+)
 from lumiere.application.ports.timeline import ListTimelinePort
 from lumiere.application.ports.watchlist import (
     RemoveMoviePort,
@@ -23,6 +27,7 @@ class HttpServices:
     guests: GuestIdentities
     ip_hash_key: bytes
     search_movies: MoviesSearch = field(kw_only=True)
+    search_movie_note: MovieNoteSearch = field(kw_only=True)
     list_following: ListFollowingPort = field(kw_only=True)
     follow_person: FollowPersonPort = field(kw_only=True)
     unfollow_person: UnfollowPersonPort = field(kw_only=True)

@@ -5,9 +5,12 @@ from fastapi import APIRouter, Query, Request, Response
 
 from lumiere.adapters.inbound.http.context import COOKIE_NAME, quota_ip_key
 from lumiere.adapters.inbound.http.deps import HttpServices
-from lumiere.adapters.inbound.http.schemas.movies import SearchMoviesResponse
+from lumiere.adapters.inbound.http.schemas.movies import (
+    SearchMoviesResponse,
+    note_response,
+)
 from lumiere.domain.movie_search import SearchMoviesResult
-from lumiere.domain.search import normalize_query
+from lumiere.domain.search import is_note_query, normalize_movie_query
 
 
 def movies_router(services: HttpServices) -> APIRouter:
@@ -21,14 +24,19 @@ def movies_router(services: HttpServices) -> APIRouter:
     )
     async def search(
         request: Request, response: Response, query: Annotated[str, Query()]
-    ) -> SearchMoviesResult:
-        normalized = normalize_query(query)
+    ) -> SearchMoviesResult | SearchMoviesResponse:
+        normalized = normalize_movie_query(query)
         context = await services.guests.resolve(
             request.cookies.get(COOKIE_NAME),
             quota_ip_key(request, services),
             datetime.now(UTC),
         )
-        result = await services.search_movies.execute(normalized, context)
+        # Pasted notes go to title extraction; typed titles keep the catalog search.
+        result = (
+            note_response(await services.search_movie_note.execute(normalized, context))
+            if is_note_query(normalized)
+            else await services.search_movies.execute(normalized, context)
+        )
         response.headers["Cache-Control"] = (
             f"private, max-age={services.search_cache_max_age_seconds}"
         )

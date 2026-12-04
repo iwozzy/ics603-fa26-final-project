@@ -14,6 +14,6 @@ test('test_movie_200_emoji_query_survives_generated_response_validation', () => 
 test.each([['provider_id', true], ['provider_id', '42'], ['provider_id', 0], ['provider_id', -1], ['provider_id', 1.5], ['provider_id', 2 ** 53], ['release_date', 2013], ['release_date', '2013'], ['release_date', '2013-13-01'], ['provider', 'other'], ['title', ''], ['overview', undefined], ['poster_image_url', undefined], ['release_date', undefined]])('rejects invalid %s %s', (field, value) => {
   expect(() => mapMovieSearchResult({ query: 'Title', movies: [{ ...movie, [field]: value }] })).toThrow();
 });
-test.each([null, {}, { query: 'Title', movies: Array(8).fill(movie) }, { query: 'Title', movies: null }, { query: '😀'.repeat(201), movies: [] }])('rejects malformed result %s', value => {
+test.each([null, {}, { query: 'Title', movies: Array(21).fill(movie) }, { query: 'Title', movies: null }, { query: '😀'.repeat(201), movies: [] }])('rejects malformed result %s', value => {
   expect(() => mapMovieSearchResult(value)).toThrow();
 });

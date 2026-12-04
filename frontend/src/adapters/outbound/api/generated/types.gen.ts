@@ -56,11 +56,11 @@ export type MovieSearchCandidateResponse = {
      * Poster Image Url
      */
     poster_image_url: string | null;
-    provider: CatalogProvider;
+    provider: CatalogProvider | null;
     /**
      * Provider Id
      */
-    provider_id: number;
+    provider_id: number | null;
     /**
      * Release Date
      */

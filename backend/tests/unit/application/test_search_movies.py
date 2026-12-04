@@ -58,7 +58,7 @@ async def test_movie_short_empty_and_duplicate_pages(
     assert catalog.queries == ["Title"]
 
 
-@pytest.mark.parametrize("raw", ["", "  ", "😀" * 201])
+@pytest.mark.parametrize("raw", ["", "  ", "😀" * 2001])
 async def test_invalid_movie_query_never_charges_or_dispatches(
     context: GuestContext, raw: str
 ) -> None:

@@ -16,6 +16,7 @@ from lumiere.application.use_cases.following import (
 )
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.profile import GetProfile
+from lumiere.application.use_cases.search_movie_note import SearchMovieNote
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
@@ -26,6 +27,7 @@ from lumiere.domain.errors import SearchFailed
 from tests.fakes.accounting import ControlledAccess
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.hydration import controlled_hydrator
+from tests.fakes.movie_note import FakeTitleExtractor, synthetic_title_extractor
 from tests.fakes.movie_search import (
     ControlledMoviesPersistence,
     FakeMovieCatalog,
@@ -76,6 +78,9 @@ def container_for(
         search_movies=SearchMovies(
             FakeMovieCatalog(), FakeAdmission(), FakeClock(), movies_writer
         ),
+        search_movie_note=SearchMovieNote(
+            FakeTitleExtractor(), FakeAdmission(), FakeClock()
+        ),
         list_following=ListFollowing(MemoryFollowing()),
         follow_person=FollowPerson(MemoryFollowing(), hydration),
         unfollow_person=UnfollowPerson(MemoryFollowing()),
@@ -93,6 +98,7 @@ def container_for(
         writer,
         hydration,
         movies_writer,
+        synthetic_title_extractor(),
     ), pools
 
 
@@ -277,6 +283,9 @@ async def test_runtime_assigns_distinct_named_factories_and_instruments_all(
         database_url=SecretStr("postgresql+psycopg://unused@127.0.0.1:1/unused"),
         tmdb_access_token=SecretStr("synthetic"),
         ip_hash_key=SecretStr("synthetic"),
+        ai_llm_model="openai-chat:synthetic-model",
+        ai_gateway_base_url="http://gateway.test/v1",
+        ai_gateway_api_key=SecretStr("synthetic"),
         **{name: 100 for name in UsagePolicy.__dataclass_fields__},
     )
     container = bootstrap.build_container(settings)

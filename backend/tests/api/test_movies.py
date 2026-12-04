@@ -98,7 +98,7 @@ async def test_movie_failures_are_empty_uncached_500(api: Api, kind: str) -> Non
             "timeout": TimeoutError(),
             "unhandled": RuntimeError("synthetic"),
         }[kind]
-    query = {"missing": None, "blank": "   ", "long": "😀" * 201}.get(kind, "Tom")
+    query = {"missing": None, "blank": "   ", "long": "😀" * 2001}.get(kind, "Tom")
     response = await api.client.get(
         "/api/v1/movies/search", params={"query": query} if query is not None else {}
     )

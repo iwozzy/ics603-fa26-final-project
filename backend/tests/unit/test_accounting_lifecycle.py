@@ -16,6 +16,7 @@ from lumiere.application.use_cases.following import (
 )
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.profile import GetProfile
+from lumiere.application.use_cases.search_movie_note import SearchMovieNote
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
@@ -27,6 +28,7 @@ from tests.fakes.access import MemoryUow
 from tests.fakes.accounting import ControlledAccess
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.hydration import controlled_hydrator
+from tests.fakes.movie_note import FakeTitleExtractor, synthetic_title_extractor
 from tests.fakes.movie_search import (
     ControlledMoviesPersistence,
     FakeMovieCatalog,
@@ -65,6 +67,9 @@ def make_container(
         search_movies=SearchMovies(
             FakeMovieCatalog(), FakeAdmission(), FakeClock(), FakeMoviesQueue()
         ),
+        search_movie_note=SearchMovieNote(
+            FakeTitleExtractor(), FakeAdmission(), FakeClock()
+        ),
         list_following=ListFollowing(MemoryFollowing()),
         follow_person=FollowPerson(MemoryFollowing(), hydration),
         unfollow_person=UnfollowPerson(MemoryFollowing()),
@@ -82,6 +87,7 @@ def make_container(
         PeopleWriter(ControlledPeoplePersistence()),
         hydration,
         MoviesWriter(ControlledMoviesPersistence()),
+        synthetic_title_extractor(),
     )
 
 

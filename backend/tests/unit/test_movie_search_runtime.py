@@ -27,6 +27,9 @@ async def test_movie_runtime_shares_admission_and_client() -> None:
         database_url=SecretStr("postgresql+psycopg://unused@127.0.0.1:1/unused"),
         tmdb_access_token=SecretStr("synthetic"),
         ip_hash_key=SecretStr("synthetic"),
+        ai_llm_model="openai-chat:synthetic-model",
+        ai_gateway_base_url="http://gateway.test/v1",
+        ai_gateway_api_key=SecretStr("synthetic"),
         **{name: 100 for name in UsagePolicy.__dataclass_fields__},
     )
     container = bootstrap.build_container(settings)
@@ -41,6 +44,39 @@ async def test_movie_runtime_shares_admission_and_client() -> None:
         )
     finally:
         await container.close()
+
+
+async def test_note_search_runtime_shares_admission_and_closes_extractor() -> None:
+    from lumiere.adapters.outbound.clients.llm_titles import (
+        PydanticAIMovieTitleExtractor,
+    )
+    from lumiere.application.use_cases.search_movie_note import SearchMovieNote
+    from lumiere.observability import ObservedMovieNoteSearch
+
+    settings = Settings.model_construct(
+        _fields_set=None,
+        database_url=SecretStr("postgresql+psycopg://unused@127.0.0.1:1/unused"),
+        tmdb_access_token=SecretStr("synthetic"),
+        ip_hash_key=SecretStr("synthetic"),
+        ai_llm_model="openai-chat:synthetic-model",
+        ai_gateway_base_url="http://gateway.test/v1",
+        ai_gateway_api_key=SecretStr("synthetic"),
+        **{name: 100 for name in UsagePolicy.__dataclass_fields__},
+    )
+    container = bootstrap.build_container(settings)
+    extractor = container.title_extractor
+    try:
+        assert isinstance(extractor, PydanticAIMovieTitleExtractor)
+        observed = container.services.search_movie_note
+        assert isinstance(observed, ObservedMovieNoteSearch)
+        note = observed.inner
+        assert isinstance(note, SearchMovieNote)
+        assert note.extractor is extractor
+        assert note.admission is container.admission
+        assert not extractor._client.is_closed()
+    finally:
+        await container.close()
+    assert extractor._client.is_closed()
 
 
 async def test_people_movies_and_hydration_share_allowance() -> None:

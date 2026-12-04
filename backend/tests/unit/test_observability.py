@@ -1,5 +1,6 @@
 import json
 from datetime import date
+from uuid import uuid4
 
 import httpx
 import logfire
@@ -16,6 +17,7 @@ from lumiere.application.use_cases.following import (
 )
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.profile import GetProfile
+from lumiere.application.use_cases.search_movie_note import SearchMovieNote
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.watchlist import RemoveMovie, SaveMovie, SetMovieSeen
@@ -26,6 +28,7 @@ from lumiere.main import create_app
 from tests.fakes.access import MemoryAccess
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.hydration import RecordingFilmographyQueue
+from tests.fakes.movie_note import FakeTitleExtractor
 from tests.fakes.movie_search import FakeMovieCatalog, FakeMoviesQueue, sample_movie
 from tests.fakes.profile import MemoryProfile
 from tests.fakes.search import FakeAdmission, FakeCatalog, FakeClock, FakePeopleQueue
@@ -107,6 +110,9 @@ async def test_sanitized_correlated_boundary_spans(
                 admission,
                 FakeClock(),
                 FakeMoviesQueue(),
+            ),
+            search_movie_note=SearchMovieNote(
+                FakeTitleExtractor(), FakeAdmission(), FakeClock()
             ),
             list_following=ListFollowing(MemoryFollowing()),
             follow_person=FollowPerson(MemoryFollowing(), RecordingFilmographyQueue()),
@@ -651,6 +657,9 @@ async def test_http_spans_name_watchlist_and_profile(
         search_movies=SearchMovies(
             FakeMovieCatalog(), admission, FakeClock(), FakeMoviesQueue()
         ),
+        search_movie_note=SearchMovieNote(
+            FakeTitleExtractor(), FakeAdmission(), FakeClock()
+        ),
         list_following=ListFollowing(following),
         follow_person=FollowPerson(following, RecordingFilmographyQueue()),
         unfollow_person=UnfollowPerson(following),
@@ -723,3 +732,76 @@ async def test_http_spans_name_watchlist_and_profile(
         assert "SENTINEL" not in json.dumps(spans) and "122906" not in json.dumps(spans)
     finally:
         telemetry.configure_observability(False)
+
+
+async def test_note_search_span_has_only_allowlisted_attributes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import lumiere.observability as telemetry
+    from lumiere.application.use_cases.search_movie_note import SearchMovieNote
+    from tests.fakes.movie_note import FakeTitleExtractor
+
+    exporter = InMemorySpanExporter()
+    logfire.configure(
+        send_to_logfire=False,
+        console=False,
+        inspect_arguments=False,
+        add_baggage_to_attributes=False,
+        additional_span_processors=[SimpleSpanProcessor(exporter)],
+    )
+    monkeypatch.setattr(telemetry, "_configure_export", lambda: True)
+    telemetry.configure_observability(True)
+    note = "SENTINEL_NOTE " + "x" * 40
+    context = GuestContext(uuid4(), "SENTINEL_IP")
+    extractor = FakeTitleExtractor(("SENTINEL_TITLE", "Whiplash"))
+    search = telemetry.ObservedMovieNoteSearch(
+        SearchMovieNote(extractor, FakeAdmission(), FakeClock())
+    )
+    result = await search.execute(note, context)
+    assert len(result.titles) == 2
+    extractor.error = RuntimeError("SENTINEL_EXCEPTION")
+    with pytest.raises(SearchFailed):
+        await search.execute(note, context)
+    spans = [s for s in exporter.get_finished_spans() if s.name == "movies.search_note"]
+    assert len(spans) == 2
+    attributes = [dict(span.attributes or {}) for span in spans]
+    assert attributes[0].get("selected_count") == 2
+    assert attributes[0].get("quota_outcome") == "admitted"
+    assert attributes[1].get("failure_category") == "provider"
+    assert attributes[1].get("quota_outcome") == "failed"
+    serialized = json.dumps(attributes)
+    for sentinel in (
+        "SENTINEL_NOTE",
+        "SENTINEL_TITLE",
+        "SENTINEL_EXCEPTION",
+        "SENTINEL_IP",
+    ):
+        assert sentinel not in serialized
+
+
+def test_observe_services_wraps_note_search() -> None:
+    import lumiere.observability as telemetry
+    from lumiere.application.use_cases.search_movie_note import SearchMovieNote
+    from tests.fakes.movie_note import FakeTitleExtractor
+
+    note_search = SearchMovieNote(FakeTitleExtractor(), FakeAdmission(), FakeClock())
+    services = HttpServices(
+        SearchPeople(FakeCatalog(), FakeAdmission(), FakeClock(), FakePeopleQueue()),
+        GuestIdentityService(MemoryAccess(), UsagePolicy(*(100 for _ in range(16)))),
+        b"synthetic-key",
+        search_movies=SearchMovies(
+            FakeMovieCatalog(), FakeAdmission(), FakeClock(), FakeMoviesQueue()
+        ),
+        search_movie_note=note_search,
+        list_following=ListFollowing(MemoryFollowing()),
+        follow_person=FollowPerson(MemoryFollowing(), RecordingFilmographyQueue()),
+        unfollow_person=UnfollowPerson(MemoryFollowing()),
+        list_timeline=RejectedTimeline(),
+        save_movie=SaveMovie(MemoryWatchlist()),
+        remove_movie=RemoveMovie(MemoryWatchlist()),
+        set_movie_seen=SetMovieSeen(MemoryWatchlist()),
+        get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())),
+    )
+    observed = telemetry.observe_services(services).search_movie_note
+    assert isinstance(observed, telemetry.ObservedMovieNoteSearch)
+    assert observed.inner is note_search

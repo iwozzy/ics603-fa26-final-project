@@ -12,7 +12,11 @@ from lumiere.application.ports.following import (
 )
 from lumiere.application.ports.guests import GuestIdentities
 from lumiere.application.ports.profile import GetProfilePort
-from lumiere.application.ports.search import MoviesSearch, PeopleSearch
+from lumiere.application.ports.search import (
+    MovieNoteSearch,
+    MoviesSearch,
+    PeopleSearch,
+)
 from lumiere.application.ports.timeline import ListTimelinePort
 from lumiere.application.ports.watchlist import (
     RemoveMoviePort,
@@ -28,6 +32,7 @@ def export() -> None:
         cast(GuestIdentities, None),
         b"",
         search_movies=cast(MoviesSearch, None),
+        search_movie_note=cast(MovieNoteSearch, None),
         list_following=cast(ListFollowingPort, None),
         follow_person=cast(FollowPersonPort, None),
         unfollow_person=cast(UnfollowPersonPort, None),

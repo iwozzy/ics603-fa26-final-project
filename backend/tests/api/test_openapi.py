@@ -109,6 +109,17 @@ def test_openapi_movie_contract(api: Api) -> None:
     assert "release_year" not in candidate["properties"]
 
 
+def test_movie_search_contract_allows_identityless_rows(api: Api) -> None:
+    schemas = create_app(api.services).openapi()["components"]["schemas"]
+    response = schemas["SearchMoviesResponse"]["properties"]
+    assert response["movies"]["maxItems"] == 20
+    assert response["query"]["maxLength"] == 2000
+    candidate = schemas["MovieSearchCandidateResponse"]["properties"]
+    for name in ("provider", "provider_id"):
+        assert {"type": "null"} in candidate[name]["anyOf"]
+    assert candidate["title"].get("anyOf") is None
+
+
 def test_openapi_watchlist_and_profile_contracts(api: Api) -> None:
     document = create_app(api.services).openapi()
     save = document["paths"]["/api/v1/watchlist"]["post"]
@@ -166,3 +177,14 @@ def test_openapi_watchlist_mutation_contracts(api: Api) -> None:
     assert set(remove["required"]) == {"provider", "provider_id"}
     assert set(remove["properties"]) == {"provider", "provider_id"}
     assert remove["additionalProperties"] is False
+
+
+def test_watchlist_movies_keep_strict_catalog_identity(api: Api) -> None:
+    schemas = create_app(api.services).openapi()["components"]["schemas"]
+    movie = schemas["WatchlistMovieResponse"]
+    assert movie["properties"]["provider"] == {
+        "$ref": "#/components/schemas/CatalogProvider"
+    }
+    assert movie["properties"]["provider_id"]["type"] == "integer"
+    assert "anyOf" not in movie["properties"]["provider_id"]
+    assert {"provider", "provider_id", "seen"} <= set(movie["required"])

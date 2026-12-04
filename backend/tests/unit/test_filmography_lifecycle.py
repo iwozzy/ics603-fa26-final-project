@@ -24,6 +24,7 @@ from lumiere.application.use_cases.following import (
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.hydrate_filmography import HydrateFilmography
 from lumiere.application.use_cases.profile import GetProfile
+from lumiere.application.use_cases.search_movie_note import SearchMovieNote
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
@@ -36,6 +37,7 @@ from lumiere.domain.people import CatalogProvider
 from tests.fakes.accounting import ControlledAccess
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.hydration import ControlledFilmography, ControlledHydrationClock
+from tests.fakes.movie_note import FakeTitleExtractor, synthetic_title_extractor
 from tests.fakes.movie_search import (
     ControlledMoviesPersistence,
     FakeMovieCatalog,
@@ -125,6 +127,9 @@ def runtime(monkeypatch: pytest.MonkeyPatch, *, attempt_timeout: float = 5) -> R
         search_movies=SearchMovies(
             FakeMovieCatalog(), FakeAdmission(), FakeClock(), FakeMoviesQueue()
         ),
+        search_movie_note=SearchMovieNote(
+            FakeTitleExtractor(), FakeAdmission(), FakeClock()
+        ),
         list_following=ListFollowing(following),
         follow_person=FollowPerson(following, hydrator),
         unfollow_person=UnfollowPerson(following),
@@ -142,6 +147,7 @@ def runtime(monkeypatch: pytest.MonkeyPatch, *, attempt_timeout: float = 5) -> R
         writer,
         hydrator,
         MoviesWriter(ControlledMoviesPersistence()),
+        synthetic_title_extractor(),
     )
     return Runtime(
         container, clock, store, access, requests, tuple(dispose.values()), following

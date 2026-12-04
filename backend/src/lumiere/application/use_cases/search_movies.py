@@ -5,7 +5,7 @@ from lumiere.application.ports.usage import UsageAdmission
 from lumiere.domain.access import GuestContext
 from lumiere.domain.errors import SearchFailed
 from lumiere.domain.movie_search import SearchMoviesResult
-from lumiere.domain.search import normalize_query
+from lumiere.domain.search import normalize_movie_query
 
 
 class SearchMovies:
@@ -24,7 +24,7 @@ class SearchMovies:
     async def execute(
         self, raw_query: str, context: GuestContext
     ) -> SearchMoviesResult:
-        query = normalize_query(raw_query)
+        query = normalize_movie_query(raw_query)
         await self.admission.admit_and_charge(context, self.clock.now())
         try:
             movies = await self.catalog.search_first_page(query)

@@ -21,8 +21,8 @@ export const zFollowPersonRequest = z.object({
 export const zMovieSearchCandidateResponse = z.object({
     overview: z.string().nullable(),
     poster_image_url: z.string().nullable(),
-    provider: zCatalogProvider,
-    provider_id: z.int().gt(0).lte(9007199254740991),
+    provider: zCatalogProvider.nullable(),
+    provider_id: z.int().gt(0).lte(9007199254740991).nullable(),
     release_date: z.iso.date().nullable(),
     title: z.string().min(1).regex(/[^\s﻿]/)
 });
@@ -79,8 +79,8 @@ export const zSaveMovieRequest = z.object({
  * SearchMoviesResponse
  */
 export const zSearchMoviesResponse = z.object({
-    movies: z.array(zMovieSearchCandidateResponse).max(7),
-    query: z.string().min(1).max(200)
+    movies: z.array(zMovieSearchCandidateResponse).max(20),
+    query: z.string().min(1).max(2000)
 });
 
 /**
