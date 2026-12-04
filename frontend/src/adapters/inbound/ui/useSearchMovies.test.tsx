@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react-native';
-import { DeferredMovieRepository, movieResult } from '../../../test-utils/fakes/movie-search';
+import { DeferredMovieRepository, extractedTitle, movieResult } from '../../../test-utils/fakes/movie-search';
 import { moviePortsWrapper } from '../../../test-utils/renderMovieSearch';
 import { useSearchMovies } from './useSearchMovies';
 
@@ -43,7 +43,7 @@ test.each(['empty', 'error', 'invalid'])('completion leaves a blank list %s', as
   if (kind === 'empty') await act(() => h.repository.calls[0].resolve({ query: 'A', movies: [] }));
   if (kind === 'error') await act(() => h.repository.calls[0].reject(new Error('failure')));
   if (kind === 'invalid') {
-    await h.submit('😀'.repeat(201));
+    await h.submit('😀'.repeat(2001));
     expect(h.repository.calls).toHaveLength(1);
     expect(h.repository.calls[0].signal.aborted).toBe(true);
     await act(() => h.repository.calls[0].resolve(movieResult('A')));
@@ -58,4 +58,21 @@ test('reset aborts a retained screen search and ignores late movieResults', asyn
   expect(h.repository.calls[0].signal.aborted).toBe(true);
   await act(() => h.repository.calls[0].resolve(movieResult('A')));
   expect(h.result.current.movies).toEqual([]);
+});
+
+test('hook accepts a 2000-code-point note and submits it', async () => {
+  const h = await setup();
+  const note = 'é'.repeat(2000);
+  await h.submit(note);
+  expect(h.repository.calls.map(call => call.query)).toEqual([note]);
+  expect(h.result.current).toMatchObject({ phase: 'loading', submittedQuery: note });
+  await act(() => h.repository.calls[0].resolve({ query: note, movies: [extractedTitle('Whiplash')] }));
+  expect(h.result.current).toMatchObject({ phase: 'results', movies: [extractedTitle('Whiplash')] });
+});
+
+test('hook rejects a note over 2000 code points without searching', async () => {
+  const h = await setup();
+  await h.submit('é'.repeat(2001));
+  expect(h.repository.calls).toHaveLength(0);
+  expect(h.result.current).toMatchObject({ phase: 'blank', movies: [] });
 });
