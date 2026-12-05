@@ -2,7 +2,7 @@
 
 import os
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import replace
 from tempfile import TemporaryDirectory
 from typing import Any, override
@@ -26,7 +26,7 @@ from lumiere.application.ports.following import (
     UnfollowPersonPort,
 )
 from lumiere.application.ports.people import PeopleWriteEvent
-from lumiere.application.ports.persistence import WriteEvent
+from lumiere.application.ports.persistence import WriteEvent, WriteObservation
 from lumiere.application.ports.profile import GetProfilePort
 from lumiere.application.ports.search import (
     MovieNoteSearch,
@@ -159,6 +159,9 @@ def safe_span(name: str) -> Iterator[dict[str, str | int]]:
                 for key, value in attributes.items():
                     if key in _ALLOWED:
                         span.set_attribute(key, value)
+            except Exception:  # noqa: BLE001, S110 — still close the span below
+                pass
+            try:
                 # Never pass an exception to the SDK's context manager.
                 span.__exit__(None, None, None)
             except Exception:  # noqa: BLE001, S110 — never log exporter errors
@@ -371,15 +374,47 @@ def instrument_database(engine: Engine) -> None:
     event.listen(engine, "handle_error", failed)
 
 
-def _record_write(span: str, event: WriteEvent) -> None:
-    with safe_span(span) as attributes:
-        attributes.update(
+@contextmanager
+def _observe_write(name: str, observation: WriteObservation) -> Iterator[None]:
+    with safe_span(name) as attributes:
+        try:
+            yield
+        finally:
+            attributes.update(
+                event_kind=observation.event_kind,
+                outstanding=observation.outstanding,
+                in_flight=observation.in_flight,
+                attempt=observation.attempt,
+                duration_ms=observation.duration_ms,
+            )
+
+
+def observe_people_write(
+    observation: WriteObservation,
+) -> AbstractContextManager[None]:
+    return _observe_write("people.persistence", observation)
+
+
+def observe_movies_write(
+    observation: WriteObservation,
+) -> AbstractContextManager[None]:
+    return _observe_write("movies.persistence", observation)
+
+
+def _record_write(name: str, event: WriteEvent) -> None:
+    if not _enabled or event.kind in {"started", "succeeded", "failed"}:
+        return
+    try:
+        logfire.info(
+            name + ".event",
             event_kind=event.kind,
             outstanding=event.outstanding,
             in_flight=event.in_flight,
             attempt=event.attempt,
             duration_ms=event.duration_ms,
         )
+    except Exception:  # noqa: BLE001, S110 — diagnostics cannot block persistence
+        pass
 
 
 def record_people_write(event: PeopleWriteEvent) -> None:

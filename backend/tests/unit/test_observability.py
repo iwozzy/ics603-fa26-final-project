@@ -293,7 +293,7 @@ def test_people_events_are_sanitized_and_reporter_outage_is_contained(
     attributes = [
         dict(span.attributes or {})
         for span in exporter.get_finished_spans()
-        if span.name == "people.persistence"
+        if span.name == "people.persistence.event"
     ]
     assert any(
         item.get("event_kind") == "retry"
@@ -301,14 +301,15 @@ def test_people_events_are_sanitized_and_reporter_outage_is_contained(
         and item.get("in_flight") == 2
         and item.get("attempt") == 1
         and item.get("duration_ms") == 17
+        and item.get("logfire.span_type") == "log"
         for item in attributes
     )
 
     def broken(*args: object, **kwargs: object) -> None:
         raise RuntimeError("SENTINEL_EXCEPTION")
 
-    monkeypatch.setattr(logfire, "span", broken)
-    telemetry.record_people_write(PeopleWriteEvent("failed", 0, 0))
+    monkeypatch.setattr(logfire, "info", broken)
+    telemetry.record_people_write(PeopleWriteEvent("retry", 0, 0))
     assert "SENTINEL" not in json.dumps(attributes)
     telemetry.configure_observability(False)
 
@@ -332,7 +333,7 @@ def test_movie_events_are_sanitized_and_reporter_outage_is_contained(
     attributes = [
         dict(span.attributes or {})
         for span in exporter.get_finished_spans()
-        if span.name == "movies.persistence"
+        if span.name == "movies.persistence.event"
     ]
     assert any(
         item.get("event_kind") == "retry"
@@ -340,14 +341,15 @@ def test_movie_events_are_sanitized_and_reporter_outage_is_contained(
         and item.get("in_flight") == 2
         and item.get("attempt") == 1
         and item.get("duration_ms") == 17
+        and item.get("logfire.span_type") == "log"
         for item in attributes
     )
 
     def broken(*args: object, **kwargs: object) -> None:
         raise RuntimeError("SENTINEL_EXCEPTION")
 
-    monkeypatch.setattr(logfire, "span", broken)
-    telemetry.record_movies_write(WriteEvent("failed", 0, 0))
+    monkeypatch.setattr(logfire, "info", broken)
+    telemetry.record_movies_write(WriteEvent("retry", 0, 0))
     assert "SENTINEL" not in json.dumps(attributes)
     telemetry.configure_observability(False)
 

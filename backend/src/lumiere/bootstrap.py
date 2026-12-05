@@ -63,6 +63,8 @@ from lumiere.observability import (
     ObservedTransport,
     configure_observability,
     instrument_database,
+    observe_movies_write,
+    observe_people_write,
     observe_services,
     record_catalog_counts,
     record_hydration,
@@ -200,8 +202,12 @@ def build_container(settings: Settings) -> AppContainer:
 
     policy = settings.usage_policy()
     admission = UsageAdmissionService(uows, policy)
-    people_writer = PeopleWriter(people_uows, report=record_people_write)
-    movies_writer = MoviesWriter(movies_uows, report=record_movies_write)
+    people_writer = PeopleWriter(
+        people_uows, report=record_people_write, observe=observe_people_write
+    )
+    movies_writer = MoviesWriter(
+        movies_uows, report=record_movies_write, observe=observe_movies_write
+    )
     clock = SystemClock()
     dispatch = ProviderDispatch(admission, clock)
     catalog = ObservedFilmographyCatalog(

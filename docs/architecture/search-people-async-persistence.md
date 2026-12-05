@@ -74,6 +74,14 @@ and a one-second delay between failures. Shutdown allows a five-second drain
 before cancelling and awaiting remaining work. Separate pools isolate connection
 checkout capacity, while sharing database CPU, locks, and server resources.
 
+Telemetry uses one `people.persistence` span per background batch, including
+retries, with each `database.query` nested inside it. The final `event_kind` is
+`succeeded`, `failed`, or `cancelled`; `attempt` is the last attempt and
+`duration_ms` includes retry delays. `outstanding` and `in_flight` are capacity
+snapshots at batch start. Queue acceptance, drops, and retries are sanitized
+`people.persistence.event` logs. Started and terminal notifications do not create
+separate spans.
+
 The API now carries `provider`, `provider_id`, and `known_for_department`; the
 frontend maps the latter two to `providerId` and `knownForDepartment`. Search does
 not expose the app-owned person ID. F002 now follows existing stored people; see the dated amendment below.
