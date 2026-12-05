@@ -79,8 +79,9 @@ export const zSaveMovieRequest = z.object({
  * SearchMoviesResponse
  */
 export const zSearchMoviesResponse = z.object({
+    extracted_titles: z.array(z.string().min(1).regex(/[^\s﻿]/)).max(20).nullish(),
     movies: z.array(zMovieSearchCandidateResponse).max(7),
-    query: z.string().min(1).max(200)
+    query: z.string().min(1).max(2000)
 });
 
 /**

@@ -64,18 +64,18 @@ test('slow overlapping submissions use latest result and clear invalidates pendi
   await expect(page.getByText('C Tom Skerritt', {exact:true})).toHaveCount(0);
 });
 
-test('session quota rejects before a sixth provider dispatch', async ({ page, request }) => {
+test('session quota rejects before an eleventh provider dispatch', async ({ page, request }) => {
   await page.goto('/');
-  for (let index = 0; index < 6; index++) {
+  for (let index = 0; index < 11; index++) {
     await input(page).fill('Quota' + index);
     const finished = page.waitForResponse(r => r.url().includes('/people/search?'));
     await input(page).press('Enter');
     const response = await finished;
-    expect(response.status()).toBe(index < 5 ? 200 : 500);
+    expect(response.status()).toBe(index < 10 ? 200 : 500);
   }
   await expect(page.getByText('Tom Skerritt', {exact:true})).toHaveCount(0);
   await expect(page.getByRole('button', {name:'Search', exact:true})).toHaveAttribute('aria-busy','false');
-  expect(await count(request)).toBe(5);
+  expect(await count(request)).toBe(10);
 });
 
 test('Unicode input is preserved once and code-point bounds apply', async ({ page, request }) => {

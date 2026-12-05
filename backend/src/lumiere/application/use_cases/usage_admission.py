@@ -7,17 +7,24 @@ from uuid import uuid4
 from lumiere.application.minute_limits import MinuteLimiter, minute_window
 from lumiere.application.ports.unit_of_work import UnitOfWorkFactory
 from lumiere.domain.access import (
+    PROVIDER_BUDGETS,
     CounterKey,
     GuestContext,
+    ProviderBudget,
     UsagePolicy,
 )
 from lumiere.domain.errors import SearchFailed
 
 
 def admission_limits(
-    context: GuestContext, now: datetime, policy: UsagePolicy
+    context: GuestContext,
+    now: datetime,
+    policy: UsagePolicy,
+    budget: ProviderBudget = "people_provider",
 ) -> dict[CounterKey, int]:
     limits: dict[CounterKey, int] = {}
+    # People caps predate the LLM budget and keep their unqualified setting names.
+    cap = "provider" if budget == "people_provider" else "llm_provider"
     # Preserve existing SESSION_* configuration names for the per-guest caps.
     for scope, subject, policy_scope in (
         ("global", "all", "global"),
@@ -31,12 +38,12 @@ def admission_limits(
             CounterKey(
                 scope,
                 subject,
-                "people_provider",
+                budget,
                 now.astimezone(UTC).date().isoformat(),
             )
-        ] = getattr(policy, f"{policy_scope}_provider_daily")
-        limits[CounterKey(scope, subject, "people_provider", "total")] = getattr(
-            policy, f"{policy_scope}_provider_total"
+        ] = getattr(policy, f"{policy_scope}_{cap}_daily")
+        limits[CounterKey(scope, subject, budget, "total")] = getattr(
+            policy, f"{policy_scope}_{cap}_total"
         )
     return limits
 
@@ -103,13 +110,19 @@ class UsageAdmissionService:
         ):
             raise SearchFailed("storage")
 
-    async def admit_and_charge(self, context: GuestContext, now: datetime) -> None:
+    async def admit_and_charge(
+        self,
+        context: GuestContext,
+        now: datetime,
+        *,
+        budget: ProviderBudget = "people_provider",
+    ) -> None:
         # No await: checking all caps, charging and enqueueing are one event-loop turn.
         self.check_ready()
         self._roll_day(now)
-        limits = admission_limits(context, now, self.policy)
+        limits = admission_limits(context, now, self.policy, budget)
         persistent = {
-            key: cap for key, cap in limits.items() if key.feature == "people_provider"
+            key: cap for key, cap in limits.items() if key.feature in PROVIDER_BUDGETS
         }
         if any(
             self._confirmed.get(key, 0) + self._pending[key] >= cap

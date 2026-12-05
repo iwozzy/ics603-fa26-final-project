@@ -301,6 +301,23 @@
       },
       "SearchMoviesResponse": {
         "properties": {
+          "extracted_titles": {
+            "anyOf": [
+              {
+                "items": {
+                  "minLength": 1,
+                  "pattern": "[^\\s\\uFEFF]",
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extracted Titles"
+          },
           "movies": {
             "items": {
               "$ref": "#/components/schemas/MovieSearchCandidateResponse"
@@ -310,7 +327,7 @@
             "type": "array"
           },
           "query": {
-            "maxLength": 200,
+            "maxLength": 2000,
             "minLength": 1,
             "title": "Query",
             "type": "string"

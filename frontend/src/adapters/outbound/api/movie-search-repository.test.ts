@@ -2,6 +2,7 @@ import { HttpPeopleSearchRepository } from './people-search-repository';
 import { mapMovieSearchResult } from './movie-search-mappers';
 import { HttpGuestSessionRepository } from './guest-session-repository';
 import { HttpMovieSearchRepository } from './movie-search-repository';
+import { SearchFailed } from '../../../domain/errors';
 
 const payload = { query: 'Tom', movies: [{ provider: 'tmdb', provider_id: 4139, title: 'Tom', release_date: null, poster_image_url: null, overview: 'Full overview', id: 42 }] };
 function response(status: number, body: unknown = payload): Response {
@@ -125,4 +126,32 @@ test.each(['bootstrap', 'request', 'json'])('eight second deadline includes %s',
     await pending;
     expect(fetcher.mock.calls).toHaveLength(stage === 'bootstrap' ? 1 : 2);
   } finally { jest.useRealTimers(); }
+});
+
+test.each([
+  ['a'.repeat(31), 40_000],
+  ['🎬'.repeat(31), 40_000],
+  ['a'.repeat(30), 8000],
+  ['🎬'.repeat(30), 8000],
+])('note queries get a forty second deadline (%s)', async (query, deadline) => {
+  jest.useFakeTimers();
+  const never = () => new Promise<Response>(() => {});
+  const fetcher = jest.fn((url: RequestInfo | URL) => url === '/api/v1/guest-session' ? Promise.resolve(response(200)) : never());
+  try {
+    const repository = new HttpMovieSearchRepository(fetcher, new HttpGuestSessionRepository(fetcher));
+    let settled = false;
+    const pending = repository.search(query, signal()).finally(() => { settled = true; });
+    const rejected = expect(pending).rejects.toThrow(SearchFailed);
+    await jest.advanceTimersByTimeAsync(deadline - 1);
+    expect(settled).toBe(false);
+    await jest.advanceTimersByTimeAsync(1);
+    await rejected;
+  } finally { jest.useRealTimers(); }
+});
+
+test('maps validated note rows and ignores extracted titles', async () => {
+  const note = 'a'.repeat(31);
+  const { repository } = harness(response(200, { query: note, movies: [{ provider: 'tmdb', provider_id: 244786, title: 'Whiplash', release_date: '2014-10-10', poster_image_url: null, overview: null }], extracted_titles: ['Whiplash', 'Unmatched'] }));
+  const result = await repository.search(note, signal());
+  expect(result).toEqual({ query: note, movies: [{ provider: 'tmdb', providerId: 244786, title: 'Whiplash', releaseDate: '2014-10-10', posterImageUrl: null, overview: null }] });
 });

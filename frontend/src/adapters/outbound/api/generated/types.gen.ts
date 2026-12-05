@@ -163,6 +163,10 @@ export type SaveMovieRequest = {
  */
 export type SearchMoviesResponse = {
     /**
+     * Extracted Titles
+     */
+    extracted_titles?: Array<string> | null;
+    /**
      * Movies
      */
     movies: Array<MovieSearchCandidateResponse>;

@@ -27,6 +27,15 @@ async def test_readiness_uses_database_without_provider(
         global_provider_total=10,
         session_provider_total=10,
         ip_provider_total=10,
+        ai_llm_model="openai-chat:synthetic-model",
+        ai_gateway_base_url="http://gateway.test/v1",
+        ai_gateway_api_key="synthetic-test-only",
+        global_llm_provider_daily=10,
+        session_llm_provider_daily=10,
+        ip_llm_provider_daily=10,
+        global_llm_provider_total=10,
+        session_llm_provider_total=10,
+        ip_llm_provider_total=10,
     )
     container = build_container(settings)
     requests: list[httpx.Request] = []

@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { normalizeQuery } from '../../../domain/search';
+import { normalizeMovieQuery } from '../../../domain/search';
 import type { MovieSearchCandidate } from '../../../domain/movie-search';
 import { MoviesSearchContext } from './MoviesSearchContext';
 
@@ -38,7 +38,7 @@ export function useSearchMovies(): MovieSearchState & { setDraft(value: string):
     const current = ++generation.current;
     pending.current?.controller.abort(); pending.current = undefined;
     let query: string;
-    try { query = normalizeQuery(raw); }
+    try { query = normalizeMovieQuery(raw); }
     catch { setState(previous => ({ ...previous, submittedQuery: raw.trim(), phase: 'blank', movies: [] })); return; }
     const controller = new AbortController();
     pending.current = { query, controller };

@@ -3,11 +3,17 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from lumiere.domain.access import CounterKey, GuestContext
+from lumiere.domain.access import CounterKey, GuestContext, ProviderBudget
 
 
 class UsageAdmission(Protocol):
-    async def admit_and_charge(self, context: GuestContext, now: datetime) -> None: ...
+    async def admit_and_charge(
+        self,
+        context: GuestContext,
+        now: datetime,
+        *,
+        budget: ProviderBudget = "people_provider",
+    ) -> None: ...
 
 
 class UsageRepository(Protocol):

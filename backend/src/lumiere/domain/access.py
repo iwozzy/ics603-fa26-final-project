@@ -1,5 +1,9 @@
 from dataclasses import dataclass, fields
+from typing import Literal
 from uuid import UUID
+
+ProviderBudget = Literal["people_provider", "llm_provider"]
+PROVIDER_BUDGETS: tuple[ProviderBudget, ...] = ("people_provider", "llm_provider")
 
 
 @dataclass(frozen=True)
@@ -40,6 +44,12 @@ class UsagePolicy:
     global_provider_total: int
     session_provider_total: int
     ip_provider_total: int
+    global_llm_provider_daily: int
+    session_llm_provider_daily: int
+    ip_llm_provider_daily: int
+    global_llm_provider_total: int
+    session_llm_provider_total: int
+    ip_llm_provider_total: int
 
     def __post_init__(self) -> None:
         for field in fields(self):

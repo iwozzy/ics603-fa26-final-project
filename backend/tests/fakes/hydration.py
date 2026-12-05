@@ -9,10 +9,12 @@ from lumiere.application.ports.filmography import FilmographyRepository
 from lumiere.application.ports.usage import UsageAdmission
 from lumiere.application.provider_dispatch import ProviderDispatch
 from lumiere.application.use_cases.hydrate_filmography import HydrateFilmography
-from lumiere.domain.access import GuestContext
+from lumiere.domain.access import GuestContext, ProviderBudget
 from lumiere.domain.errors import SearchFailed
 from lumiere.domain.filmography import FilmographyPerson, PersonFilmography
 from lumiere.domain.following import PersonIdentity
+
+_SETTLE_TURNS = 32
 
 
 class ControlledHydrationClock:
@@ -41,7 +43,9 @@ class ControlledHydrationClock:
         for sleeper, deadline in self._sleepers.items():
             if deadline <= self._monotonic and not sleeper.done():
                 sleeper.set_result(None)
-        await asyncio.sleep(0)
+        # Let the woken line settle: the FIFO gate hands off one waiter per turn.
+        for _ in range(_SETTLE_TURNS):
+            await asyncio.sleep(0)
 
     def jump_wall(self, delta: timedelta) -> None:
         self._now += delta
@@ -52,7 +56,13 @@ class RecordingAdmission:
         self.charged_contexts: list[GuestContext] = []
         self.reject = False
 
-    async def admit_and_charge(self, context: GuestContext, now: datetime) -> None:
+    async def admit_and_charge(
+        self,
+        context: GuestContext,
+        now: datetime,
+        *,
+        budget: ProviderBudget = "people_provider",
+    ) -> None:
         if self.reject:
             raise SearchFailed("quota")
         self.charged_contexts.append(context)

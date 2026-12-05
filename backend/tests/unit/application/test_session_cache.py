@@ -17,7 +17,9 @@ from lumiere.domain.access import StoredGuestIdentity, UsagePolicy
 from lumiere.domain.errors import SearchFailed
 from tests.fakes.access import MemoryAccess, MemoryUow
 
-POLICY = UsagePolicy(100, 100, 100, 100, 100, 100, 100, 100, 100, 100)
+POLICY = UsagePolicy(
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100
+)
 NOW = datetime(2026, 11, 15, tzinfo=UTC)
 
 

@@ -16,6 +16,7 @@ from lumiere.application.use_cases.following import (
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.list_timeline import ListTimeline
 from lumiere.application.use_cases.profile import GetProfile
+from lumiere.application.use_cases.search_movie_note import SearchMovieNote
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.watchlist import RemoveMovie, SaveMovie, SetMovieSeen
@@ -24,7 +25,9 @@ from lumiere.domain.timeline import TimelineWindow
 from lumiere.main import create_app
 from tests.fakes.access import MemoryAccess
 from tests.fakes.following import MemoryFollowing
+from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import RecordingFilmographyQueue
+from tests.fakes.movie_note import FakeTitleExtractor
 from tests.fakes.movie_search import FakeMovieCatalog, FakeMoviesQueue, sample_movie
 from tests.fakes.profile import MemoryProfile
 from tests.fakes.search import (
@@ -50,6 +53,8 @@ class Api:
     movies: FakeMovieCatalog
     watchlist: MemoryWatchlist
     profile: MemoryProfile
+    extractor: FakeTitleExtractor
+    movies_queue: FakeMoviesQueue
 
 
 @pytest.fixture
@@ -62,16 +67,46 @@ async def api() -> AsyncIterator[Api]:
     profile = MemoryProfile(following, watchlist)
     timeline = StubTimeline(TimelineWindow((), False, False, date(2026, 11, 26), None))
     sessions = GuestIdentityService(
-        access, UsagePolicy(100, 100, 100, 100, 100, 100, 100, 100, 100, 100)
+        access,
+        UsagePolicy(
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+        ),
     )
     movies = FakeMovieCatalog(
         (sample_movie(release_date=date(2013, 6, 27), provider_poster_path="/a.jpg"),)
     )
+    extractor = FakeTitleExtractor()
+    movies_queue = FakeMoviesQueue()
     services = HttpServices(
-        SearchPeople(catalog, admission, FakeClock(), FakePeopleQueue()),
+        SearchPeople(catalog, AdmittingGate(admission, FakeClock()), FakePeopleQueue()),
         sessions,
         b"synthetic-test-key",
-        search_movies=SearchMovies(movies, admission, FakeClock(), FakeMoviesQueue()),
+        search_movies=SearchMovies(
+            movies, AdmittingGate(admission, FakeClock()), movies_queue
+        ),
+        search_movie_note=SearchMovieNote(
+            extractor,
+            admission,
+            FakeClock(),
+            movies,
+            AdmittingGate(admission, FakeClock()),
+            movies_queue,
+        ),
         list_following=ListFollowing(following),
         follow_person=FollowPerson(following, RecordingFilmographyQueue()),
         unfollow_person=UnfollowPerson(following),
@@ -100,4 +135,6 @@ async def api() -> AsyncIterator[Api]:
             movies,
             watchlist,
             profile,
+            extractor,
+            movies_queue,
         )

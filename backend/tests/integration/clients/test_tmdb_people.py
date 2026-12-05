@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from lumiere.adapters.outbound.clients.tmdb_people.client import TMDBPeopleCatalog
-from lumiere.domain.errors import SearchFailed
+from lumiere.domain.errors import ProviderThrottled, SearchFailed, SearchThrottled
 
 FIXTURE = (
     Path(__file__).resolve().parents[4] / "docs/samples/api/tmdb/v3/search/person.json"
@@ -190,3 +190,33 @@ async def test_invalid_profile_path_is_not_retained(path: object) -> None:
         person = (await TMDBPeopleCatalog(client).search_first_page("Tom"))[0]
     assert person.provider_profile_path is None
     assert person.profile_image_url is None
+
+
+async def test_people_search_429_reports_throttle_and_fails() -> None:
+    seen: list[ProviderThrottled] = []
+    transport = httpx.MockTransport(
+        lambda _: httpx.Response(429, headers={"Retry-After": "120"})
+    )
+    async with httpx.AsyncClient(
+        base_url="https://catalog.test", transport=transport
+    ) as client:
+        with pytest.raises(SearchThrottled) as raised:
+            await TMDBPeopleCatalog(client, on_throttle=seen.append).search_first_page(
+                "Tom"
+            )
+    assert seen == [raised.value]
+    assert raised.value.retry_after_seconds == 120
+
+
+async def test_people_search_500_still_provider_response() -> None:
+    seen: list[ProviderThrottled] = []
+    transport = httpx.MockTransport(lambda _: httpx.Response(500))
+    async with httpx.AsyncClient(
+        base_url="https://catalog.test", transport=transport
+    ) as client:
+        with pytest.raises(SearchFailed) as raised:
+            await TMDBPeopleCatalog(client, on_throttle=seen.append).search_first_page(
+                "Tom"
+            )
+    assert raised.value.category == "provider_response"
+    assert seen == []

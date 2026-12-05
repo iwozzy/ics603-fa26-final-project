@@ -8,6 +8,7 @@ from uuid import UUID
 from lumiere.application.ports.guests import GuestIdentityRepository
 from lumiere.application.ports.usage import UsageRepository
 from lumiere.domain.access import (
+    PROVIDER_BUDGETS,
     CounterKey,
     StoredGuestIdentity,
 )
@@ -70,7 +71,7 @@ class MemoryUow:
         return {
             key: count
             for key, count in self.store.counts.items()
-            if key.feature == "people_provider" and key.window in ("total", day)
+            if key.feature in PROVIDER_BUDGETS and key.window in ("total", day)
         }
 
     async def flush_charges(

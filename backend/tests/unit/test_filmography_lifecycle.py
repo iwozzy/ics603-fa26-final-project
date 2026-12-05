@@ -24,6 +24,7 @@ from lumiere.application.use_cases.following import (
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.hydrate_filmography import HydrateFilmography
 from lumiere.application.use_cases.profile import GetProfile
+from lumiere.application.use_cases.search_movie_note import SearchMovieNote
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
@@ -35,7 +36,9 @@ from lumiere.domain.following import PersonIdentity
 from lumiere.domain.people import CatalogProvider
 from tests.fakes.accounting import ControlledAccess
 from tests.fakes.following import MemoryFollowing
+from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import ControlledFilmography, ControlledHydrationClock
+from tests.fakes.movie_note import FakeTitleExtractor, synthetic_title_extractor
 from tests.fakes.movie_search import (
     ControlledMoviesPersistence,
     FakeMovieCatalog,
@@ -47,7 +50,7 @@ from tests.fakes.search import FakeAdmission, FakeCatalog, FakeClock, sample_per
 from tests.fakes.timeline import UnexpectedTimeline
 from tests.fakes.watchlist import MemoryWatchlist
 
-POLICY = UsagePolicy(*(100 for _ in range(10)))
+POLICY = UsagePolicy(*(100 for _ in range(16)))
 TOTAL = CounterKey("global", "all", "people_provider", "total")
 GUEST = GuestContext(uuid4(), "synthetic-ip")
 FIRST = PersonIdentity(CatalogProvider.TMDB, 1)
@@ -119,11 +122,21 @@ def runtime(monkeypatch: pytest.MonkeyPatch, *, attempt_timeout: float = 5) -> R
     )
     hydrator = FilmographyHydrator(hydrate)
     services = HttpServices(
-        SearchPeople(FakeCatalog(), admission, clock, writer),
+        SearchPeople(FakeCatalog(), AdmittingGate(admission, clock), writer),
         GuestIdentityService(access, POLICY),
         b"synthetic-test-key",
         search_movies=SearchMovies(
-            FakeMovieCatalog(), FakeAdmission(), FakeClock(), FakeMoviesQueue()
+            FakeMovieCatalog(),
+            AdmittingGate(FakeAdmission(), FakeClock()),
+            FakeMoviesQueue(),
+        ),
+        search_movie_note=SearchMovieNote(
+            FakeTitleExtractor(),
+            FakeAdmission(),
+            FakeClock(),
+            FakeMovieCatalog(),
+            AdmittingGate(FakeAdmission()),
+            FakeMoviesQueue(),
         ),
         list_following=ListFollowing(following),
         follow_person=FollowPerson(following, hydrator),
@@ -142,6 +155,7 @@ def runtime(monkeypatch: pytest.MonkeyPatch, *, attempt_timeout: float = 5) -> R
         writer,
         hydrator,
         MoviesWriter(ControlledMoviesPersistence()),
+        synthetic_title_extractor(),
     )
     return Runtime(
         container, clock, store, access, requests, tuple(dispose.values()), following

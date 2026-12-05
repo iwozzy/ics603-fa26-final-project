@@ -16,6 +16,7 @@ from lumiere.application.use_cases.following import (
 )
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.profile import GetProfile
+from lumiere.application.use_cases.search_movie_note import SearchMovieNote
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
@@ -26,7 +27,9 @@ from lumiere.domain.errors import SearchFailed
 from tests.fakes.access import MemoryUow
 from tests.fakes.accounting import ControlledAccess
 from tests.fakes.following import MemoryFollowing
+from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import controlled_hydrator
+from tests.fakes.movie_note import FakeTitleExtractor, synthetic_title_extractor
 from tests.fakes.movie_search import (
     ControlledMoviesPersistence,
     FakeMovieCatalog,
@@ -38,7 +41,7 @@ from tests.fakes.search import FakeAdmission, FakeCatalog, FakeClock, FakePeople
 from tests.fakes.timeline import UnexpectedTimeline
 from tests.fakes.watchlist import MemoryWatchlist
 
-POLICY = UsagePolicy(*(100 for _ in range(10)))
+POLICY = UsagePolicy(*(100 for _ in range(16)))
 TOTAL = CounterKey("global", "all", "people_provider", "total")
 NOW = FakeClock().now()
 CONTEXT = GuestContext(uuid4(), "synthetic-ip")
@@ -59,11 +62,23 @@ def make_container(
 ) -> AppContainer:
     hydration = controlled_hydrator(admission)
     services = HttpServices(
-        SearchPeople(FakeCatalog(), admission, FakeClock(), FakePeopleQueue()),
+        SearchPeople(
+            FakeCatalog(), AdmittingGate(admission, FakeClock()), FakePeopleQueue()
+        ),
         GuestIdentityService(access, POLICY),
         b"synthetic-test-key",
         search_movies=SearchMovies(
-            FakeMovieCatalog(), FakeAdmission(), FakeClock(), FakeMoviesQueue()
+            FakeMovieCatalog(),
+            AdmittingGate(FakeAdmission(), FakeClock()),
+            FakeMoviesQueue(),
+        ),
+        search_movie_note=SearchMovieNote(
+            FakeTitleExtractor(),
+            FakeAdmission(),
+            FakeClock(),
+            FakeMovieCatalog(),
+            AdmittingGate(FakeAdmission()),
+            FakeMoviesQueue(),
         ),
         list_following=ListFollowing(MemoryFollowing()),
         follow_person=FollowPerson(MemoryFollowing(), hydration),
@@ -82,6 +97,7 @@ def make_container(
         PeopleWriter(ControlledPeoplePersistence()),
         hydration,
         MoviesWriter(ControlledMoviesPersistence()),
+        synthetic_title_extractor(),
     )
 
 

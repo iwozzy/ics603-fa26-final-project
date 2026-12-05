@@ -28,7 +28,11 @@ from lumiere.application.ports.following import (
 from lumiere.application.ports.people import PeopleWriteEvent
 from lumiere.application.ports.persistence import WriteEvent
 from lumiere.application.ports.profile import GetProfilePort
-from lumiere.application.ports.search import MoviesSearch, PeopleSearch
+from lumiere.application.ports.search import (
+    MovieNoteSearch,
+    MoviesSearch,
+    PeopleSearch,
+)
 from lumiere.application.ports.timeline import ListTimelinePort
 from lumiere.application.ports.watchlist import (
     RemoveMoviePort,
@@ -46,6 +50,7 @@ from lumiere.domain.errors import (
 )
 from lumiere.domain.filmography import PersonFilmography
 from lumiere.domain.following import FollowingSnapshot, PersonIdentity
+from lumiere.domain.movie_note import SearchMovieNoteResult
 from lumiere.domain.movie_search import SearchMoviesResult
 from lumiere.domain.people import SearchPeopleResult
 from lumiere.domain.profile import ProfileSnapshot
@@ -55,6 +60,7 @@ from lumiere.domain.watchlist import MovieIdentity, WatchlistSnapshot
 _enabled = False
 _ALLOWED = {
     "selected_count",
+    "extracted_count",
     "invalid_count",
     "failure_category",
     "quota_outcome",
@@ -214,11 +220,41 @@ class ObservedMoviesSearch:
                 raise
 
 
+class ObservedMovieNoteSearch:
+    """Boundary span for pasted-note search; never records the note or titles."""
+
+    def __init__(self, inner: MovieNoteSearch) -> None:
+        self.inner = inner
+
+    async def execute(
+        self, raw_query: str, context: GuestContext
+    ) -> SearchMovieNoteResult:
+        with safe_span("movies.search_note") as attributes:
+            try:
+                result = await self.inner.execute(raw_query, context)
+                attributes.update(
+                    selected_count=len(result.movies),
+                    extracted_count=len(result.extracted_titles),
+                    quota_outcome="admitted",
+                )
+                return result
+            except SearchFailed as error:
+                category = (
+                    error.category if error.category in _CATEGORIES else "internal"
+                )
+                attributes.update(
+                    failure_category=category,
+                    quota_outcome="rejected" if category == "quota" else "failed",
+                )
+                raise
+
+
 def observe_services(services: HttpServices) -> HttpServices:
     return replace(
         services,
         search_people=ObservedSearch(services.search_people),
         search_movies=ObservedMoviesSearch(services.search_movies),
+        search_movie_note=ObservedMovieNoteSearch(services.search_movie_note),
         list_following=ObservedListFollowing(services.list_following),
         follow_person=ObservedFollowPerson(services.follow_person),
         unfollow_person=ObservedUnfollowPerson(services.unfollow_person),

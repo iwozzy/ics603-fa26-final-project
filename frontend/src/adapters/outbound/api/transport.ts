@@ -9,12 +9,12 @@ export function cancellable<T>(promise: Promise<T>, signal: AbortSignal): Promis
   });
 }
 
-export async function withDeadline<T>(caller: AbortSignal | undefined, operation: (signal: AbortSignal) => Promise<T>): Promise<T> {
+export async function withDeadline<T>(caller: AbortSignal | undefined, operation: (signal: AbortSignal) => Promise<T>, timeoutMs = 8000): Promise<T> {
   const controller = new AbortController();
   const abort = () => controller.abort();
   caller?.addEventListener('abort', abort, { once: true });
   if (caller?.aborted) abort();
-  const timer = setTimeout(abort, 8000);
+  const timer = setTimeout(abort, timeoutMs);
   try {
     if (controller.signal.aborted) throw new SearchFailed();
     return await cancellable(operation(controller.signal), controller.signal);

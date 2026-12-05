@@ -16,7 +16,9 @@ from lumiere.domain.access import GuestContext, UsagePolicy
 from lumiere.domain.errors import SearchFailed
 from tests.fakes.accounting import running_accounting
 
-POLICY = UsagePolicy(100, 100, 100, 100, 100, 100, 100, 100, 100, 100)
+POLICY = UsagePolicy(
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100
+)
 NOW = datetime(2026, 11, 15, tzinfo=UTC)
 CONTEXT = GuestContext(uuid4(), "synthetic-ip")
 
@@ -103,7 +105,7 @@ async def test_concurrent_different_identities_share_atomic_global_cap(
 async def test_large_configured_caps_do_not_narrow_to_int32(
     uows: Callable[[], PostgresAccessUnitOfWork],
 ) -> None:
-    policy = UsagePolicy(*(10**12 for _ in range(10)))
+    policy = UsagePolicy(*(10**12 for _ in range(16)))
     async with running_accounting(uows, policy, NOW) as admission:
         await admission.admit_and_charge(CONTEXT, NOW)
     async with uows() as uow:

@@ -7,6 +7,10 @@ from sqlalchemy import text
 
 from lumiere.adapters.inbound.http.deps import HttpServices
 from lumiere.adapters.inbound.http.timeline_cursor import Base64TimelineCursorCodec
+from lumiere.adapters.outbound.clients.llm_titles import (
+    PydanticAIMovieTitleExtractor,
+    build_movie_title_extractor,
+)
 from lumiere.adapters.outbound.clients.tmdb_filmography.client import (
     TMDBFilmographyCatalog,
 )
@@ -47,6 +51,7 @@ from lumiere.application.use_cases.following import (
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.list_timeline import ListTimeline
 from lumiere.application.use_cases.profile import GetProfile
+from lumiere.application.use_cases.search_movie_note import SearchMovieNote
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
@@ -86,6 +91,7 @@ class AppContainer:
     people_writer: PeopleWriter
     filmography_hydrator: FilmographyHydrator
     movies_writer: MoviesWriter
+    title_extractor: PydanticAIMovieTitleExtractor
     _closing: asyncio.Task[None] | None = field(default=None, init=False, repr=False)
 
     async def startup(self) -> None:
@@ -120,6 +126,10 @@ class AppContainer:
         errors.extend(result for result in results if isinstance(result, BaseException))
         try:
             await self.client.aclose()
+        except BaseException as error:  # noqa: BLE001 — finish resource cleanup even on cancellation
+            errors.append(error)
+        try:
+            await self.title_extractor.aclose()
         except BaseException as error:  # noqa: BLE001 — finish resource cleanup even on cancellation
             errors.append(error)
         try:
@@ -200,10 +210,25 @@ def build_container(settings: Settings) -> AppContainer:
     hydrate = ObservedHydrateFilmography(filmography_uows, catalog, dispatch, clock)
     hydrator = FilmographyHydrator(hydrate, report=record_hydration)
     search = SearchPeople(
-        TMDBPeopleCatalog(client, report=record_catalog_counts),
-        admission,
-        clock,
+        TMDBPeopleCatalog(
+            client,
+            report=record_catalog_counts,
+            clock=clock,
+            on_throttle=dispatch.observe_throttle,
+        ),
+        dispatch,
         people_writer,
+    )
+    movie_catalog = TMDBMovieCatalog(
+        client,
+        report=record_catalog_counts,
+        clock=clock,
+        on_throttle=dispatch.observe_throttle,
+    )
+    title_extractor = build_movie_title_extractor(
+        settings.ai_llm_model,
+        settings.ai_gateway_base_url,
+        settings.ai_gateway_api_key.get_secret_value(),
     )
     services = HttpServices(
         search,
@@ -212,11 +237,9 @@ def build_container(settings: Settings) -> AppContainer:
         settings.trusted_proxy_cidrs,
         ready,
         search_cache_max_age_seconds=settings.search_cache_max_age_seconds,
-        search_movies=SearchMovies(
-            TMDBMovieCatalog(client, report=record_catalog_counts),
-            admission,
-            clock,
-            movies_writer,
+        search_movies=SearchMovies(movie_catalog, dispatch, movies_writer),
+        search_movie_note=SearchMovieNote(
+            title_extractor, admission, clock, movie_catalog, dispatch, movies_writer
         ),
         list_following=ListFollowing(following_uows),
         follow_person=FollowPerson(following_uows, hydrator),
@@ -235,4 +258,5 @@ def build_container(settings: Settings) -> AppContainer:
         people_writer,
         hydrator,
         movies_writer,
+        title_extractor,
     )

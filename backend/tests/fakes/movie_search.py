@@ -9,20 +9,28 @@ from lumiere.domain.people import CatalogProvider
 
 
 class FakeMovieCatalog:
+    """Answers per query from ``pages``/``errors``, else ``movies``/``error``."""
+
     def __init__(
         self,
         movies: tuple[MovieSearchCandidate, ...] = (),
         error: BaseException | None = None,
+        *,
+        pages: dict[str, tuple[MovieSearchCandidate, ...]] | None = None,
+        errors: dict[str, BaseException] | None = None,
     ) -> None:
         self.movies = movies
         self.error = error
+        self.pages = pages or {}
+        self.errors = errors or {}
         self.queries: list[str] = []
 
     async def search_first_page(self, query: str) -> tuple[MovieSearchCandidate, ...]:
         self.queries.append(query)
-        if self.error is not None:
-            raise self.error
-        return self.movies
+        error = self.errors.get(query, self.error)
+        if error is not None:
+            raise error
+        return self.pages.get(query, self.movies)
 
 
 def sample_movie(

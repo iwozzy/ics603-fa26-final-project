@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from lumiere.domain.access import GuestContext
+from lumiere.domain.access import GuestContext, ProviderBudget
 from lumiere.domain.people import CatalogProvider, PersonSummary
 
 
@@ -28,11 +28,19 @@ class FakeAdmission:
     def __init__(self, error: Exception | None = None) -> None:
         self.error = error
         self.admissions = 0
+        self.budgets: list[str] = []
 
-    async def admit_and_charge(self, context: GuestContext, now: datetime) -> None:
+    async def admit_and_charge(
+        self,
+        context: GuestContext,
+        now: datetime,
+        *,
+        budget: ProviderBudget = "people_provider",
+    ) -> None:
         if self.error:
             raise self.error
         self.admissions += 1
+        self.budgets.append(budget)
 
 
 def sample_person(

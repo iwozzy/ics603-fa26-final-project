@@ -10,7 +10,9 @@ from lumiere.domain.errors import SearchFailed
 from tests.fakes.access import MemoryAccess
 
 NOW = datetime(2026, 11, 15, tzinfo=UTC)
-POLICY = UsagePolicy(100, 100, 100, 100, 100, 100, 100, 100, 100, 100)
+POLICY = UsagePolicy(
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100
+)
 
 
 @pytest.mark.parametrize("days", [2, 365])

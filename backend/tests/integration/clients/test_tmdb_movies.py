@@ -13,7 +13,8 @@ import pytest
 from lumiere.adapters.outbound.clients.tmdb_movies.client import TMDBMovieCatalog
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.domain.access import GuestContext
-from lumiere.domain.errors import SearchFailed
+from lumiere.domain.errors import ProviderThrottled, SearchFailed, SearchThrottled
+from tests.fakes.gate import AdmittingGate
 from tests.fakes.movie_search import FakeMoviesQueue
 from tests.fakes.search import FakeAdmission, FakeClock
 
@@ -96,7 +97,9 @@ async def test_movie_required_strict_optional_tolerant(
         ),
     ) as client:
         result = await SearchMovies(
-            TMDBMovieCatalog(client), FakeAdmission(), FakeClock(), FakeMoviesQueue()
+            TMDBMovieCatalog(client),
+            AdmittingGate(FakeAdmission(), FakeClock()),
+            FakeMoviesQueue(),
         ).execute("Title", GuestContext(uuid4(), "synthetic"))
     assert [m.provider_id for m in result.movies] == [1, 2, 3, 4, 5, 6, 7]
     assert all(
@@ -285,7 +288,39 @@ async def test_unusable_unicode_title_does_not_displace_valid_movies() -> None:
         ),
     ) as client:
         result = await SearchMovies(
-            TMDBMovieCatalog(client), FakeAdmission(), FakeClock(), FakeMoviesQueue()
+            TMDBMovieCatalog(client),
+            AdmittingGate(FakeAdmission(), FakeClock()),
+            FakeMoviesQueue(),
         ).execute("Title", GuestContext(uuid4(), "synthetic"))
     assert [movie.provider_id for movie in result.movies] == [1, 2, 3, 4, 5, 6, 7]
     assert all(movie.title == "Title" for movie in result.movies)
+
+
+async def test_movie_search_429_reports_throttle_and_fails() -> None:
+    seen: list[ProviderThrottled] = []
+    transport = httpx.MockTransport(
+        lambda _: httpx.Response(429, headers={"Retry-After": "120"})
+    )
+    async with httpx.AsyncClient(
+        base_url="https://catalog.test", transport=transport
+    ) as client:
+        with pytest.raises(SearchThrottled) as raised:
+            await TMDBMovieCatalog(client, on_throttle=seen.append).search_first_page(
+                "Whiplash"
+            )
+    assert seen == [raised.value]
+    assert raised.value.retry_after_seconds == 120
+
+
+async def test_movie_search_500_still_provider_response() -> None:
+    seen: list[ProviderThrottled] = []
+    transport = httpx.MockTransport(lambda _: httpx.Response(500))
+    async with httpx.AsyncClient(
+        base_url="https://catalog.test", transport=transport
+    ) as client:
+        with pytest.raises(SearchFailed) as raised:
+            await TMDBMovieCatalog(client, on_throttle=seen.append).search_first_page(
+                "Whiplash"
+            )
+    assert raised.value.category == "provider_response"
+    assert seen == []

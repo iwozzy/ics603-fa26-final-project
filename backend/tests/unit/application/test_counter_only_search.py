@@ -10,9 +10,10 @@ from lumiere.domain.access import GuestContext, UsagePolicy
 from lumiere.domain.errors import SearchFailed
 from lumiere.domain.people import PersonSummary
 from tests.fakes.accounting import ControlledAccess
+from tests.fakes.gate import AdmittingGate
 from tests.fakes.search import FakeClock, FakePeopleQueue, sample_person
 
-POLICY = UsagePolicy(*(100 for _ in range(10)))
+POLICY = UsagePolicy(*(100 for _ in range(16)))
 CONTEXT = GuestContext(uuid4(), "synthetic-ip")
 
 
@@ -38,7 +39,9 @@ async def test_provider_outcome_keeps_local_charge_and_persists_asynchronously(
             return (sample_person(),)
 
     try:
-        search = SearchPeople(Catalog(), admission, FakeClock(), FakePeopleQueue())
+        search = SearchPeople(
+            Catalog(), AdmittingGate(admission, FakeClock()), FakePeopleQueue()
+        )
         if isinstance(error, asyncio.CancelledError):
             with pytest.raises(asyncio.CancelledError):
                 await search.execute("Tom", CONTEXT)
@@ -68,9 +71,9 @@ async def test_cancelling_request_during_provider_does_not_cancel_persistence() 
             return ()
 
     task = asyncio.create_task(
-        SearchPeople(Catalog(), admission, FakeClock(), FakePeopleQueue()).execute(
-            "Tom", CONTEXT
-        )
+        SearchPeople(
+            Catalog(), AdmittingGate(admission, FakeClock()), FakePeopleQueue()
+        ).execute("Tom", CONTEXT)
     )
     try:
         await asyncio.wait_for(started.wait(), 1)

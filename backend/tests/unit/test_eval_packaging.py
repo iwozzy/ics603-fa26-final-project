@@ -10,7 +10,7 @@ _BACKEND = Path(__file__).resolve().parents[2]
 def test_eval_dependencies_are_optional() -> None:
     config = tomllib.loads((_BACKEND / "pyproject.toml").read_text())
     evals = config["dependency-groups"]["evals"]
-    for name in ("pydantic-evals", "pydantic-ai-slim"):
+    for name in ("pydantic-evals",):
         assert any(requirement.startswith(name) for requirement in evals)
         assert not any(
             requirement.startswith(name)
@@ -23,6 +23,18 @@ def test_eval_dependencies_are_optional() -> None:
                     for requirement in requirements
                 )
     assert "evals" not in config["tool"]["uv"].get("default-groups", ["dev"])
+
+
+def test_pydantic_ai_is_a_runtime_dependency() -> None:
+    # Movie note search runs a Pydantic AI agent in production (F007).
+    config = tomllib.loads((_BACKEND / "pyproject.toml").read_text())
+    runtime = config["project"]["dependencies"]
+    assert "pydantic-ai-slim[openai]>=2.77.0" in runtime
+    for requirements in config["dependency-groups"].values():
+        assert not any(
+            isinstance(requirement, str) and requirement.startswith("pydantic-ai-slim")
+            for requirement in requirements
+        )
 
 
 def test_production_package_excludes_evals() -> None:

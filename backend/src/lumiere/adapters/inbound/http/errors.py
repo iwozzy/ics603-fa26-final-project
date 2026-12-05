@@ -1,4 +1,5 @@
 import asyncio
+from urllib.parse import parse_qs
 
 from fastapi import Request, Response
 from fastapi.exception_handlers import (
@@ -15,6 +16,7 @@ from lumiere.domain.errors import (
     TimelineFailed,
     WatchlistFailed,
 )
+from lumiere.domain.search import is_note_query, normalize_movie_query
 
 TIMELINE_FAILURE_CATEGORIES = {
     "invalid_request",
@@ -69,11 +71,33 @@ def _failure_category(error: Exception) -> str:
     return "deadline" if isinstance(error, TimeoutError) else "internal"
 
 
+MOVIE_SEARCH_PATH = "/api/v1/movies/search"
+
+
 class FailureBoundary:
-    def __init__(self, app: ASGIApp, deadline: float = 7) -> None:
+    def __init__(
+        self, app: ASGIApp, deadline: float = 7, note_search_deadline: float = 35
+    ) -> None:
         self.app = app
         self.deadline = deadline
+        # Pasted-note searches wait up to 30 s for the model, plus guest and admission work.
+        self.note_search_deadline = note_search_deadline
         self._operations: set[asyncio.Task[None]] = set()
+
+    def _deadline_for(self, scope: Scope) -> float:
+        if scope["path"] != MOVIE_SEARCH_PATH:
+            return self.deadline
+        # Parse as Starlette does and judge the value FastAPI binds (the last one).
+        values = parse_qs(
+            scope["query_string"].decode("latin-1"), keep_blank_values=True
+        ).get("query")
+        if not values:
+            return self.deadline
+        try:
+            query = normalize_movie_query(values[-1])
+        except SearchFailed:
+            return self.deadline
+        return self.note_search_deadline if is_note_query(query) else self.deadline
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -102,7 +126,7 @@ class FailureBoundary:
         try:
             # asyncio.timeout waits for cancellation cleanup. A separate wait
             # keeps dependency cleanup from extending the HTTP deadline.
-            done, _ = await asyncio.wait({operation}, timeout=self.deadline)
+            done, _ = await asyncio.wait({operation}, timeout=self._deadline_for(scope))
             if not done:
                 raise TimeoutError
             await operation

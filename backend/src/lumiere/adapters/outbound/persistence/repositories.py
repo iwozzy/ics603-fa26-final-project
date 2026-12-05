@@ -13,6 +13,7 @@ from lumiere.adapters.outbound.persistence.models import (
     GuestProfileRow,
 )
 from lumiere.domain.access import (
+    PROVIDER_BUDGETS,
     CounterKey,
     StoredGuestIdentity,
 )
@@ -26,7 +27,7 @@ class PostgresUsageRepository:
         rows = (
             await self.session.scalars(
                 select(CounterRow).where(
-                    CounterRow.feature == "people_provider",
+                    CounterRow.feature.in_(PROVIDER_BUDGETS),
                     CounterRow.window.in_(("total", day)),
                 )
             )
@@ -40,7 +41,7 @@ class PostgresUsageRepository:
             sequence < 1
             or not deltas
             or any(
-                delta <= 0 or key.feature != "people_provider"
+                delta <= 0 or key.feature not in PROVIDER_BUDGETS
                 for key, delta in deltas.items()
             )
         ):
