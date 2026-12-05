@@ -4,8 +4,10 @@ from lumiere.domain.errors import SearchFailed
 from lumiere.domain.movie_note import (
     MAX_NOTE_TITLES,
     ExtractedMovieTitle,
+    assemble_note_movies,
     clean_extracted_titles,
 )
+from tests.fakes.movie_search import sample_movie
 from lumiere.domain.search import (
     MAX_MOVIE_QUERY_LENGTH,
     NOTE_QUERY_THRESHOLD,
@@ -63,3 +65,26 @@ def test_clean_extracted_titles_accepts_any_iterable() -> None:
         ExtractedMovieTitle("Parasite"),
     )
     assert clean_extracted_titles(()) == ()
+
+
+def test_assemble_keeps_order_top_result_and_drops_misses() -> None:
+    a, b, c = (
+        sample_movie(1, title="A"),
+        sample_movie(2, title="B"),
+        sample_movie(3, title="C"),
+    )
+    assert assemble_note_movies([(a, b), None, (), (c,)]) == (a, c)
+
+
+def test_assemble_dedupes_by_provider_id_first_wins() -> None:
+    first, again = (
+        sample_movie(5, title="Whiplash"),
+        sample_movie(5, title="Whiplash (dup)"),
+    )
+    other = sample_movie(6)
+    assert assemble_note_movies([(first,), (other,), (again,)]) == (first, other)
+
+
+def test_assemble_empty() -> None:
+    assert assemble_note_movies([]) == ()
+    assert assemble_note_movies([None, ()]) == ()
