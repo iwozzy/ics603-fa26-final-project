@@ -35,13 +35,18 @@ def movies_router(services: HttpServices) -> APIRouter:
             datetime.now(UTC),
         )
         # Pasted notes go to title extraction and validation; typed titles search directly.
-        result = (
-            note_response(await services.search_movie_note.execute(normalized, context))
-            if is_note_query(normalized)
-            else await services.search_movies.execute(normalized, context)
-        )
+        cacheable = True
+        if is_note_query(normalized):
+            note = await services.search_movie_note.execute(normalized, context)
+            # A transient drop-out must not pin a partial result in the browser cache.
+            cacheable = note.complete
+            result: SearchMoviesResult | SearchMoviesResponse = note_response(note)
+        else:
+            result = await services.search_movies.execute(normalized, context)
         response.headers["Cache-Control"] = (
             f"private, max-age={services.search_cache_max_age_seconds}"
+            if cacheable
+            else "no-store"
         )
         return result
 

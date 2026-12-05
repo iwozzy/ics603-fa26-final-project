@@ -18,6 +18,9 @@ class SearchMovieNoteResult:
     query: str
     movies: tuple[MovieSearchCandidate, ...]
     extracted_titles: tuple[str, ...]
+    # False when a title dropped out for a transient reason (provider failure,
+    # quota, gate refusal or the phase deadline), so a retry may answer better.
+    complete: bool = True
 
 
 def clean_extracted_titles(raw: Iterable[str]) -> tuple[str, ...]:

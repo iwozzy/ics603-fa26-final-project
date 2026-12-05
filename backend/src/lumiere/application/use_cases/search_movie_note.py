@@ -57,17 +57,21 @@ class SearchMovieNote:
         titles = clean_extracted_titles(raw)
         pages = await self._search_titles(titles[:MAX_SEARCHED_TITLES], context)
         rows = assemble_note_movies(pages)
+        complete = all(page is not None for page in pages)
         if rows:
             try:
                 self.movies_queue.enqueue(rows)
             except Exception:  # noqa: BLE001, S110 — persistence never gates search
                 pass
-        return SearchMovieNoteResult(query, rows, titles)
+        return SearchMovieNoteResult(query, rows, titles, complete)
 
     async def _search_titles(
         self, titles: tuple[str, ...], context: GuestContext
     ) -> list[Page | None]:
-        """Search concurrently; a title that fails or is still pending drops out."""
+        """Search concurrently; a title that fails or is still pending drops out.
+
+        ``None`` marks a transient drop-out; a deterministic miss is an empty page.
+        """
         tasks = [asyncio.create_task(self._search(t, context)) for t in titles]
         done: set[asyncio.Task[Page | None]] = set()
         try:
@@ -89,7 +93,7 @@ class SearchMovieNote:
         try:
             query = normalize_movie_query(title)
         except SearchFailed:
-            return None
+            return ()  # Invalid on every retry: a miss, not a transient drop-out.
 
         async def fetch() -> Page:
             return await self.catalog.search_first_page(query)

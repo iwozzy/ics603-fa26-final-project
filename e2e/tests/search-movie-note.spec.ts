@@ -38,7 +38,8 @@ test('pasted note shows validated rows with actions', async ({ page, request }) 
   await openMovies(page);
   const response = await submit(page, note);
   expect(response.status()).toBe(200);
-  expect(response.headers()['cache-control']).toBe('private, max-age=300');
+  // Get Out's provider failure is transient, so this partial result is not cached.
+  expect(response.headers()['cache-control']).toBe('no-store');
   const body = await response.json() as { query: string; movies: { provider: string; provider_id: number; title: string }[]; extracted_titles: string[] };
   expect(body.query).toBe(note);
   expect(body.movies.map(movie => movie.title)).toEqual(['The Truman Show', 'Whiplash', 'Parasite', 'Black Swan']);

@@ -235,7 +235,9 @@ async def test_gate_closed_drops_title_not_request() -> None:
         gate=gate,
         admission=admission,
     ).execute(NOTE, CONTEXT)
-    assert result == SearchMovieNoteResult(NOTE, (), ("Whiplash", "Parasite"))
+    assert result == SearchMovieNoteResult(
+        NOTE, (), ("Whiplash", "Parasite"), complete=False
+    )
     assert catalog.queries == []
 
 
@@ -301,3 +303,52 @@ async def test_invalid_query_skips_admission_and_extraction(query: str) -> None:
         await note_search(extractor, admission=admission).execute(query, CONTEXT)
     assert admission.admissions == 0
     assert extractor.notes == []
+
+
+async def test_deterministic_misses_keep_the_result_complete() -> None:
+    # Empty pages and titles that fail validation answer the same way on a retry.
+    catalog = FakeMovieCatalog(pages={"Whiplash": (sample_movie(),)})
+    result = await note_search(
+        FakeTitleExtractor(("Whiplash", "Unknown", "é" * 2001)), catalog
+    ).execute(NOTE, CONTEXT)
+    assert result.movies == (sample_movie(),)
+    assert result.complete is True
+
+
+async def test_failed_title_search_marks_the_result_incomplete() -> None:
+    catalog = FakeMovieCatalog(
+        pages={"Whiplash": (sample_movie(),)},
+        errors={"Parasite": RuntimeError("synthetic")},
+    )
+    result = await note_search(
+        FakeTitleExtractor(("Whiplash", "Parasite")), catalog
+    ).execute(NOTE, CONTEXT)
+    assert result.movies == (sample_movie(),)
+    assert result.complete is False
+
+
+async def test_quota_drop_marks_the_result_incomplete() -> None:
+    admission = FakeAdmission()
+    gate = AdmittingGate(admission)
+    gate.error = SearchFailed("quota")
+    result = await note_search(
+        FakeTitleExtractor(("Whiplash",)), gate=gate, admission=admission
+    ).execute(NOTE, CONTEXT)
+    assert result.complete is False
+
+
+async def test_phase_timeout_marks_the_result_incomplete() -> None:
+    never = asyncio.Event()
+
+    class Hanging(FakeMovieCatalog):
+        @override
+        async def search_first_page(
+            self, query: str
+        ) -> tuple[MovieSearchCandidate, ...]:
+            await never.wait()
+            return ()
+
+    result = await note_search(
+        FakeTitleExtractor(("Slow",)), Hanging(), timeout=0.01
+    ).execute(NOTE, CONTEXT)
+    assert result == SearchMovieNoteResult(NOTE, (), ("Slow",), complete=False)

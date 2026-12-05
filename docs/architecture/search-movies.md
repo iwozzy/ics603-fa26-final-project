@@ -57,7 +57,7 @@ Deadlines and size limits:
 | Frontend deadline for note queries | 40 s (8 s for typed titles) |
 | Request-head limits | uvicorn `--h11-max-incomplete-event-size 65536` and Caddy `servers { max_header_size 64KB }`, for 2,000-code-point notes that percent-encode to ~24 KB. Without them, uvicorn returns a plain `400` above 16 KiB and Caddy returns `431` above ~20 KB. |
 
-LLM failures, timeouts, malformed model output, and `llm_provider` quota rejection return the same empty `500` with `no-store` as typed search. An empty extraction returns `200` with `movies: []` and `extracted_titles: []`. When every title drops out the response is `200` with `movies: []` and the extracted titles.
+LLM failures, timeouts, malformed model output, and `llm_provider` quota rejection return the same empty `500` with `no-store` as typed search. An empty extraction returns `200` with `movies: []` and `extracted_titles: []`. When every title drops out the response is `200` with `movies: []` and the extracted titles. A note result where any title dropped out for a transient reason (provider failure, quota, gate refusal, or the phase deadline) is sent with `Cache-Control: no-store`, so a retry after TMDB recovers is not served from the browser cache. Empty pages and invalid titles are deterministic misses and stay cacheable.
 
 One note search charges 1 `llm_provider` unit and up to 7 `people_provider` units, and up to 8 units of the guest's per-minute request limit. Small guest caps produce fewer rows rather than errors.
 

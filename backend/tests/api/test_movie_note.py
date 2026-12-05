@@ -37,6 +37,30 @@ async def test_note_query_returns_validated_rows(api: Api) -> None:
     assert api.admission.budgets == ["llm_provider"] + ["people_provider"] * 7
 
 
+async def test_degraded_note_result_is_not_cached(api: Api) -> None:
+    # A transient title failure must not pin a partial result in the browser cache.
+    api.extractor.titles = ("Whiplash", "Parasite")
+    api.movies.pages = {"Whiplash": (sample_movie(1, title="Whiplash"),)}
+    api.movies.errors = {"Parasite": RuntimeError("synthetic")}
+    await api.client.post("/api/v1/guest-session")
+    response = await api.client.get("/api/v1/movies/search", params={"query": NOTE})
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    body = response.json()
+    assert [movie["title"] for movie in body["movies"]] == ["Whiplash"]
+    assert body["extracted_titles"] == ["Whiplash", "Parasite"]
+    assert "complete" not in body
+
+
+async def test_note_result_with_only_misses_stays_cacheable(api: Api) -> None:
+    api.extractor.titles = ("Whiplash", "Unknown")
+    api.movies.pages = {"Whiplash": (sample_movie(1, title="Whiplash"),)}
+    await api.client.post("/api/v1/guest-session")
+    response = await api.client.get("/api/v1/movies/search", params={"query": NOTE})
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "private, max-age=300"
+
+
 async def test_typed_search_omits_extracted_titles(api: Api) -> None:
     api.movies.movies = (sample_movie(release_date=None),)
     await api.client.post("/api/v1/guest-session")
