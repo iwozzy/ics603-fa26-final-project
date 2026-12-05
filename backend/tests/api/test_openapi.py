@@ -109,14 +109,23 @@ def test_openapi_movie_contract(api: Api) -> None:
     assert "release_year" not in candidate["properties"]
 
 
-def test_movie_search_contract_allows_identityless_rows(api: Api) -> None:
+def test_movie_search_contract_has_catalog_rows_and_optional_titles(api: Api) -> None:
     schemas = create_app(api.services).openapi()["components"]["schemas"]
-    response = schemas["SearchMoviesResponse"]["properties"]
-    assert response["movies"]["maxItems"] == 20
-    assert response["query"]["maxLength"] == 2000
+    response = schemas["SearchMoviesResponse"]
+    assert response["properties"]["movies"]["maxItems"] == 7
+    assert response["properties"]["query"]["maxLength"] == 2000
+    assert "extracted_titles" not in response["required"]
+    [titles] = [
+        branch
+        for branch in response["properties"]["extracted_titles"]["anyOf"]
+        if branch.get("type") == "array"
+    ]
+    assert titles["maxItems"] == 20
+    assert titles["items"]["minLength"] == 1
     candidate = schemas["MovieSearchCandidateResponse"]["properties"]
+    assert candidate["provider_id"]["type"] == "integer"
     for name in ("provider", "provider_id"):
-        assert {"type": "null"} in candidate[name]["anyOf"]
+        assert "anyOf" not in candidate[name]
     assert candidate["title"].get("anyOf") is None
 
 

@@ -32,6 +32,7 @@ from tests.fakes.movie_note import FakeTitleExtractor, synthetic_title_extractor
 from tests.fakes.movie_search import (
     ControlledMoviesPersistence,
     FakeMovieCatalog,
+    FakeMoviesQueue,
     sample_movie,
 )
 from tests.fakes.people import ControlledPeoplePersistence
@@ -82,7 +83,12 @@ def container_for(
             movies_writer,
         ),
         search_movie_note=SearchMovieNote(
-            FakeTitleExtractor(), FakeAdmission(), FakeClock()
+            FakeTitleExtractor(),
+            FakeAdmission(),
+            FakeClock(),
+            FakeMovieCatalog(),
+            AdmittingGate(FakeAdmission()),
+            FakeMoviesQueue(),
         ),
         list_following=ListFollowing(MemoryFollowing()),
         follow_person=FollowPerson(MemoryFollowing(), hydration),

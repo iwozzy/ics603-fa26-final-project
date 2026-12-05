@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 
 from lumiere.domain.errors import SearchFailed
@@ -5,17 +7,18 @@ from tests.api.conftest import Api
 from tests.fakes.movie_search import sample_movie
 
 NOTE = "> movies ive seen - the truman show - whiplash — sooo stressful - parasite"
-EMPTY_ROW_FIELDS: dict[str, None] = {
-    "provider": None,
-    "provider_id": None,
-    "release_date": None,
-    "poster_image_url": None,
-    "overview": None,
-}
 
 
-async def test_note_query_returns_title_only_rows(api: Api) -> None:
-    api.extractor.titles = tuple(f"Title {i}" for i in range(25))
+async def test_note_query_returns_validated_rows(api: Api) -> None:
+    titles = tuple(f"Title {i}" for i in range(25))
+    api.extractor.titles = titles
+    api.movies.pages = {
+        title: (
+            sample_movie(i + 1, title=title, release_date=date(2000 + i, 1, 2)),
+            sample_movie(500 + i),
+        )
+        for i, title in enumerate(titles)
+    }
     await api.client.post("/api/v1/guest-session")
     response = await api.client.get("/api/v1/movies/search", params={"query": NOTE})
     assert response.status_code == 200
@@ -24,12 +27,27 @@ async def test_note_query_returns_title_only_rows(api: Api) -> None:
     body = response.json()
     assert body["query"] == NOTE
     movies = body["movies"]
-    assert len(movies) == 20
-    assert movies[0] == {"title": "Title 0", **EMPTY_ROW_FIELDS}
-    assert movies[19]["title"] == "Title 19"
-    assert api.movies.queries == []
-    assert api.movies_queue.batches == []
-    assert api.admission.budgets == ["llm_provider"]
+    assert [movie["title"] for movie in movies] == [f"Title {i}" for i in range(7)]
+    assert [movie["provider_id"] for movie in movies] == list(range(1, 8))
+    assert all(movie["provider"] == "tmdb" for movie in movies)
+    assert movies[0]["release_date"] == "2000-01-02"
+    assert body["extracted_titles"] == [f"Title {i}" for i in range(20)]
+    assert len(api.movies_queue.batches) == 1
+    assert [m.provider_id for m in api.movies_queue.batches[0]] == list(range(1, 8))
+    assert api.admission.budgets == ["llm_provider"] + ["people_provider"] * 7
+
+
+async def test_typed_search_omits_extracted_titles(api: Api) -> None:
+    api.movies.movies = (sample_movie(release_date=None),)
+    await api.client.post("/api/v1/guest-session")
+    response = await api.client.get(
+        "/api/v1/movies/search", params={"query": "About Time"}
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert "extracted_titles" not in body
+    assert body["movies"][0]["release_date"] is None
+    assert body["movies"][0]["overview"] is None
 
 
 @pytest.mark.parametrize(
@@ -44,8 +62,9 @@ async def test_threshold_routes(api: Api, query: str, note: bool) -> None:
     assert response.status_code == 200
     if note:
         assert api.extractor.notes == [query]
-        assert api.movies.queries == []
+        assert api.movies.queries == []  # the fake extracts no titles
         assert api.admission.budgets == ["llm_provider"]
+        assert response.json()["extracted_titles"] == []
     else:
         assert api.extractor.notes == []
         assert api.movies.queries == [query]
@@ -70,7 +89,7 @@ async def test_empty_extraction_is_empty_200(api: Api) -> None:
     await api.client.post("/api/v1/guest-session")
     response = await api.client.get("/api/v1/movies/search", params={"query": NOTE})
     assert response.status_code == 200
-    assert response.json() == {"query": NOTE, "movies": []}
+    assert response.json() == {"query": NOTE, "movies": [], "extracted_titles": []}
 
 
 @pytest.mark.parametrize(

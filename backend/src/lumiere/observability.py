@@ -60,6 +60,7 @@ from lumiere.domain.watchlist import MovieIdentity, WatchlistSnapshot
 _enabled = False
 _ALLOWED = {
     "selected_count",
+    "extracted_count",
     "invalid_count",
     "failure_category",
     "quota_outcome",
@@ -232,7 +233,9 @@ class ObservedMovieNoteSearch:
             try:
                 result = await self.inner.execute(raw_query, context)
                 attributes.update(
-                    selected_count=len(result.titles), quota_outcome="admitted"
+                    selected_count=len(result.movies),
+                    extracted_count=len(result.extracted_titles),
+                    quota_outcome="admitted",
                 )
                 return result
             except SearchFailed as error:

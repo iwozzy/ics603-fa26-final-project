@@ -20,6 +20,9 @@ def movies_router(services: HttpServices) -> APIRouter:
         "/api/v1/movies/search",
         operation_id="searchMovies",
         response_model=SearchMoviesResponse,
+        # Typed results never set extracted_titles, so it is omitted for them;
+        # every other field is always set and still serializes nulls.
+        response_model_exclude_unset=True,
         responses={500: {"description": "Search failed"}},
     )
     async def search(
@@ -31,7 +34,7 @@ def movies_router(services: HttpServices) -> APIRouter:
             quota_ip_key(request, services),
             datetime.now(UTC),
         )
-        # Pasted notes go to title extraction; typed titles keep the catalog search.
+        # Pasted notes go to title extraction and validation; typed titles search directly.
         result = (
             note_response(await services.search_movie_note.execute(normalized, context))
             if is_note_query(normalized)

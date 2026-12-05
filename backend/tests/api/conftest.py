@@ -99,7 +99,14 @@ async def api() -> AsyncIterator[Api]:
         search_movies=SearchMovies(
             movies, AdmittingGate(admission, FakeClock()), movies_queue
         ),
-        search_movie_note=SearchMovieNote(extractor, admission, FakeClock()),
+        search_movie_note=SearchMovieNote(
+            extractor,
+            admission,
+            FakeClock(),
+            movies,
+            AdmittingGate(admission, FakeClock()),
+            movies_queue,
+        ),
         list_following=ListFollowing(following),
         follow_person=FollowPerson(following, RecordingFilmographyQueue()),
         unfollow_person=UnfollowPerson(following),

@@ -3,7 +3,6 @@ import pytest
 from lumiere.domain.errors import SearchFailed
 from lumiere.domain.movie_note import (
     MAX_NOTE_TITLES,
-    ExtractedMovieTitle,
     assemble_note_movies,
     clean_extracted_titles,
 )
@@ -50,20 +49,18 @@ def test_clean_extracted_titles() -> None:
     raw = [" The Truman Show ", "", "   ", "﻿", " ﻿\t", "Whiplash", "Whiplash"]
     raw += [f"T{i}" for i in range(30)]
     titles = clean_extracted_titles(raw)
-    assert [t.title for t in titles[:4]] == [
+    assert titles[:4] == (
         "The Truman Show",
         "Whiplash",
         "Whiplash",
         "T0",
-    ]
+    )
     assert len(titles) == 20
-    assert all(isinstance(t, ExtractedMovieTitle) for t in titles)
+    assert titles[-1] == "T16"
 
 
 def test_clean_extracted_titles_accepts_any_iterable() -> None:
-    assert clean_extracted_titles(iter(("Parasite",))) == (
-        ExtractedMovieTitle("Parasite"),
-    )
+    assert clean_extracted_titles(iter(("Parasite",))) == ("Parasite",)
     assert clean_extracted_titles(()) == ()
 
 

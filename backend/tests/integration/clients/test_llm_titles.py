@@ -62,7 +62,7 @@ async def test_agent_uses_instructions_settings_and_prompted_list() -> None:
     assert info.instructions is not None
     assert info.instructions.startswith(EXTRACTION_INSTRUCTIONS.strip())
     assert info.model_settings is not None
-    assert info.model_settings.get("request_timeout") == 30
+    assert info.model_settings.get("request_timeout") == 20
     assert info.output_tools == []
 
 

@@ -131,7 +131,12 @@ def runtime(monkeypatch: pytest.MonkeyPatch, *, attempt_timeout: float = 5) -> R
             FakeMoviesQueue(),
         ),
         search_movie_note=SearchMovieNote(
-            FakeTitleExtractor(), FakeAdmission(), FakeClock()
+            FakeTitleExtractor(),
+            FakeAdmission(),
+            FakeClock(),
+            FakeMovieCatalog(),
+            AdmittingGate(FakeAdmission()),
+            FakeMoviesQueue(),
         ),
         list_following=ListFollowing(following),
         follow_person=FollowPerson(following, hydrator),

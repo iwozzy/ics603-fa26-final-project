@@ -114,7 +114,12 @@ async def test_sanitized_correlated_boundary_spans(
                 FakeMoviesQueue(),
             ),
             search_movie_note=SearchMovieNote(
-                FakeTitleExtractor(), FakeAdmission(), FakeClock()
+                FakeTitleExtractor(),
+                FakeAdmission(),
+                FakeClock(),
+                FakeMovieCatalog(),
+                AdmittingGate(FakeAdmission()),
+                FakeMoviesQueue(),
             ),
             list_following=ListFollowing(MemoryFollowing()),
             follow_person=FollowPerson(MemoryFollowing(), RecordingFilmographyQueue()),
@@ -662,7 +667,12 @@ async def test_http_spans_name_watchlist_and_profile(
             FakeMovieCatalog(), AdmittingGate(admission, FakeClock()), FakeMoviesQueue()
         ),
         search_movie_note=SearchMovieNote(
-            FakeTitleExtractor(), FakeAdmission(), FakeClock()
+            FakeTitleExtractor(),
+            FakeAdmission(),
+            FakeClock(),
+            FakeMovieCatalog(),
+            AdmittingGate(FakeAdmission()),
+            FakeMoviesQueue(),
         ),
         list_following=ListFollowing(following),
         follow_person=FollowPerson(following, RecordingFilmographyQueue()),
@@ -757,19 +767,31 @@ async def test_note_search_span_has_only_allowlisted_attributes(
     telemetry.configure_observability(True)
     note = "SENTINEL_NOTE " + "x" * 40
     context = GuestContext(uuid4(), "SENTINEL_IP")
-    extractor = FakeTitleExtractor(("SENTINEL_TITLE", "Whiplash"))
+    extractor = FakeTitleExtractor(("SENTINEL_TITLE", "Whiplash", "Parasite"))
+    admission = FakeAdmission()
+    catalog = FakeMovieCatalog(
+        pages={"Whiplash": (sample_movie(1, title="SENTINEL_MOVIE"),)}
+    )
     search = telemetry.ObservedMovieNoteSearch(
-        SearchMovieNote(extractor, FakeAdmission(), FakeClock())
+        SearchMovieNote(
+            extractor,
+            admission,
+            FakeClock(),
+            catalog,
+            AdmittingGate(admission),
+            FakeMoviesQueue(),
+        )
     )
     result = await search.execute(note, context)
-    assert len(result.titles) == 2
+    assert len(result.movies) == 1 and len(result.extracted_titles) == 3
     extractor.error = RuntimeError("SENTINEL_EXCEPTION")
     with pytest.raises(SearchFailed):
         await search.execute(note, context)
     spans = [s for s in exporter.get_finished_spans() if s.name == "movies.search_note"]
     assert len(spans) == 2
     attributes = [dict(span.attributes or {}) for span in spans]
-    assert attributes[0].get("selected_count") == 2
+    assert attributes[0].get("selected_count") == 1
+    assert attributes[0].get("extracted_count") == 3
     assert attributes[0].get("quota_outcome") == "admitted"
     assert attributes[1].get("failure_category") == "provider"
     assert attributes[1].get("quota_outcome") == "failed"
@@ -777,6 +799,7 @@ async def test_note_search_span_has_only_allowlisted_attributes(
     for sentinel in (
         "SENTINEL_NOTE",
         "SENTINEL_TITLE",
+        "SENTINEL_MOVIE",
         "SENTINEL_EXCEPTION",
         "SENTINEL_IP",
     ):
@@ -788,7 +811,14 @@ def test_observe_services_wraps_note_search() -> None:
     from lumiere.application.use_cases.search_movie_note import SearchMovieNote
     from tests.fakes.movie_note import FakeTitleExtractor
 
-    note_search = SearchMovieNote(FakeTitleExtractor(), FakeAdmission(), FakeClock())
+    note_search = SearchMovieNote(
+        FakeTitleExtractor(),
+        FakeAdmission(),
+        FakeClock(),
+        FakeMovieCatalog(),
+        AdmittingGate(FakeAdmission()),
+        FakeMoviesQueue(),
+    )
     services = HttpServices(
         SearchPeople(
             FakeCatalog(),

@@ -73,7 +73,12 @@ def make_container(
             FakeMoviesQueue(),
         ),
         search_movie_note=SearchMovieNote(
-            FakeTitleExtractor(), FakeAdmission(), FakeClock()
+            FakeTitleExtractor(),
+            FakeAdmission(),
+            FakeClock(),
+            FakeMovieCatalog(),
+            AdmittingGate(FakeAdmission()),
+            FakeMoviesQueue(),
         ),
         list_following=ListFollowing(MemoryFollowing()),
         follow_person=FollowPerson(MemoryFollowing(), hydration),

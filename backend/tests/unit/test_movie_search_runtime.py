@@ -74,6 +74,11 @@ async def test_note_search_runtime_shares_admission_and_closes_extractor() -> No
         assert isinstance(note, SearchMovieNote)
         assert note.extractor is extractor
         assert note.admission is container.admission
+        movies = container.services.search_movies.inner  # type: ignore[attr-defined]
+        assert note.catalog is movies.catalog
+        assert (
+            note.gate is movies.gate is container.filmography_hydrator.hydrate.dispatch
+        )
         assert not extractor._client.is_closed()
     finally:
         await container.close()

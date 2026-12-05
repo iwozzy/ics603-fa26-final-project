@@ -15,7 +15,7 @@ movie, in first-occurrence order. Do not use catalog lookups or external tools.
 """
 
 # Pydantic AI's whole-request deadline, transport retries included.
-REQUEST_TIMEOUT_SECONDS = 30
+REQUEST_TIMEOUT_SECONDS = 20
 
 
 def build_title_agent(model: str, client: AsyncOpenAI) -> Agent[None, list[str]]:

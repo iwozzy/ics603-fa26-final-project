@@ -14,22 +14,16 @@ _VISIBLE = re.compile(r"[^\s﻿]")
 
 
 @dataclass(frozen=True)
-class ExtractedMovieTitle:
-    title: str
-
-
-@dataclass(frozen=True)
 class SearchMovieNoteResult:
     query: str
-    titles: tuple[ExtractedMovieTitle, ...]
+    movies: tuple[MovieSearchCandidate, ...]
+    extracted_titles: tuple[str, ...]
 
 
-def clean_extracted_titles(raw: Iterable[str]) -> tuple[ExtractedMovieTitle, ...]:
+def clean_extracted_titles(raw: Iterable[str]) -> tuple[str, ...]:
     stripped = (title.strip() for title in raw)
     visible = (title for title in stripped if _VISIBLE.search(title))
-    return tuple(
-        ExtractedMovieTitle(title) for title in islice(visible, MAX_NOTE_TITLES)
-    )
+    return tuple(islice(visible, MAX_NOTE_TITLES))
 
 
 def assemble_note_movies(

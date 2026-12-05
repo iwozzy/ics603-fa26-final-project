@@ -219,6 +219,12 @@ def build_container(settings: Settings) -> AppContainer:
         dispatch,
         people_writer,
     )
+    movie_catalog = TMDBMovieCatalog(
+        client,
+        report=record_catalog_counts,
+        clock=clock,
+        on_throttle=dispatch.observe_throttle,
+    )
     title_extractor = build_movie_title_extractor(
         settings.ai_llm_model,
         settings.ai_gateway_base_url,
@@ -231,17 +237,10 @@ def build_container(settings: Settings) -> AppContainer:
         settings.trusted_proxy_cidrs,
         ready,
         search_cache_max_age_seconds=settings.search_cache_max_age_seconds,
-        search_movies=SearchMovies(
-            TMDBMovieCatalog(
-                client,
-                report=record_catalog_counts,
-                clock=clock,
-                on_throttle=dispatch.observe_throttle,
-            ),
-            dispatch,
-            movies_writer,
+        search_movies=SearchMovies(movie_catalog, dispatch, movies_writer),
+        search_movie_note=SearchMovieNote(
+            title_extractor, admission, clock, movie_catalog, dispatch, movies_writer
         ),
-        search_movie_note=SearchMovieNote(title_extractor, admission, clock),
         list_following=ListFollowing(following_uows),
         follow_person=FollowPerson(following_uows, hydrator),
         unfollow_person=UnfollowPerson(following_uows),
