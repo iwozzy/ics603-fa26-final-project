@@ -11,8 +11,7 @@ from uuid import uuid4
 import httpx
 import logfire
 from fastapi import FastAPI
-from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from pydantic_ai import Agent
 from sqlalchemy import Connection, Engine, event
 from sqlalchemy.engine import ExceptionContext, ExecutionContext
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -126,7 +125,8 @@ def _configure_export() -> bool:
             add_baggage_to_attributes=False,
             metrics=False,
             distributed_tracing=False,
-            additional_span_processors=[BatchSpanProcessor(OTLPSpanExporter())],
+            # Logfire configures the standard OTLP processor from OTEL_*.
+            # An additional processor would export every span twice.
         )
     return True
 
@@ -134,11 +134,18 @@ def _configure_export() -> bool:
 def configure_observability(enabled: bool) -> None:
     global _enabled
     _enabled = False
+    Agent.instrument_all(False)
     if enabled:
         try:
             _enabled = _configure_export()
-        except Exception:  # noqa: BLE001, S110 — diagnostics cannot block the application
-            pass
+            if _enabled:
+                logfire.instrument_pydantic_ai(
+                    include_content=False,
+                    include_binary_content=False,
+                    include_model_request_parameters=False,
+                )
+        except Exception:  # noqa: BLE001 — diagnostics cannot block the application
+            Agent.instrument_all(False)
 
 
 @contextmanager

@@ -44,7 +44,15 @@ Cancelling the request, or the outer deadline, cancels every outstanding title s
 - An explicit profile that disables provider JSON modes.
 - `retries=0`, SDK `max_retries=0`, and `request_timeout=20`, which leaves the 10 s title phase inside the 35 s outer deadline.
 
-The container closes its client on shutdown. The app never imports `evals/` and never calls `logfire.instrument_pydantic_ai()`. Prompts carry the user's note, so only the `movies.search_note` span records allowlisted counts and categories.
+With runtime telemetry enabled and an exporter configured, `movies.search_note`
+contains Pydantic AI's native agent-run span and its model-request child spans.
+They record model identity, latency, and usage without note text, extracted titles,
+binary content, serialized model-request parameters, or exception messages and
+stack traces. Disabling telemetry or failing instrumentation initialization clears
+the native agent instrumentation default. Evals use a separate configuration.
+
+The container closes its client on shutdown. The app never imports `evals/`;
+runtime and evaluation telemetry are configured independently.
 
 Deadlines and size limits:
 
