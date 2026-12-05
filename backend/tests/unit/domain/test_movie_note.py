@@ -7,7 +7,6 @@ from lumiere.domain.movie_note import (
     assemble_note_movies,
     clean_extracted_titles,
 )
-from tests.fakes.movie_search import sample_movie
 from lumiere.domain.search import (
     MAX_MOVIE_QUERY_LENGTH,
     NOTE_QUERY_THRESHOLD,
@@ -15,6 +14,7 @@ from lumiere.domain.search import (
     normalize_movie_query,
     normalize_query,
 )
+from tests.fakes.movie_search import sample_movie
 
 
 def test_policy_constants() -> None:
