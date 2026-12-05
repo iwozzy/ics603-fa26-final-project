@@ -4,9 +4,14 @@ from uuid import uuid4
 
 import pytest
 
-from lumiere.application.provider_dispatch import ProviderDispatch
+from lumiere.application.provider_dispatch import ProviderDispatch, ProviderGateClosed
 from lumiere.domain.access import CounterKey, GuestContext, UsagePolicy
-from lumiere.domain.errors import HydrationFailed, HydrationThrottled, SearchFailed
+from lumiere.domain.errors import (
+    HydrationFailed,
+    HydrationThrottled,
+    SearchFailed,
+    SearchThrottled,
+)
 from lumiere.domain.filmography import FilmographyPerson, PersonFilmography
 from lumiere.domain.following import PersonIdentity
 from lumiere.domain.people import CatalogProvider
@@ -252,3 +257,108 @@ async def test_dispatch_charges_each_retry_without_holding_an_accounting_session
         == 2
     )
     assert set(store.counts.values()) == {2}
+
+
+async def test_run_is_generic_over_result_type() -> None:
+    dispatch = ProviderDispatch(RecordingAdmission(), ControlledHydrationClock())
+
+    async def page() -> tuple[int, ...]:
+        return (1, 2)
+
+    assert await dispatch.run(CONTEXT, page) == (1, 2)
+
+
+async def test_waiters_start_in_arrival_order() -> None:
+    clock = ControlledHydrationClock()
+    dispatch = ProviderDispatch(RecordingAdmission(), clock)
+    releases = [asyncio.Event() for _ in range(10)]
+    starts: list[str] = []
+
+    async def blocked(release: asyncio.Event) -> None:
+        await release.wait()
+
+    async def named(name: str) -> None:
+        starts.append(name)
+
+    holders = [
+        asyncio.create_task(dispatch.run(CONTEXT, lambda r=r: blocked(r)))
+        for r in releases
+    ]
+    await asyncio.sleep(0)
+    waiters = [
+        asyncio.create_task(dispatch.run(CONTEXT, lambda n=n: named(n)))
+        for n in ("A", "B", "C")
+    ]
+    await asyncio.sleep(0)
+    await clock.advance(1)  # The rate window is clear; only in-flight capacity blocks.
+    assert starts == []
+
+    late: list[asyncio.Task[None]] = []
+    for index in range(4):
+        releases[index].set()
+        # A newcomer arriving in the same turn a slot frees must queue behind A-C.
+        late.append(
+            asyncio.create_task(dispatch.run(CONTEXT, lambda i=index: named(f"D{i}")))
+        )
+        for _ in range(5):
+            await asyncio.sleep(0)
+        await clock.advance(1)
+    assert starts == ["A", "B", "C", "D0", "D1", "D2", "D3"]
+    for release in releases:
+        release.set()
+    await asyncio.gather(*holders, *waiters, *late)
+
+
+async def test_later_waiter_cannot_overtake_rate_window_waiter() -> None:
+    clock = ControlledHydrationClock()
+    dispatch = ProviderDispatch(RecordingAdmission(), clock, rate_limit=1)
+    starts: list[str] = []
+
+    async def named(name: str) -> None:
+        starts.append(name)
+
+    await dispatch.run(CONTEXT, lambda: named("first"))
+    a = asyncio.create_task(dispatch.run(CONTEXT, lambda: named("A")))
+    await asyncio.sleep(0)
+    await clock.advance(0.5)
+    b = asyncio.create_task(dispatch.run(CONTEXT, lambda: named("B")))
+    await asyncio.sleep(0)
+    await clock.advance(0.5)
+    assert starts == ["first", "A"]
+    await clock.advance(1)
+    assert starts == ["first", "A", "B"]
+    await asyncio.gather(a, b)
+
+
+async def test_search_throttle_from_operation_starts_cooldown() -> None:
+    clock = ControlledHydrationClock()
+    dispatch = ProviderDispatch(RecordingAdmission(), clock)
+
+    async def throttled() -> None:
+        raise SearchThrottled(None)
+
+    async def operation() -> int:
+        return 1
+
+    with pytest.raises(SearchThrottled):
+        await dispatch.run(CONTEXT, throttled)
+    after = asyncio.create_task(dispatch.run(CONTEXT, operation))
+    await asyncio.sleep(0)
+    await clock.advance(59.75)
+    assert not after.done()
+    await clock.advance(0.25)
+    assert after.done() and after.result() == 1
+
+
+async def test_refused_start_after_stop_is_gate_closed() -> None:
+    admission = RecordingAdmission()
+    dispatch = ProviderDispatch(admission, ControlledHydrationClock())
+    dispatch.stop_at(asyncio.get_running_loop().time())
+
+    async def operation() -> int:
+        return 1
+
+    with pytest.raises(ProviderGateClosed) as raised:
+        await dispatch.run(CONTEXT, operation)
+    assert isinstance(raised.value, asyncio.CancelledError)
+    assert admission.charged_contexts == []

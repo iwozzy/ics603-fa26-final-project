@@ -14,6 +14,8 @@ from lumiere.domain.errors import SearchFailed
 from lumiere.domain.filmography import FilmographyPerson, PersonFilmography
 from lumiere.domain.following import PersonIdentity
 
+_SETTLE_TURNS = 32
+
 
 class ControlledHydrationClock:
     def __init__(self, now: datetime = datetime(2026, 11, 26, tzinfo=UTC)) -> None:
@@ -41,7 +43,9 @@ class ControlledHydrationClock:
         for sleeper, deadline in self._sleepers.items():
             if deadline <= self._monotonic and not sleeper.done():
                 sleeper.set_result(None)
-        await asyncio.sleep(0)
+        # Let the woken line settle: the FIFO gate hands off one waiter per turn.
+        for _ in range(_SETTLE_TURNS):
+            await asyncio.sleep(0)
 
     def jump_wall(self, delta: timedelta) -> None:
         self._now += delta
