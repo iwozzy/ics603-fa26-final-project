@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
-import type { MovieSearchItem } from '../../../domain/movie-search';
+import type { MovieSearchCandidate } from '../../../domain/movie-search';
 import { useThemedStyles, type ThemeColors } from './theme';
 
-export function MovieSearchRow({ movie, actionGroup }: { movie: MovieSearchItem; actionGroup?: ReactNode }) {
+export function MovieSearchRow({ movie, actionGroup }: { movie: MovieSearchCandidate; actionGroup?: ReactNode }) {
   const styles = useThemedStyles(createStyles);
   const [failed, setFailed] = useState(false);
   const overview = movie.overview?.replace(/\s+/g, ' ').trim();

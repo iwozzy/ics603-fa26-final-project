@@ -149,9 +149,9 @@ test.each([
   } finally { jest.useRealTimers(); }
 });
 
-test('maps extracted note titles from the response', async () => {
+test('maps validated note rows and ignores extracted titles', async () => {
   const note = 'a'.repeat(31);
-  const { repository } = harness(response(200, { query: note, movies: [{ provider: null, provider_id: null, title: 'Whiplash', release_date: null, poster_image_url: null, overview: null }] }));
+  const { repository } = harness(response(200, { query: note, movies: [{ provider: 'tmdb', provider_id: 244786, title: 'Whiplash', release_date: '2014-10-10', poster_image_url: null, overview: null }], extracted_titles: ['Whiplash', 'Unmatched'] }));
   const result = await repository.search(note, signal());
-  expect(result.movies).toEqual([{ provider: null, providerId: null, title: 'Whiplash', releaseDate: null, posterImageUrl: null, overview: null }]);
+  expect(result).toEqual({ query: note, movies: [{ provider: 'tmdb', providerId: 244786, title: 'Whiplash', releaseDate: '2014-10-10', posterImageUrl: null, overview: null }] });
 });

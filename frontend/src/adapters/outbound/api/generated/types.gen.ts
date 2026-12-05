@@ -56,11 +56,11 @@ export type MovieSearchCandidateResponse = {
      * Poster Image Url
      */
     poster_image_url: string | null;
-    provider: CatalogProvider | null;
+    provider: CatalogProvider;
     /**
      * Provider Id
      */
-    provider_id: number | null;
+    provider_id: number;
     /**
      * Release Date
      */
@@ -162,6 +162,10 @@ export type SaveMovieRequest = {
  * SearchMoviesResponse
  */
 export type SearchMoviesResponse = {
+    /**
+     * Extracted Titles
+     */
+    extracted_titles?: Array<string> | null;
     /**
      * Movies
      */

@@ -1,9 +1,9 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { normalizeMovieQuery } from '../../../domain/search';
-import type { MovieSearchItem } from '../../../domain/movie-search';
+import type { MovieSearchCandidate } from '../../../domain/movie-search';
 import { MoviesSearchContext } from './MoviesSearchContext';
 
-export interface MovieSearchState { draft: string; submittedQuery: string; phase: 'initial' | 'loading' | 'results' | 'blank'; movies: readonly MovieSearchItem[]; }
+export interface MovieSearchState { draft: string; submittedQuery: string; phase: 'initial' | 'loading' | 'results' | 'blank'; movies: readonly MovieSearchCandidate[]; }
 const initial: MovieSearchState = { draft: '', submittedQuery: '', phase: 'initial', movies: [] };
 
 export function useSearchMovies(): MovieSearchState & { setDraft(value: string): void; submit(): Promise<void>; reset(): void } {

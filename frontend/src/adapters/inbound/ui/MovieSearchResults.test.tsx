@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { Platform } from 'react-native';
-import type { MovieSearchItem } from '../../../domain/movie-search';
+import type { MovieSearchCandidate } from '../../../domain/movie-search';
 import type { WatchlistSnapshot } from '../../../domain/watchlist';
 import { DeferredFollowing, movie, profile, profileStoreFor, snapshot, watchlist } from '../../../test-utils/fakes/following';
-import { extractedTitle, movieResult } from '../../../test-utils/fakes/movie-search';
+import { movieResult } from '../../../test-utils/fakes/movie-search';
 import { MovieSearchResults } from './MovieSearchResults';
 import { ProfileContext } from './ProfileContext';
 
@@ -11,7 +11,7 @@ beforeEach(() => { jest.replaceProperty(Platform, 'OS', 'web'); });
 afterEach(() => { jest.restoreAllMocks(); });
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 const pointer = (pointerType = 'touch') => ({ pointerType, clientX: 0, clientY: 0, pointerId: 1 });
-async function setup(movies: readonly MovieSearchItem[] = [movie(1), movie(2)], saved: WatchlistSnapshot | null = watchlist()) {
+async function setup(movies: readonly MovieSearchCandidate[] = [movie(1), movie(2)], saved: WatchlistSnapshot | null = watchlist()) {
   const fake = new DeferredFollowing();
   const store = profileStoreFor(fake);
   store.start();
@@ -160,16 +160,3 @@ test('touch selection clears when results are replaced and when inactive', async
 });
 
 jest.mock('expo-router', () => ({ useFocusEffect: (effect: () => void) => { const React = jest.requireActual<typeof import('react')>('react'); React.useEffect(effect, [effect]); } }));
-
-test('extracted titles render placeholder and title without actions', async () => {
-  const { unmount, store } = await setup([extractedTitle('The Truman Show'), extractedTitle('Whiplash'), movie(1)], watchlist());
-  for (const [position, title] of [[0, 'The Truman Show'], [1, 'Whiplash']] as const) {
-    expect(row(position).getByText(title)).toBeTruthy();
-    expect(row(position).getByTestId('movie-search-poster-placeholder', { includeHiddenElements: true })).toBeTruthy();
-    expect(row(position).queryByTestId('movie-search-metadata')).toBeNull();
-    expect(row(position).queryAllByRole('button', { includeHiddenElements: true })).toHaveLength(0);
-    expect(row(position).queryAllByRole('status', { includeHiddenElements: true })).toHaveLength(0);
-  }
-  expect(labels(2)).toEqual(['Add +', 'Seen?']);
-  await unmount(); store.stop();
-});

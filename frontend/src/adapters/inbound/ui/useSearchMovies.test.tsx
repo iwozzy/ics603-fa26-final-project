@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react-native';
-import { DeferredMovieRepository, extractedTitle, movieResult } from '../../../test-utils/fakes/movie-search';
+import { DeferredMovieRepository, movieResult } from '../../../test-utils/fakes/movie-search';
 import { moviePortsWrapper } from '../../../test-utils/renderMovieSearch';
 import { useSearchMovies } from './useSearchMovies';
 
@@ -66,8 +66,9 @@ test('hook accepts a 2000-code-point note and submits it', async () => {
   await h.submit(note);
   expect(h.repository.calls.map(call => call.query)).toEqual([note]);
   expect(h.result.current).toMatchObject({ phase: 'loading', submittedQuery: note });
-  await act(() => h.repository.calls[0].resolve({ query: note, movies: [extractedTitle('Whiplash')] }));
-  expect(h.result.current).toMatchObject({ phase: 'results', movies: [extractedTitle('Whiplash')] });
+  const validated = movieResult('Whiplash').movies;
+  await act(() => h.repository.calls[0].resolve({ query: note, movies: validated }));
+  expect(h.result.current).toMatchObject({ phase: 'results', movies: validated });
 });
 
 test('hook rejects a note over 2000 code points without searching', async () => {

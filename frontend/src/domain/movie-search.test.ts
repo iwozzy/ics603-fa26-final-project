@@ -1,5 +1,4 @@
 import { InvalidQuery } from './errors';
-import { isCatalogMovie, type ExtractedMovieTitle, type MovieSearchCandidate } from './movie-search';
 import { isNoteQuery, MAX_MOVIE_QUERY_LENGTH, normalizeMovieQuery, normalizeQuery } from './search';
 test('test_movie_query_codepoint_bounds', () => {
   expect(normalizeQuery(' ' + '😀'.repeat(200) + ' ')).toBe('😀'.repeat(200));
@@ -23,11 +22,4 @@ test('movie queries allow 2000 code points', () => {
 
 test('people query limit is unchanged', () => {
   expect(() => normalizeQuery('a'.repeat(201))).toThrow(InvalidQuery);
-});
-
-test('isCatalogMovie separates catalog candidates from extracted titles', () => {
-  const catalog: MovieSearchCandidate = { provider: 'tmdb', providerId: 1, title: 'Whiplash', releaseDate: null, posterImageUrl: null, overview: null };
-  const extracted: ExtractedMovieTitle = { provider: null, providerId: null, title: 'Whiplash', releaseDate: null, posterImageUrl: null, overview: null };
-  expect(isCatalogMovie(catalog)).toBe(true);
-  expect(isCatalogMovie(extracted)).toBe(false);
 });

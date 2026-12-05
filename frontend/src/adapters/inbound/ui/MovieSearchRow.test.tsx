@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { extractedTitle, movieResult } from '../../../test-utils/fakes/movie-search';
+import { movieResult } from '../../../test-utils/fakes/movie-search';
 import { MovieSearchRow } from './MovieSearchRow';
 
 test.each([['2013-02-03', 'First line\n second  line', '2013 · First line second line'], [null, ' Overview ', 'Overview'], ['2013-02-03', null, '2013'], [null, null, null]] as const)('movie secondary metadata %s %s', async (releaseDate, overview, expected) => {
@@ -21,11 +21,4 @@ test('broken decorative poster uses reserved neutral placeholder', async () => {
   await fireEvent(poster, 'error');
   expect(screen.getByTestId('movie-search-poster-placeholder', { includeHiddenElements: true })).toBeTruthy();
   expect(screen.getByText('Title')).toBeTruthy();
-});
-test('extracted title row shows placeholder and title only', async () => {
-  await render(<MovieSearchRow movie={extractedTitle('The Truman Show')} />);
-  expect(screen.getByText('The Truman Show')).toBeTruthy();
-  expect(screen.getByTestId('movie-search-poster-placeholder', { includeHiddenElements: true })).toHaveStyle({ width: 46, height: 69 });
-  expect(screen.queryByTestId('movie-search-poster', { includeHiddenElements: true })).toBeNull();
-  expect(screen.queryByTestId('movie-search-metadata')).toBeNull();
 });
