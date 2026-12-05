@@ -39,6 +39,7 @@ def test_native_fixture_matches_reference() -> None:
         ("movie_search_notes_mix", "search-note-1"),
         ("movie_search_notes_2026", "summer"),
         ("movie_search_notes_misspelled", "search-note-1"),
+        ("movies_search_photos_mix", "search-photo-1"),
     ],
 )
 def test_dataset_loading_ignores_cwd(
@@ -213,3 +214,21 @@ def test_native_dataset_rejects_malformed_image_inputs(
     monkeypatch.setattr(harness, "_DATASET_DIR", tmp_path)
     with pytest.raises(ValueError):
         harness.load_dataset("invalid")
+
+
+def test_photo_fixture_matches_reference() -> None:
+    dataset = harness.load_dataset("movies_search_photos_mix")
+    assert len(dataset.cases) == 1
+    case = dataset.cases[0]
+    assert case.name == "search-photo-1"
+    assert case.inputs == ImageInput(
+        image="movie-title-photo-extraction/search-photo-1-input.png"
+    )
+    reference = (
+        Path(__file__).resolve().parents[3]
+        / "evals/datasets/movie-title-photo-extraction/search-photo-1-output.json"
+    )
+    assert case.expected_output == json.loads(reference.read_text())
+    assert case.expected_output is not None and len(case.expected_output) == 20
+    assert len(dataset.evaluators) == 1
+    assert isinstance(dataset.evaluators[0], TitleRecall)
