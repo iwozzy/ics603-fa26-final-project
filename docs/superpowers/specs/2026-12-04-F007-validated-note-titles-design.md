@@ -20,7 +20,7 @@ It is the next step toward letting users quickly bring the movies they have alre
 - The response also carries `extracted_titles`: the first 20 cleaned extracted titles, unused by the frontend for now.
 - The whole interaction stays one `GET /api/v1/movies/search?query=…` from the frontend, submitted as today.
 - Every TMDB request in the application (People search, typed Movie search, note title searches, filmography hydration), across all users and background work, passes one shared gate that holds the TMDB limits: at most 10 request starts per second and at most 10 in flight, with the existing 429 cooldown.
-- Every TMDB search saves its **full** returned results page in the background, wherever the search started: People search, typed Movie search and note title searches.
+- Only the movies shown to the user are saved in the background, as typed search does today. For a note search these are the validated rows.
 
 ## Non-goals
 
@@ -47,7 +47,8 @@ It is the next step toward letting users quickly bring the movies they have alre
 - Failed or empty per-title searches drop out; that is not an error.
 - Deduplicate the assembled rows by TMDB id before returning them.
 - The extraction may yield more than 20 titles; `extracted_titles` returns the first 20 (after the existing cleaning).
-- Save all TMDB search results, not just the 7 shown, for every TMDB search, regardless of where it was initiated.
+- Save only the results displayed to the user. Typed People and Movie search keep saving their first 7, and a note search saves its returned rows. (The owner first chose full-page saving, then reversed it.)
+- `extracted_titles` is optional: present on note searches, absent on typed searches.
 - Approach A for the gate (below).
 - When the gate is busy (10 in flight, rate window full, or 429 cooldown), callers wait in one first-come line, with no priority classes. Interactive searches wait until their own request deadline. All TMDB requests currently serve a user in some way, so there is nothing to prioritize yet.
 - The note search must fit its deadlines. Lowering the LLM timeout (for example to 20 s) or raising deadlines are both acceptable.
@@ -73,10 +74,10 @@ GET /api/v1/movies/search?query=<note>
       4. for each of the first 7 titles, concurrently:
            gate.run(context, catalog.search_first_page(title))   # charges people_provider at start
            → full results page, or "dropped" on failure / quota / empty
-      5. enqueue one movies batch: every movie from every successful page
-      6. rows = top result of each successful page, in title order, dedupe by provider_id (first wins)
+      5. rows = top result of each successful page, in title order, dedupe by provider_id (first wins)
+      6. enqueue the rows as one movies batch
       → SearchMovieNoteResult(query, movies=rows, extracted_titles)
-    no  → SearchMovies.execute (now via the gate; saves the full page)
+    no  → SearchMovies.execute (now via the gate; otherwise unchanged)
 ```
 
 ### `SearchMovieNote` (application use case)
@@ -88,7 +89,7 @@ GET /api/v1/movies/search?query=<note>
 - The 7 searches run concurrently, each through `gate.run`. One title's failure (any non-cancellation exception, including `SearchFailed("quota")` from admission at the gate) drops that title and cancels nothing else. Cancelling the request cancels all outstanding searches; searches already started keep their charge, as typed search does.
 - Phase deadline (design call): the TMDB phase as a whole is bounded at 10 s. When it expires, searches still waiting at the gate or in flight are cancelled and drop out, and the response is built from what finished. Together with the 20 s LLM timeout this stays under the 35 s outer deadline, so a busy gate costs some rows rather than the whole response.
 - All 7 dropping out is still a `200` with `movies: []` and the `extracted_titles` (blank UI, as with an empty extraction).
-- Persistence: one combined `MoviesPersistenceQueue.enqueue` with every movie from every successful page (up to 7 × 20 rows), only if non-empty; enqueue failure never gates the response, as today. In-batch duplicates are already handled by the repository (first wins).
+- Persistence: one `MoviesPersistenceQueue.enqueue` with exactly the returned rows (at most 7), only if non-empty. An enqueue failure never gates the response, as today. The rest of each results page is not saved.
 - Response rows: the first movie of each successful, non-empty page, in title order, deduplicated by `provider_id` keeping the first occurrence.
 - Domain result: `SearchMovieNoteResult(query, movies: tuple[MovieSearchCandidate, ...], extracted_titles: tuple[str, ...])`. `ExtractedMovieTitle` is removed or reduced to whatever cleaning needs (builder's call).
 - Ordering, drop-out, dedupe and "top result" selection are pure logic; put them in a domain function so they can be unit-tested without async.
@@ -105,12 +106,6 @@ GET /api/v1/movies/search?query=<note>
 - Name and module are the builder's call (for example `application/tmdb_gate.py`, `TMDBGate`).
 - Enforcement: add an architecture test that every use case depending on a TMDB catalog port (`PeopleCatalog`, `MovieCatalog`, `FilmographyCatalog`) also depends on the gate. Mechanism is the builder's call.
 
-### Saving full result pages
-
-- `SearchPeople` and `SearchMovies` enqueue every candidate the catalog returned (one TMDB page, up to 20), but still return only the first 7.
-- `SearchMovieNote` enqueues every movie from every successful page (above).
-- The writers already upsert a batch in one statement and bound the queue by batch count, so no writer change is expected. The TMDB adapters' diagnostic `report(min(len, 7), …)` stays as is or is adjusted by the builder; it does not affect saving.
-
 ### Deadlines
 
 - LLM request timeout: 30 s → **20 s** (`REQUEST_TIMEOUT_SECONDS` in the extractor adapter).
@@ -123,7 +118,7 @@ GET /api/v1/movies/search?query=<note>
 
 - `movies`: list of `MovieSearchCandidateResponse`, max **7** again (revert `MAX_MOVIE_ROWS` 20 → 7).
 - `MovieSearchCandidateResponse`: `provider` and `provider_id` are **non-null** again (revert the first iteration's loosening). Other nullable fields stay as before F007.
-- New required `extracted_titles: list[Nonblank]`, max 20. It is `[]` for typed searches (design call: one schema for both flows, required field so clients never see it missing).
+- New **optional** `extracted_titles: list[Nonblank]`, max 20 (not in the schema's `required` list). Note searches always include it, even when empty. Typed searches omit it. Omit only this field: other null fields such as `release_date` must still serialize as `null`, so don't use a blanket `exclude_none`. The mechanism is the builder's call.
 
 Regenerate `openapi.json` and the frontend's generated TypeScript/Zod definitions. The router maps both result types into this schema. `note_response` becomes a mapping of real candidates plus `extracted_titles`.
 
@@ -131,7 +126,7 @@ Regenerate `openapi.json` and the frontend's generated TypeScript/Zod definition
 
 - Remove the first iteration's unverified-row support: `ExtractedMovieTitle`, the `MovieSearchItem` union and `isCatalogMovie` in `domain/movie-search.ts`; the null branch in `movie-search-mappers.ts`; the no-actions branch and its comment in `MovieSearchResults.tsx`. `MovieSearchResult.movies` returns to `MovieSearchCandidate[]`.
 - The mapper accepts `extracted_titles` through the generated schema but does not carry it into the app type (design call: nothing uses it yet).
-- The mapper tolerates a missing `extracted_titles` (treat it as `[]`). Typed responses are browser-cached for up to 5 minutes (`private, max-age=300`), and copies cached before the deploy lack the field. A strict parse would blank those searches (design call).
+- Because the field is optional, typed responses cached in the browser from before the deploy still parse.
 - Note searches keep the 40 s deadline and the existing spinner. No other UI change; rows look like the wireframe.
 
 ### Failure and empty behavior
@@ -148,7 +143,6 @@ Regenerate `openapi.json` and the frontend's generated TypeScript/Zod definition
 
 - One note search charges 1 `llm_provider` unit and up to 7 `people_provider` units, and up to 8 units of the guest's per-minute request limit. Small guest caps produce fewer rows rather than errors. Production cap values are a configuration matter.
 - A 429 from any TMDB call pauses every TMDB call in the app for at least 60 s. Typed searches during that time fail at their deadline, and note searches return no rows.
-- Saving full pages grows the `movies` table with results nobody was shown.
 
 ### Observability
 
@@ -159,15 +153,15 @@ Regenerate `openapi.json` and the frontend's generated TypeScript/Zod definition
 ### Testing
 
 - Domain: assembly function. Order kept with out-of-order completion, drop-outs (failure, empty page), dedupe keeps the first, top result only, at most 7.
-- `SearchMovieNote` with fakes: only first 7 titles searched; `extracted_titles` capped at 20 from a longer extraction; per-title failures and quota rejections drop out without failing the rest; phase deadline drops stragglers; one combined enqueue of all page movies; LLM failure still `500`; cancellation propagates.
+- `SearchMovieNote` with fakes: only first 7 titles searched; `extracted_titles` capped at 20 from a longer extraction; per-title failures and quota rejections drop out without failing the rest; phase deadline drops stragglers; one enqueue of exactly the returned rows; LLM failure still `500`; cancellation propagates.
 - Gate: generic results; first-come waiting; 10/s and 10 in-flight limits shared across mixed callers (search + hydration); 429 from movie and people adapters triggers cooldown; no charge for callers cancelled while waiting; shutdown refusal.
-- `SearchPeople` / `SearchMovies`: enqueue the full page, return the first 7, admit through the gate.
+- `SearchPeople` / `SearchMovies`: admit through the gate; results and saving unchanged.
 - Adapters: movie and people search report 429 with `Retry-After`.
 - Architecture test for gate usage.
-- API: note response shape (non-null provider ids, ≤ 7 rows, `extracted_titles` ≤ 20), typed response has `extracted_titles: []`.
+- API: note response shape (non-null provider ids, ≤ 7 rows, `extracted_titles` ≤ 20), typed response omits `extracted_titles`.
 - Frontend: mapper with the restored strict schema; note results show Add + / Seen?.
 - E2E: update `search-movie-note.spec.ts`. The LLM fixture returns the sample titles; the TMDB fixture answers `/3/search/movie` per title (including a miss and a duplicate). Assert rows in note order with actions, and that Add + works. `compose.test.yaml` sets `LUMIERE_SESSION_PROVIDER_DAILY/TOTAL` to 5, which a 7-title note search exceeds. Raise them, or isolate the note test's guest, without weakening existing quota tests (builder's call).
-- Update `docs/architecture/search-movies.md` (and the people search architecture note for full-page saving).
+- Update `docs/architecture/search-movies.md` (and the people search architecture note for the shared gate).
 
 ## Left to the builder
 
