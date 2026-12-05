@@ -56,7 +56,7 @@ flowchart TB
         API["HTTP routers + failure boundary<br/>POST /api/v1/guest-session<br/>GET /api/v1/people/search<br/>7-second response deadline"]
         GUEST["GuestIdentityService<br/>Durable profile and cookie resolution"]
         LRU["GuestIdentityCache<br/>10,000-entry LRU; no TTL"]
-        SEARCH["SearchPeople use case<br/>Normalize, admit, dispatch, select up to 7 people"]
+        SEARCH["SearchPeople use case<br/>Normalize, admit and dispatch through the shared TMDB gate, select up to 7 people"]
         ADMIT["UsageAdmissionService<br/>In-memory minute, daily and total limits<br/>Global / guest / IP scopes"]
         QUEUE["Bounded in-process queue<br/>Up to 1,024 outstanding charges"]
         WRITER["One background async task<br/>Batches up to 64; retry with checkpoint"]
@@ -166,6 +166,13 @@ sequenceDiagram
 - Search admission checks all nine global/guest/IP minute, daily and total caps
   in one event-loop turn. Daily and total usage equals confirmed database counts
   plus pending local charges. Minute counters stay in memory and reset on restart.
+- Search passes the shared TMDB gate (`ProviderDispatch`, also used by movie
+  search, note title searches and filmography hydration): at most 10 starts per
+  rolling second and 10 in flight, one strict first-come line with no
+  priorities, and a cooldown of at least 60 s (or `Retry-After`) after any TMDB
+  `429`. The gate admits and charges only when the request starts, so a search
+  that times out while waiting is not charged. See
+  [movie search](search-movies.md#shared-controls-and-boundaries).
 - Admission queues the charge before calling TMDB. Provider errors and cancelled
   searches retain that charge. No request-owned database transaction spans the
   provider call. A warm identity cache removes database reads from this path too.
@@ -246,4 +253,4 @@ The sidebar reuses Search, Timeline, and Following screens. Search retains its d
 
 The retained Search route now contains independent Cast & Crew and Movies panes, with accessible keyboard tabs and activity guards for hidden People row/focus behavior. Sidebar/tab visits preserve drafts/results and pending completions; reload defaults to Cast & Crew. Following's default row behavior remains active.
 
-Movie search reuses the same guest/session bootstrap, HTTP client, configured browser-cache lifetime, and admission instance as People and hydration. Legacy `people_request`/`people_provider` keys measure their shared allowances. The separate movie use case never enqueues catalog writes. See [movie search architecture](search-movies.md) for the title-specific contract and implementation.
+Movie search reuses the same guest/session bootstrap, HTTP client, configured browser-cache lifetime, admission instance and TMDB gate as People and hydration. Legacy `people_request`/`people_provider` keys measure their shared allowances. The separate movie use case never enqueues catalog writes. See [movie search architecture](search-movies.md) for the title-specific contract and implementation.

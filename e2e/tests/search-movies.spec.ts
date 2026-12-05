@@ -69,7 +69,8 @@ test('movie Unicode query and codepoint limits', async ({ page, request }) => {
   }
   await input(page).fill('😀'.repeat(2001)); await input(page).press('Enter');
   await expect(row(page)).toHaveCount(0);
-  expect(await counts(request)).toMatchObject({ movieTotal: 2, llmTotal: 1 });
+  // Two typed searches plus the note's first seven extracted titles, each validated against TMDB.
+  expect(await counts(request)).toMatchObject({ movieTotal: 9, llmTotal: 1 });
 });
 
 for (const width of [375, 1280]) test('movie duplicates, long titles and actual ellipsis at ' + width, async ({ page, request }) => {

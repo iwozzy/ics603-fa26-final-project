@@ -1,12 +1,20 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
-import { controlMovies, openMovies, searchInput, searchRow } from '../support/movies.ts';
+import { controlMovies, openMovies, searchInput, searchRow, watchlistResponse } from '../support/movies.ts';
 import { fixtureUrl } from '../support/timeline.ts';
 
-interface Counts { movieTotal: number; llmTotal: number; llmLastUserContent: string | null }
+interface Counts { movieTotal: number; llmTotal: number; llmLastUserContent: string | null; moviesByQuery: Record<string, number> }
 async function counts(request: APIRequestContext): Promise<Counts> { return (await request.get(fixtureUrl + '/__counts')).json(); }
 // The single-line composer flattens pasted line breaks; the model receives the note on one line.
 const note = (await readFile(new URL('../../docs/samples/input/search-note-1.md', import.meta.url), 'utf8')).replace(/\s*\n\s*/g, ' ').trim();
+// The fixture LLM gateway's default output for the sample note.
+const noteTitles = JSON.parse(await readFile(new URL('../../backend/evals/datasets/movie-title-text-extraction/search-note-1-output.json', import.meta.url), 'utf8')) as string[];
+const movieFixture = JSON.parse(await readFile(new URL('../../docs/samples/api/tmdb/v3/search/movie.json', import.meta.url), 'utf8')) as { results: Record<string, unknown>[] };
+const catalogMovie = (id: number, title: string, releaseDate: string) => ({ ...movieFixture.results[0], id, title, original_title: title, release_date: releaseDate });
+const truman = catalogMovie(37165, 'The Truman Show', '1998-06-04');
+const whiplash = catalogMovie(244786, 'Whiplash', '2014-10-10');
+const parasite = catalogMovie(496243, 'Parasite', '2019-05-30');
+const blackSwan = catalogMovie(44214, 'Black Swan', '2010-12-03');
 
 async function submit(page: Page, query: string) {
   await searchInput(page).fill(query);
@@ -17,26 +25,42 @@ async function submit(page: Page, query: string) {
 
 test.beforeEach(async ({ request }) => { await controlMovies(request); });
 
-test('pasted note shows twenty extracted titles without actions', async ({ page, request }) => {
+test('pasted note shows validated rows with actions', async ({ page, request }) => {
+  await controlMovies(request, {
+    'The Truman Show': { results: [truman] },
+    Whiplash: { results: [whiplash] },
+    Parasite: { results: [parasite] },
+    'Knives Out': { empty: true },
+    'Get Out': { status: 500 },
+    Interstellar: { results: [whiplash] },
+    'Black Swan': { results: [blackSwan] },
+  });
   await openMovies(page);
   const response = await submit(page, note);
   expect(response.status()).toBe(200);
   expect(response.headers()['cache-control']).toBe('private, max-age=300');
-  const body = await response.json() as { query: string; movies: { provider: string | null; provider_id: number | null; title: string }[] };
+  const body = await response.json() as { query: string; movies: { provider: string; provider_id: number; title: string }[]; extracted_titles: string[] };
   expect(body.query).toBe(note);
-  expect(body.movies).toHaveLength(20);
-  expect(body.movies.every(movie => movie.provider === null && movie.provider_id === null)).toBe(true);
-  for (const [index, title] of ['The Truman Show', 'Whiplash', 'Parasite'].entries()) {
-    await expect(searchRow(page, index)).toHaveText(title);
-    await expect(searchRow(page, index).getByTestId('movie-search-poster-placeholder')).toBeVisible();
+  expect(body.movies.map(movie => movie.title)).toEqual(['The Truman Show', 'Whiplash', 'Parasite', 'Black Swan']);
+  expect(body.movies.every(movie => movie.provider === 'tmdb' && movie.provider_id > 0)).toBe(true);
+  expect(body.extracted_titles).toEqual(noteTitles.slice(0, 20));
+  for (const [index, title] of ['The Truman Show', 'Whiplash', 'Parasite', 'Black Swan'].entries()) {
+    await expect(searchRow(page, index)).toContainText(title);
   }
-  await expect(searchRow(page, 19)).toBeVisible();
-  await expect(searchRow(page, 20)).toHaveCount(0);
-  await expect(page.getByTestId('movie-search-poster-placeholder')).toHaveCount(20);
+  await expect(searchRow(page, 4)).toHaveCount(0);
   await searchRow(page, 0).hover();
-  await expect(page.getByRole('button', { name: /Add \+|Seen\?/ })).toHaveCount(0);
+  await expect(searchRow(page, 0).getByRole('button')).toHaveText(['Add +', 'Seen?']);
+  // Wait for the background write of the displayed rows by saving the last one directly.
+  await expect.poll(async () => (await page.request.post('/api/v1/watchlist', { data: { provider: 'tmdb', provider_id: blackSwan.id, seen: false } })).status(),
+    { timeout: 10000 }).toBe(200);
+  await searchRow(page, 0).hover();
+  const saved = watchlistResponse(page, 'POST');
+  await searchRow(page, 0).getByRole('button', { name: 'Add +' }).click();
+  expect((await saved).status()).toBe(200);
+  await expect(searchRow(page, 0).getByRole('status').first()).toHaveText('Added');
   const seen = await counts(request);
-  expect(seen).toMatchObject({ llmTotal: 1, movieTotal: 0, llmLastUserContent: note });
+  expect(seen).toMatchObject({ llmTotal: 1, movieTotal: 7, llmLastUserContent: note });
+  expect(seen.moviesByQuery['Prisoners']).toBeUndefined();
 });
 
 test('typed title still searches the catalog', async ({ page, request }) => {
@@ -51,21 +75,21 @@ test('typed title still searches the catalog', async ({ page, request }) => {
 
 // An em dash percent-encodes to 9 bytes and an emoji to 12 (~24 KB of URL), past uvicorn's and Caddy's defaults.
 for (const character of ['—', '😀']) test(`2000-code-point note of ${character} is accepted end to end`, async ({ page, request }) => {
-  await controlMovies(request, {}, { titles: ['Whiplash'] });
+  await controlMovies(request, { Whiplash: { results: [whiplash] } }, { titles: ['Whiplash'] });
   await openMovies(page);
   const response = await submit(page, character.repeat(2000));
   expect(response.status()).toBe(200);
-  await expect(searchRow(page, 0)).toHaveText('Whiplash');
+  await expect(searchRow(page, 0)).toContainText('Whiplash');
   expect((await counts(request)).llmLastUserContent).toBe(character.repeat(2000));
 });
 
 test('slow extraction outlasts the typed-search deadline', async ({ page, request }) => {
   test.setTimeout(60_000);
-  await controlMovies(request, {}, { delayMs: 9000, titles: ['Parasite'] });
+  await controlMovies(request, { Parasite: { results: [parasite] } }, { delayMs: 9000, titles: ['Parasite'] });
   await openMovies(page);
   const response = await submit(page, note);
   expect(response.status()).toBe(200);
-  await expect(searchRow(page, 0)).toHaveText('Parasite');
+  await expect(searchRow(page, 0)).toContainText('Parasite');
 });
 
 test('gateway failure is silent', async ({ page, request }) => {
