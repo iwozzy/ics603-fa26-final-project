@@ -13,6 +13,8 @@ from pydantic_ai.settings import ModelSettings
 from pydantic_evals import CaseLifecycle
 from pydantic_evals.evaluators import EvaluatorContext
 
+from evals.inputs import ExtractionInput
+
 _cost_header: ContextVar[str | None] = ContextVar("gateway_cost_header", default=None)
 
 
@@ -56,11 +58,11 @@ class GatewayCostChatModel(OpenAIChatModel):
             _cost_header.reset(token)
 
 
-class GatewayCostLifecycle(CaseLifecycle[str, list[str], None]):
+class GatewayCostLifecycle(CaseLifecycle[ExtractionInput, list[str], None]):
     @override
     async def prepare_context(
-        self, ctx: EvaluatorContext[str, list[str], None]
-    ) -> EvaluatorContext[str, list[str], None]:
+        self, ctx: EvaluatorContext[ExtractionInput, list[str], None]
+    ) -> EvaluatorContext[ExtractionInput, list[str], None]:
         # Span extraction drops zero and depends on trace sampling. Replace its
         # cost with the run's usage, captured by the task independently of spans.
         ctx.metrics["cost"] = ctx.attributes.pop("gateway_cost")

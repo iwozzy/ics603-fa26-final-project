@@ -13,6 +13,7 @@ pytest.importorskip(
 
 from evals import harness
 from evals.evaluators import TitleRecall
+from evals.inputs import ImageInput
 
 
 def test_native_fixture_matches_reference() -> None:
@@ -159,3 +160,56 @@ def test_case_level_recall_is_valid(
     )
     dataset = harness.load_dataset("scored")
     assert isinstance(dataset.cases[0].evaluators[0], TitleRecall)
+
+
+def test_image_dataset_loads_without_mutating_input(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "photo.png").write_bytes(b"synthetic image")
+    (tmp_path / "mixed.yaml").write_text(
+        json.dumps(
+            {
+                "cases": [
+                    {
+                        "name": "photo",
+                        "inputs": {"image": "photo.png"},
+                        "expected_output": ["Parasite"],
+                    },
+                    {
+                        "name": "text",
+                        "inputs": " Parasite\n",
+                        "expected_output": ["Parasite"],
+                    },
+                ],
+                "evaluators": ["TitleRecall"],
+            }
+        )
+    )
+    monkeypatch.setattr(harness, "_DATASET_DIR", tmp_path)
+    monkeypatch.chdir(tmp_path.parent)
+    dataset = harness.load_dataset("mixed")
+    assert dataset.cases[0].inputs == ImageInput(image="photo.png")
+    assert dataset.cases[1].inputs == " Parasite\n"
+
+
+@pytest.mark.parametrize(
+    "inputs",
+    [{}, {"image": 1}, {"image": None}, {"image": "x.png", "other": True}, True, 7],
+)
+def test_native_dataset_rejects_malformed_image_inputs(
+    inputs: object, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "x.png").write_bytes(b"synthetic image")
+    (tmp_path / "invalid.yaml").write_text(
+        json.dumps(
+            {
+                "cases": [
+                    {"name": "photo", "inputs": inputs, "expected_output": ["Parasite"]}
+                ],
+                "evaluators": ["TitleRecall"],
+            }
+        )
+    )
+    monkeypatch.setattr(harness, "_DATASET_DIR", tmp_path)
+    with pytest.raises(ValueError):
+        harness.load_dataset("invalid")

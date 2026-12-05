@@ -16,6 +16,7 @@ from evals import harness
 from evals.evaluators import TitleRecall
 from evals.experiments import movie_title_text_extraction as experiment
 from evals.harness import ExtractionDataset
+from evals.inputs import ExtractionInput
 from evals.movie_title_text_extraction import validate_model_settings
 from tests.unit.evals.test_harness import BrokenEvaluator
 
@@ -40,7 +41,7 @@ def test_variant_declarations_are_valid() -> None:
 async def test_main_exit_policy(
     mode: str, exit_code: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def extract(_: str) -> list[str]:
+    async def extract(_: ExtractionInput) -> list[str]:
         if mode == "task":
             raise RuntimeError("task failure")
         return ["Other"]
