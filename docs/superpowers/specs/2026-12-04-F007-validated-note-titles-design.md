@@ -2,7 +2,7 @@
 
 Date: 2026-12-04
 
-Status: Draft for owner review. Calls marked "design call" were made during design and are open to correction.
+Status: Approved by the project owner on 2026-12-04. Owner selected approach A. Calls marked "design call" were made during design and are open to correction.
 
 Builds on [F007: Movie title text extraction in movie search](2026-12-04-F007-search-movie-title-text-extraction-design.md). Everything in that design stays unless this document changes it.
 
