@@ -17,6 +17,7 @@ from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
 from lumiere.domain.access import CounterKey, GuestContext, UsagePolicy
 from lumiere.domain.errors import SearchFailed
+from tests.fakes.gate import AdmittingGate
 from tests.fakes.search import FakeCatalog, FakeClock, FakePeopleQueue
 
 TOTAL = CounterKey("global", "all", "people_provider", "total")
@@ -190,7 +191,7 @@ async def test_search_task_executes_no_sql_and_background_writer_persists_six_co
     event.listen(engine, "before_cursor_execute", observe)
     try:
         await SearchPeople(
-            FakeCatalog(), service, FakeClock(), FakePeopleQueue()
+            FakeCatalog(), AdmittingGate(service, FakeClock()), FakePeopleQueue()
         ).execute("Tom", GuestContext(uuid4(), "synthetic-ip"))
         assert request_calls == []
         await asyncio.wait_for(service.drain(), 5)

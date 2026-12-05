@@ -27,6 +27,7 @@ from lumiere.domain.errors import SearchFailed
 from tests.fakes.access import MemoryUow
 from tests.fakes.accounting import ControlledAccess
 from tests.fakes.following import MemoryFollowing
+from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import controlled_hydrator
 from tests.fakes.movie_note import FakeTitleExtractor, synthetic_title_extractor
 from tests.fakes.movie_search import (
@@ -61,11 +62,15 @@ def make_container(
 ) -> AppContainer:
     hydration = controlled_hydrator(admission)
     services = HttpServices(
-        SearchPeople(FakeCatalog(), admission, FakeClock(), FakePeopleQueue()),
+        SearchPeople(
+            FakeCatalog(), AdmittingGate(admission, FakeClock()), FakePeopleQueue()
+        ),
         GuestIdentityService(access, POLICY),
         b"synthetic-test-key",
         search_movies=SearchMovies(
-            FakeMovieCatalog(), FakeAdmission(), FakeClock(), FakeMoviesQueue()
+            FakeMovieCatalog(),
+            AdmittingGate(FakeAdmission(), FakeClock()),
+            FakeMoviesQueue(),
         ),
         search_movie_note=SearchMovieNote(
             FakeTitleExtractor(), FakeAdmission(), FakeClock()

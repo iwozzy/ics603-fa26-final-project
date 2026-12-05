@@ -14,6 +14,7 @@ from lumiere.adapters.outbound.clients.tmdb_movies.client import TMDBMovieCatalo
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.domain.access import GuestContext
 from lumiere.domain.errors import ProviderThrottled, SearchFailed, SearchThrottled
+from tests.fakes.gate import AdmittingGate
 from tests.fakes.movie_search import FakeMoviesQueue
 from tests.fakes.search import FakeAdmission, FakeClock
 
@@ -96,7 +97,9 @@ async def test_movie_required_strict_optional_tolerant(
         ),
     ) as client:
         result = await SearchMovies(
-            TMDBMovieCatalog(client), FakeAdmission(), FakeClock(), FakeMoviesQueue()
+            TMDBMovieCatalog(client),
+            AdmittingGate(FakeAdmission(), FakeClock()),
+            FakeMoviesQueue(),
         ).execute("Title", GuestContext(uuid4(), "synthetic"))
     assert [m.provider_id for m in result.movies] == [1, 2, 3, 4, 5, 6, 7]
     assert all(
@@ -285,7 +288,9 @@ async def test_unusable_unicode_title_does_not_displace_valid_movies() -> None:
         ),
     ) as client:
         result = await SearchMovies(
-            TMDBMovieCatalog(client), FakeAdmission(), FakeClock(), FakeMoviesQueue()
+            TMDBMovieCatalog(client),
+            AdmittingGate(FakeAdmission(), FakeClock()),
+            FakeMoviesQueue(),
         ).execute("Title", GuestContext(uuid4(), "synthetic"))
     assert [movie.provider_id for movie in result.movies] == [1, 2, 3, 4, 5, 6, 7]
     assert all(movie.title == "Title" for movie in result.movies)

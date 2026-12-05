@@ -16,6 +16,7 @@ from lumiere.adapters.outbound.persistence.unit_of_work import PostgresAccessUni
 from lumiere.application.people_writer import PeopleWriter
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.domain.access import GuestContext
+from tests.fakes.gate import AdmittingGate
 from tests.fakes.search import FakeAdmission, FakeClock
 from tests.integration.persistence.conftest import TEST_DATABASE_URL
 
@@ -43,7 +44,9 @@ async def test_real_provider_to_selected_people_pool_pipeline(
             ),
         ) as client:
             search = SearchPeople(
-                TMDBPeopleCatalog(client), FakeAdmission(), FakeClock(), writer
+                TMDBPeopleCatalog(client),
+                AdmittingGate(FakeAdmission(), FakeClock()),
+                writer,
             )
             result = await search.execute("Tom", GuestContext(uuid4(), "synthetic"))
             assert len(result.people) == 7

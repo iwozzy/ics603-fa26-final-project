@@ -25,6 +25,7 @@ from lumiere.domain.timeline import TimelineWindow
 from lumiere.main import create_app
 from tests.fakes.access import MemoryAccess
 from tests.fakes.following import MemoryFollowing
+from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import RecordingFilmographyQueue
 from tests.fakes.movie_note import FakeTitleExtractor
 from tests.fakes.movie_search import FakeMovieCatalog, FakeMoviesQueue, sample_movie
@@ -92,10 +93,12 @@ async def api() -> AsyncIterator[Api]:
     extractor = FakeTitleExtractor()
     movies_queue = FakeMoviesQueue()
     services = HttpServices(
-        SearchPeople(catalog, admission, FakeClock(), FakePeopleQueue()),
+        SearchPeople(catalog, AdmittingGate(admission, FakeClock()), FakePeopleQueue()),
         sessions,
         b"synthetic-test-key",
-        search_movies=SearchMovies(movies, admission, FakeClock(), movies_queue),
+        search_movies=SearchMovies(
+            movies, AdmittingGate(admission, FakeClock()), movies_queue
+        ),
         search_movie_note=SearchMovieNote(extractor, admission, FakeClock()),
         list_following=ListFollowing(following),
         follow_person=FollowPerson(following, RecordingFilmographyQueue()),

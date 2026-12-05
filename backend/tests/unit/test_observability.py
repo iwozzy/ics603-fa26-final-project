@@ -27,6 +27,7 @@ from lumiere.domain.timeline import TimelinePage, TimelineRequest
 from lumiere.main import create_app
 from tests.fakes.access import MemoryAccess
 from tests.fakes.following import MemoryFollowing
+from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import RecordingFilmographyQueue
 from tests.fakes.movie_note import FakeTitleExtractor
 from tests.fakes.movie_search import FakeMovieCatalog, FakeMoviesQueue, sample_movie
@@ -94,7 +95,9 @@ async def test_sanitized_correlated_boundary_spans(
             100,
         )
         services = HttpServices(
-            SearchPeople(catalog, admission, FakeClock(), FakePeopleQueue()),
+            SearchPeople(
+                catalog, AdmittingGate(admission, FakeClock()), FakePeopleQueue()
+            ),
             GuestIdentityService(MemoryAccess(), policy),
             b"synthetic-key",
             search_movies=SearchMovies(
@@ -107,8 +110,7 @@ async def test_sanitized_correlated_boundary_spans(
                         ),
                     )
                 ),
-                admission,
-                FakeClock(),
+                AdmittingGate(admission, FakeClock()),
                 FakeMoviesQueue(),
             ),
             search_movie_note=SearchMovieNote(
@@ -651,11 +653,13 @@ async def test_http_spans_name_watchlist_and_profile(
     )
     following = MemoryFollowing()
     services = HttpServices(
-        SearchPeople(FakeCatalog(), admission, FakeClock(), FakePeopleQueue()),
+        SearchPeople(
+            FakeCatalog(), AdmittingGate(admission, FakeClock()), FakePeopleQueue()
+        ),
         GuestIdentityService(MemoryAccess(), policy),
         b"synthetic-key",
         search_movies=SearchMovies(
-            FakeMovieCatalog(), admission, FakeClock(), FakeMoviesQueue()
+            FakeMovieCatalog(), AdmittingGate(admission, FakeClock()), FakeMoviesQueue()
         ),
         search_movie_note=SearchMovieNote(
             FakeTitleExtractor(), FakeAdmission(), FakeClock()
@@ -786,11 +790,17 @@ def test_observe_services_wraps_note_search() -> None:
 
     note_search = SearchMovieNote(FakeTitleExtractor(), FakeAdmission(), FakeClock())
     services = HttpServices(
-        SearchPeople(FakeCatalog(), FakeAdmission(), FakeClock(), FakePeopleQueue()),
+        SearchPeople(
+            FakeCatalog(),
+            AdmittingGate(FakeAdmission(), FakeClock()),
+            FakePeopleQueue(),
+        ),
         GuestIdentityService(MemoryAccess(), UsagePolicy(*(100 for _ in range(16)))),
         b"synthetic-key",
         search_movies=SearchMovies(
-            FakeMovieCatalog(), FakeAdmission(), FakeClock(), FakeMoviesQueue()
+            FakeMovieCatalog(),
+            AdmittingGate(FakeAdmission(), FakeClock()),
+            FakeMoviesQueue(),
         ),
         search_movie_note=note_search,
         list_following=ListFollowing(MemoryFollowing()),

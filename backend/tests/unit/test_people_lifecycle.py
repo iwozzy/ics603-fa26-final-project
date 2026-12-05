@@ -26,6 +26,7 @@ from lumiere.domain.access import GuestContext, UsagePolicy
 from lumiere.domain.errors import SearchFailed
 from tests.fakes.accounting import ControlledAccess
 from tests.fakes.following import MemoryFollowing
+from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import controlled_hydrator
 from tests.fakes.movie_note import FakeTitleExtractor, synthetic_title_extractor
 from tests.fakes.movie_search import (
@@ -72,11 +73,13 @@ def container_for(
     pools = PoolsProbe(access, people, movies)
     hydration = controlled_hydrator(admission)
     services = HttpServices(
-        SearchPeople(FakeCatalog(), admission, FakeClock(), writer),
+        SearchPeople(FakeCatalog(), AdmittingGate(admission, FakeClock()), writer),
         GuestIdentityService(access, POLICY),
         b"synthetic-test-key",
         search_movies=SearchMovies(
-            FakeMovieCatalog(), FakeAdmission(), FakeClock(), movies_writer
+            FakeMovieCatalog(),
+            AdmittingGate(FakeAdmission(), FakeClock()),
+            movies_writer,
         ),
         search_movie_note=SearchMovieNote(
             FakeTitleExtractor(), FakeAdmission(), FakeClock()

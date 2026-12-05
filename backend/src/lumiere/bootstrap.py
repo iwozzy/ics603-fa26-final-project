@@ -210,9 +210,13 @@ def build_container(settings: Settings) -> AppContainer:
     hydrate = ObservedHydrateFilmography(filmography_uows, catalog, dispatch, clock)
     hydrator = FilmographyHydrator(hydrate, report=record_hydration)
     search = SearchPeople(
-        TMDBPeopleCatalog(client, report=record_catalog_counts),
-        admission,
-        clock,
+        TMDBPeopleCatalog(
+            client,
+            report=record_catalog_counts,
+            clock=clock,
+            on_throttle=dispatch.observe_throttle,
+        ),
+        dispatch,
         people_writer,
     )
     title_extractor = build_movie_title_extractor(
@@ -228,9 +232,13 @@ def build_container(settings: Settings) -> AppContainer:
         ready,
         search_cache_max_age_seconds=settings.search_cache_max_age_seconds,
         search_movies=SearchMovies(
-            TMDBMovieCatalog(client, report=record_catalog_counts),
-            admission,
-            clock,
+            TMDBMovieCatalog(
+                client,
+                report=record_catalog_counts,
+                clock=clock,
+                on_throttle=dispatch.observe_throttle,
+            ),
+            dispatch,
             movies_writer,
         ),
         search_movie_note=SearchMovieNote(title_extractor, admission, clock),

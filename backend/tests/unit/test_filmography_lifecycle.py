@@ -36,6 +36,7 @@ from lumiere.domain.following import PersonIdentity
 from lumiere.domain.people import CatalogProvider
 from tests.fakes.accounting import ControlledAccess
 from tests.fakes.following import MemoryFollowing
+from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import ControlledFilmography, ControlledHydrationClock
 from tests.fakes.movie_note import FakeTitleExtractor, synthetic_title_extractor
 from tests.fakes.movie_search import (
@@ -121,11 +122,13 @@ def runtime(monkeypatch: pytest.MonkeyPatch, *, attempt_timeout: float = 5) -> R
     )
     hydrator = FilmographyHydrator(hydrate)
     services = HttpServices(
-        SearchPeople(FakeCatalog(), admission, clock, writer),
+        SearchPeople(FakeCatalog(), AdmittingGate(admission, clock), writer),
         GuestIdentityService(access, POLICY),
         b"synthetic-test-key",
         search_movies=SearchMovies(
-            FakeMovieCatalog(), FakeAdmission(), FakeClock(), FakeMoviesQueue()
+            FakeMovieCatalog(),
+            AdmittingGate(FakeAdmission(), FakeClock()),
+            FakeMoviesQueue(),
         ),
         search_movie_note=SearchMovieNote(
             FakeTitleExtractor(), FakeAdmission(), FakeClock()

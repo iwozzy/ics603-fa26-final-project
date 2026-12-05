@@ -3,6 +3,7 @@ import pytest
 
 from lumiere.domain.errors import SearchFailed
 from tests.api.conftest import Api
+from tests.fakes.gate import AdmittingGate
 from tests.fakes.search import FakePeopleQueue, sample_person
 
 
@@ -210,7 +211,9 @@ async def test_real_search_deadline_preserves_admission_charge(api: Api) -> None
         replace(
             api.services,
             search_people=SearchPeople(
-                BoundedProvider(), admission, FakeClock(), FakePeopleQueue()
+                BoundedProvider(),
+                AdmittingGate(admission, FakeClock()),
+                FakePeopleQueue(),
             ),
         )
     )
@@ -276,7 +279,9 @@ async def test_unavailable_people_queue_keeps_success_and_cache_headers(
     app = create_app(
         replace(
             api.services,
-            search_people=SearchPeople(api.catalog, api.admission, FakeClock(), queue),
+            search_people=SearchPeople(
+                api.catalog, AdmittingGate(api.admission, FakeClock()), queue
+            ),
         )
     )
     async with httpx.AsyncClient(

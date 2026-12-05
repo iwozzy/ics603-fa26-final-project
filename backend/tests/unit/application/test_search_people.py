@@ -3,9 +3,12 @@ from uuid import uuid4
 
 import pytest
 
+from lumiere.application.provider_dispatch import ProviderDispatch
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.domain.access import GuestContext
-from lumiere.domain.errors import SearchFailed
+from lumiere.domain.errors import SearchFailed, SearchThrottled
+from tests.fakes.gate import AdmittingGate
+from tests.fakes.hydration import ControlledHydrationClock, RecordingAdmission
 from tests.fakes.search import (
     FakeAdmission,
     FakeCatalog,
@@ -26,7 +29,7 @@ async def test_preserves_provider_order_and_limits_to_seven(
     catalog = FakeCatalog(tuple(sample_person(i + 1, name=str(i)) for i in range(10)))
     admission = FakeAdmission()
     result = await SearchPeople(
-        catalog, admission, FakeClock(), FakePeopleQueue()
+        catalog, AdmittingGate(admission, FakeClock()), FakePeopleQueue()
     ).execute(" Tom ", context)
     assert result.query == "Tom"
     assert [p.name for p in result.people] == [str(i) for i in range(7)]
@@ -41,7 +44,7 @@ async def test_short_or_empty_page_never_fetches_more(
     people = tuple(sample_person(i + 1, name=str(i)) for i in range(count))
     catalog = FakeCatalog(people)
     result = await SearchPeople(
-        catalog, FakeAdmission(), FakeClock(), FakePeopleQueue()
+        catalog, AdmittingGate(FakeAdmission(), FakeClock()), FakePeopleQueue()
     ).execute("Tom", context)
     assert result.people == people
     assert catalog.queries == ["Tom"]
@@ -51,9 +54,9 @@ async def test_short_or_empty_page_never_fetches_more(
 async def test_invalid_query_never_dispatches(context: GuestContext, raw: str) -> None:
     catalog, admission = FakeCatalog(), FakeAdmission()
     with pytest.raises(SearchFailed, match="invalid_query"):
-        await SearchPeople(catalog, admission, FakeClock(), FakePeopleQueue()).execute(
-            raw, context
-        )
+        await SearchPeople(
+            catalog, AdmittingGate(admission, FakeClock()), FakePeopleQueue()
+        ).execute(raw, context)
     assert catalog.queries == []
     assert admission.admissions == 0
 
@@ -63,8 +66,7 @@ async def test_admission_failure_never_dispatches(context: GuestContext) -> None
     with pytest.raises(SearchFailed, match="quota"):
         await SearchPeople(
             catalog,
-            FakeAdmission(SearchFailed("quota")),
-            FakeClock(),
+            AdmittingGate(FakeAdmission(SearchFailed("quota")), FakeClock()),
             FakePeopleQueue(),
         ).execute("Tom", context)
     assert catalog.queries == []
@@ -76,9 +78,9 @@ async def test_failure_or_cancellation_keeps_spent_allowance(
 ) -> None:
     catalog, admission = FakeCatalog(error=error), FakeAdmission()
     with pytest.raises(type(error)):
-        await SearchPeople(catalog, admission, FakeClock(), FakePeopleQueue()).execute(
-            "Tom", context
-        )
+        await SearchPeople(
+            catalog, AdmittingGate(admission, FakeClock()), FakePeopleQueue()
+        ).execute("Tom", context)
     assert catalog.queries == ["Tom"]
     assert admission.admissions == 1
 
@@ -97,7 +99,9 @@ async def test_search_returns_while_commit_is_blocked(context: GuestContext) -> 
     try:
         result = await asyncio.wait_for(
             SearchPeople(
-                FakeCatalog(candidates), FakeAdmission(), FakeClock(), writer
+                FakeCatalog(candidates),
+                AdmittingGate(FakeAdmission(), FakeClock()),
+                writer,
             ).execute("Tom", context),
             0.2,
         )
@@ -121,7 +125,7 @@ async def test_enqueue_only_selected_nonempty_batch(
     people = tuple(sample_person(i + 1) for i in range(count))
     queue = FakePeopleQueue()
     result = await SearchPeople(
-        FakeCatalog(people), FakeAdmission(), FakeClock(), queue
+        FakeCatalog(people), AdmittingGate(FakeAdmission(), FakeClock()), queue
     ).execute("Tom", context)
     assert queue.batches == ([people[:7]] if count else [])
     assert result.people == people[:7]
@@ -136,7 +140,7 @@ async def test_provider_failure_before_enqueue_creates_no_batch(
     queue = FakePeopleQueue()
     with pytest.raises(type(error)):
         await SearchPeople(
-            FakeCatalog(error=error), FakeAdmission(), FakeClock(), queue
+            FakeCatalog(error=error), AdmittingGate(FakeAdmission(), FakeClock()), queue
         ).execute("Tom", context)
     assert queue.batches == []
 
@@ -155,7 +159,9 @@ async def test_request_cancellation_after_enqueue_leaves_write_independent(
 
     async def request() -> None:
         await SearchPeople(
-            FakeCatalog((sample_person(),)), FakeAdmission(), FakeClock(), writer
+            FakeCatalog((sample_person(),)),
+            AdmittingGate(FakeAdmission(), FakeClock()),
+            writer,
         ).execute("Tom", context)
         returned.set()
         await asyncio.Event().wait()
@@ -200,10 +206,55 @@ async def test_catalog_reporter_failure_keeps_search_and_enqueue(
     ) as client:
         search = SearchPeople(
             TMDBPeopleCatalog(client, report=broken),
-            FakeAdmission(),
-            FakeClock(),
+            AdmittingGate(FakeAdmission(), FakeClock()),
             queue,
         )
         result = await search.execute("Tom", context)
     assert result.people[0].provider_id == 4139
     assert queue.batches == [result.people]
+
+
+async def test_people_search_admits_through_gate(context: GuestContext) -> None:
+    admission = FakeAdmission()
+    gate = AdmittingGate(admission)
+    result = await SearchPeople(
+        FakeCatalog((sample_person(),)), gate, FakePeopleQueue()
+    ).execute("Tom", context)
+    assert gate.runs == 1
+    assert admission.budgets == ["people_provider"]
+    assert len(result.people) == 1
+
+
+async def test_people_gate_quota_keeps_its_category_and_skips_catalog(
+    context: GuestContext,
+) -> None:
+    catalog = FakeCatalog()
+    gate = AdmittingGate(FakeAdmission(error=SearchFailed("quota")))
+    with pytest.raises(SearchFailed, match="quota"):
+        await SearchPeople(catalog, gate, FakePeopleQueue()).execute("Tom", context)
+    assert catalog.queries == []
+
+
+async def test_people_catalog_failure_is_still_provider(context: GuestContext) -> None:
+    catalog = FakeCatalog(error=SearchThrottled(None))
+    gate = AdmittingGate(FakeAdmission())
+    with pytest.raises(SearchFailed) as raised:
+        await SearchPeople(catalog, gate, FakePeopleQueue()).execute("Tom", context)
+    assert raised.value.category == "provider"
+    assert type(raised.value) is SearchFailed
+    assert raised.value.__cause__ is None
+
+
+async def test_typed_people_search_waits_through_cooldown_then_times_out_uncharged(
+    context: GuestContext,
+) -> None:
+    admission = RecordingAdmission()
+    dispatch = ProviderDispatch(admission, ControlledHydrationClock())
+    dispatch.observe_throttle(SearchThrottled(None))
+    catalog = FakeCatalog((sample_person(),))
+    search = SearchPeople(catalog, dispatch, FakePeopleQueue())
+    with pytest.raises(TimeoutError):
+        async with asyncio.timeout(0.05):
+            await search.execute("Tom", context)
+    assert admission.charged_contexts == []
+    assert catalog.queries == []

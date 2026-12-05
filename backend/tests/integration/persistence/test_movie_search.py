@@ -16,6 +16,7 @@ from lumiere.adapters.outbound.persistence.unit_of_work import PostgresAccessUni
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
 from lumiere.domain.access import GuestContext, UsagePolicy
+from tests.fakes.gate import AdmittingGate
 from tests.fakes.movie_search import FakeMoviesQueue
 from tests.fakes.search import FakeClock
 
@@ -85,7 +86,9 @@ async def test_movie_search_offers_selection_without_writing_catalog_rows(
             transport=httpx.MockTransport(lambda _: httpx.Response(200, json=payload)),
         ) as client:
             queue = FakeMoviesQueue()
-            search = SearchMovies(TMDBMovieCatalog(client), admission, clock, queue)
+            search = SearchMovies(
+                TMDBMovieCatalog(client), AdmittingGate(admission, clock), queue
+            )
             context = GuestContext(uuid4(), "synthetic")
             for _ in range(2):
                 result = await search.execute("Title", context)
