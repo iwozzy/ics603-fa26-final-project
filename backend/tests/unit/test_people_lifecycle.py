@@ -16,7 +16,7 @@ from lumiere.application.use_cases.following import (
 )
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.profile import GetProfile
-from lumiere.application.use_cases.search_movie_note import SearchMovieNote
+from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
@@ -82,7 +82,7 @@ def container_for(
             AdmittingGate(FakeAdmission(), FakeClock()),
             movies_writer,
         ),
-        search_movie_note=SearchMovieNote(
+        search_movie_extract=SearchMovieExtract(
             FakeTitleExtractor(),
             FakeAdmission(),
             FakeClock(),

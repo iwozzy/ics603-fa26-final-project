@@ -16,7 +16,7 @@ from lumiere.application.use_cases.following import (
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.list_timeline import ListTimeline
 from lumiere.application.use_cases.profile import GetProfile
-from lumiere.application.use_cases.search_movie_note import SearchMovieNote
+from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.watchlist import RemoveMovie, SaveMovie, SetMovieSeen
@@ -99,7 +99,7 @@ async def api() -> AsyncIterator[Api]:
         search_movies=SearchMovies(
             movies, AdmittingGate(admission, FakeClock()), movies_queue
         ),
-        search_movie_note=SearchMovieNote(
+        search_movie_extract=SearchMovieExtract(
             extractor,
             admission,
             FakeClock(),

@@ -17,7 +17,7 @@ from lumiere.application.use_cases.following import (
 )
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.profile import GetProfile
-from lumiere.application.use_cases.search_movie_note import SearchMovieNote
+from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.watchlist import RemoveMovie, SaveMovie, SetMovieSeen
@@ -113,7 +113,7 @@ async def test_sanitized_correlated_boundary_spans(
                 AdmittingGate(admission, FakeClock()),
                 FakeMoviesQueue(),
             ),
-            search_movie_note=SearchMovieNote(
+            search_movie_extract=SearchMovieExtract(
                 FakeTitleExtractor(),
                 FakeAdmission(),
                 FakeClock(),
@@ -668,7 +668,7 @@ async def test_http_spans_name_watchlist_and_profile(
         search_movies=SearchMovies(
             FakeMovieCatalog(), AdmittingGate(admission, FakeClock()), FakeMoviesQueue()
         ),
-        search_movie_note=SearchMovieNote(
+        search_movie_extract=SearchMovieExtract(
             FakeTitleExtractor(),
             FakeAdmission(),
             FakeClock(),
@@ -754,7 +754,7 @@ async def test_note_search_span_has_only_allowlisted_attributes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import lumiere.observability as telemetry
-    from lumiere.application.use_cases.search_movie_note import SearchMovieNote
+    from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
     from tests.fakes.movie_note import FakeTitleExtractor
 
     exporter = InMemorySpanExporter()
@@ -774,8 +774,8 @@ async def test_note_search_span_has_only_allowlisted_attributes(
     catalog = FakeMovieCatalog(
         pages={"Whiplash": (sample_movie(1, title="SENTINEL_MOVIE"),)}
     )
-    search = telemetry.ObservedMovieNoteSearch(
-        SearchMovieNote(
+    search = telemetry.ObservedMovieExtractSearch(
+        SearchMovieExtract(
             extractor,
             admission,
             FakeClock(),
@@ -810,10 +810,10 @@ async def test_note_search_span_has_only_allowlisted_attributes(
 
 def test_observe_services_wraps_note_search() -> None:
     import lumiere.observability as telemetry
-    from lumiere.application.use_cases.search_movie_note import SearchMovieNote
+    from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
     from tests.fakes.movie_note import FakeTitleExtractor
 
-    note_search = SearchMovieNote(
+    note_search = SearchMovieExtract(
         FakeTitleExtractor(),
         FakeAdmission(),
         FakeClock(),
@@ -834,7 +834,7 @@ def test_observe_services_wraps_note_search() -> None:
             AdmittingGate(FakeAdmission(), FakeClock()),
             FakeMoviesQueue(),
         ),
-        search_movie_note=note_search,
+        search_movie_extract=note_search,
         list_following=ListFollowing(MemoryFollowing()),
         follow_person=FollowPerson(MemoryFollowing(), RecordingFilmographyQueue()),
         unfollow_person=UnfollowPerson(MemoryFollowing()),
@@ -844,6 +844,6 @@ def test_observe_services_wraps_note_search() -> None:
         set_movie_seen=SetMovieSeen(MemoryWatchlist()),
         get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())),
     )
-    observed = telemetry.observe_services(services).search_movie_note
-    assert isinstance(observed, telemetry.ObservedMovieNoteSearch)
+    observed = telemetry.observe_services(services).search_movie_extract
+    assert isinstance(observed, telemetry.ObservedMovieExtractSearch)
     assert observed.inner is note_search

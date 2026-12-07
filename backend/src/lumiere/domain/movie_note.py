@@ -14,7 +14,7 @@ _VISIBLE = re.compile(r"[^\s﻿]")
 
 
 @dataclass(frozen=True)
-class SearchMovieNoteResult:
+class SearchMovieExtractResult:
     query: str
     movies: tuple[MovieSearchCandidate, ...]
     extracted_titles: tuple[str, ...]

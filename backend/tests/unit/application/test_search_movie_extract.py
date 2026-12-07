@@ -5,12 +5,12 @@ from uuid import uuid4
 
 import pytest
 
-from lumiere.application.ports.search import MovieNoteSearch
+from lumiere.application.ports.search import MovieExtractSearch
 from lumiere.application.provider_dispatch import ProviderGateClosed
-from lumiere.application.use_cases.search_movie_note import SearchMovieNote
+from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
 from lumiere.domain.access import GuestContext, ProviderBudget
 from lumiere.domain.errors import SearchFailed
-from lumiere.domain.movie_note import SearchMovieNoteResult
+from lumiere.domain.movie_note import SearchMovieExtractResult
 from lumiere.domain.movie_search import MovieSearchCandidate
 from tests.fakes.gate import AdmittingGate
 from tests.fakes.movie_note import FakeTitleExtractor
@@ -29,9 +29,9 @@ def note_search(
     queue: FakeMoviesQueue | None = None,
     admission: FakeAdmission | None = None,
     timeout: float = 10,
-) -> SearchMovieNote:
+) -> SearchMovieExtract:
     admission = admission or FakeAdmission()
-    return SearchMovieNote(
+    return SearchMovieExtract(
         extractor,
         admission,
         FakeClock(),
@@ -73,11 +73,11 @@ async def test_first_seven_titles_searched_rows_in_title_order() -> None:
         }
     )
     queue, admission = FakeMoviesQueue(), FakeAdmission()
-    use_case: MovieNoteSearch = note_search(
+    use_case: MovieExtractSearch = note_search(
         FakeTitleExtractor(titles), catalog, queue=queue, admission=admission
     )
     result = await use_case.execute("  " + NOTE + " ", CONTEXT)
-    assert isinstance(result, SearchMovieNoteResult)
+    assert isinstance(result, SearchMovieExtractResult)
     assert result.query == NOTE
     assert sorted(catalog.queries) == sorted(titles[:7])
     assert [m.provider_id for m in result.movies] == [1, 2, 3, 4, 5, 6, 7]
@@ -132,7 +132,7 @@ async def test_all_titles_drop_out_is_empty_result_with_titles() -> None:
     result = await note_search(
         FakeTitleExtractor(("Whiplash", "Parasite")), FakeMovieCatalog(), queue=queue
     ).execute(NOTE, CONTEXT)
-    assert result == SearchMovieNoteResult(NOTE, (), ("Whiplash", "Parasite"))
+    assert result == SearchMovieExtractResult(NOTE, (), ("Whiplash", "Parasite"))
     assert queue.batches == []
 
 
@@ -235,7 +235,7 @@ async def test_gate_closed_drops_title_not_request() -> None:
         gate=gate,
         admission=admission,
     ).execute(NOTE, CONTEXT)
-    assert result == SearchMovieNoteResult(
+    assert result == SearchMovieExtractResult(
         NOTE, (), ("Whiplash", "Parasite"), complete=False
     )
     assert catalog.queries == []
@@ -255,7 +255,7 @@ async def test_empty_extraction_is_an_empty_result() -> None:
     result = await note_search(FakeTitleExtractor(), catalog, queue=queue).execute(
         NOTE, CONTEXT
     )
-    assert result == SearchMovieNoteResult(NOTE, (), ())
+    assert result == SearchMovieExtractResult(NOTE, (), ())
     assert catalog.queries == [] and queue.batches == []
 
 
@@ -351,4 +351,4 @@ async def test_phase_timeout_marks_the_result_incomplete() -> None:
     result = await note_search(
         FakeTitleExtractor(("Slow",)), Hanging(), timeout=0.01
     ).execute(NOTE, CONTEXT)
-    assert result == SearchMovieNoteResult(NOTE, (), ("Slow",), complete=False)
+    assert result == SearchMovieExtractResult(NOTE, (), ("Slow",), complete=False)

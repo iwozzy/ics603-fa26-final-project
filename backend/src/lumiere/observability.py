@@ -28,7 +28,7 @@ from lumiere.application.ports.people import PeopleWriteEvent
 from lumiere.application.ports.persistence import WriteEvent, WriteObservation
 from lumiere.application.ports.profile import GetProfilePort
 from lumiere.application.ports.search import (
-    MovieNoteSearch,
+    MovieExtractSearch,
     MoviesSearch,
     PeopleSearch,
 )
@@ -49,7 +49,7 @@ from lumiere.domain.errors import (
 )
 from lumiere.domain.filmography import PersonFilmography
 from lumiere.domain.following import FollowingSnapshot, PersonIdentity
-from lumiere.domain.movie_note import SearchMovieNoteResult
+from lumiere.domain.movie_note import SearchMovieExtractResult
 from lumiere.domain.movie_search import SearchMoviesResult
 from lumiere.domain.people import SearchPeopleResult
 from lumiere.domain.profile import ProfileSnapshot
@@ -230,15 +230,15 @@ class ObservedMoviesSearch:
                 raise
 
 
-class ObservedMovieNoteSearch:
+class ObservedMovieExtractSearch:
     """Boundary span for pasted-note search; never records the note or titles."""
 
-    def __init__(self, inner: MovieNoteSearch) -> None:
+    def __init__(self, inner: MovieExtractSearch) -> None:
         self.inner = inner
 
     async def execute(
         self, raw_query: str, context: GuestContext
-    ) -> SearchMovieNoteResult:
+    ) -> SearchMovieExtractResult:
         with safe_span("movies.search_note") as attributes:
             try:
                 result = await self.inner.execute(raw_query, context)
@@ -264,7 +264,7 @@ def observe_services(services: HttpServices) -> HttpServices:
         services,
         search_people=ObservedSearch(services.search_people),
         search_movies=ObservedMoviesSearch(services.search_movies),
-        search_movie_note=ObservedMovieNoteSearch(services.search_movie_note),
+        search_movie_extract=ObservedMovieExtractSearch(services.search_movie_extract),
         list_following=ObservedListFollowing(services.list_following),
         follow_person=ObservedFollowPerson(services.follow_person),
         unfollow_person=ObservedUnfollowPerson(services.unfollow_person),

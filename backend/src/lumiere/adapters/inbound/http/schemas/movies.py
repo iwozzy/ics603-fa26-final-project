@@ -3,7 +3,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from lumiere.domain.movie_note import MAX_NOTE_TITLES, SearchMovieNoteResult
+from lumiere.domain.movie_note import MAX_NOTE_TITLES, SearchMovieExtractResult
 from lumiere.domain.people import MAX_PROVIDER_ID, CatalogProvider
 from lumiere.domain.search import MAX_MOVIE_QUERY_LENGTH
 
@@ -34,7 +34,7 @@ class SearchMoviesResponse(BaseModel):
     ) = None
 
 
-def note_response(result: SearchMovieNoteResult) -> SearchMoviesResponse:
+def note_response(result: SearchMovieExtractResult) -> SearchMoviesResponse:
     return SearchMoviesResponse(
         query=result.query,
         movies=[

@@ -37,7 +37,7 @@ def movies_router(services: HttpServices) -> APIRouter:
         # Pasted notes go to title extraction and validation; typed titles search directly.
         cacheable = True
         if is_note_query(normalized):
-            note = await services.search_movie_note.execute(normalized, context)
+            note = await services.search_movie_extract.execute(normalized, context)
             # A transient drop-out must not pin a partial result in the browser cache.
             cacheable = note.complete
             result: SearchMoviesResult | SearchMoviesResponse = note_response(note)

@@ -13,7 +13,7 @@ from opentelemetry.trace import StatusCode
 
 import lumiere.observability as telemetry
 from lumiere.adapters.outbound.clients.llm_titles import build_movie_title_extractor
-from lumiere.application.use_cases.search_movie_note import SearchMovieNote
+from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
 from lumiere.domain.access import GuestContext
 from lumiere.domain.errors import SearchFailed
 from tests.fakes.gate import AdmittingGate
@@ -85,8 +85,8 @@ async def test_native_agent_and_model_spans_are_nested_and_content_free(
         http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(handler)),
     )
     admission = FakeAdmission()
-    search = telemetry.ObservedMovieNoteSearch(
-        SearchMovieNote(
+    search = telemetry.ObservedMovieExtractSearch(
+        SearchMovieExtract(
             extractor,
             admission,
             FakeClock(),

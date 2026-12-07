@@ -11,7 +11,7 @@ from lumiere.domain.access import GuestContext
 from lumiere.domain.errors import SearchFailed
 from lumiere.domain.movie_note import (
     MAX_SEARCHED_TITLES,
-    SearchMovieNoteResult,
+    SearchMovieExtractResult,
     assemble_note_movies,
     clean_extracted_titles,
 )
@@ -21,7 +21,7 @@ from lumiere.domain.search import normalize_movie_query
 type Page = tuple[MovieSearchCandidate, ...]
 
 
-class SearchMovieNote:
+class SearchMovieExtract:
     """Extract titles from a pasted note and validate the first few against TMDB."""
 
     def __init__(
@@ -45,7 +45,7 @@ class SearchMovieNote:
 
     async def execute(
         self, raw_query: str, context: GuestContext
-    ) -> SearchMovieNoteResult:
+    ) -> SearchMovieExtractResult:
         query = normalize_movie_query(raw_query)
         await self.admission.admit_and_charge(
             context, self.clock.now(), budget="llm_provider"
@@ -63,7 +63,7 @@ class SearchMovieNote:
                 self.movies_queue.enqueue(rows)
             except Exception:  # noqa: BLE001, S110 — persistence never gates search
                 pass
-        return SearchMovieNoteResult(query, rows, titles, complete)
+        return SearchMovieExtractResult(query, rows, titles, complete)
 
     async def _search_titles(
         self, titles: tuple[str, ...], context: GuestContext
