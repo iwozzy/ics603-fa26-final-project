@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Annotated
 
 from pydantic import Field, SecretStr, field_validator
@@ -22,6 +23,7 @@ class Settings(BaseSettings):
     tmdb_base_url: str = "https://api.themoviedb.org"
     trusted_proxy_cidrs: tuple[str, ...] = ()
     telemetry_enabled: bool = False
+    static_dir: Path | None = None
     search_cache_max_age_seconds: Positive = 300
     global_requests_per_minute: Positive
     session_requests_per_minute: Positive
@@ -54,6 +56,13 @@ class Settings(BaseSettings):
 
         for cidr in value:
             ip_network(cidr)
+        return value
+
+    @field_validator("static_dir")
+    @classmethod
+    def validate_static_dir(cls, value: Path | None) -> Path | None:
+        if value is not None and not (value / "index.html").is_file():
+            raise ValueError("static directory must contain index.html")
         return value
 
     @field_validator("ai_llm_model", "ai_llm_photo_model")

@@ -95,7 +95,9 @@ def create_runtime_app() -> FastAPI:
         raise RuntimeError("runtime configuration is invalid") from None
     from lumiere.observability import instrument_http
 
-    app = create_app(container.services)
+    app = create_app(
+        container.services, static_dir=settings.static_dir, expose_docs=False
+    )
     instrument_http(app)
 
     @asynccontextmanager
