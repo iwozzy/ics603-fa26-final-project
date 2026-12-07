@@ -19,16 +19,25 @@ export default function SearchMoviesScreen({ active = true }: { active?: boolean
   const duplicate = busy && currentKey === resultSetKey(state);
   const submit = () => { void state.submit(); if (active) input.current?.focus(); };
   const attachImage = async () => {
-    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: false });
-    // On the web the picker returns the browser's File; nothing else is uploaded.
-    const file = picked.canceled ? undefined : picked.assets[0]?.file;
-    if (file) state.attach(file);
-    if (active) input.current?.focus();
+    try {
+      const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: false });
+      // On the web the picker returns the browser's File; nothing else is uploaded.
+      const file = picked.canceled ? undefined : picked.assets[0]?.file;
+      if (file) state.attach(file);
+    } catch {
+      // The web picker rejects files it cannot read (e.g. an empty MIME type); treat it like a cancel.
+    } finally {
+      if (active) input.current?.focus();
+    }
   };
   // Backspace at the start, or Delete in an empty composer, removes the chip.
-  const onKeyPress = (key: string) => {
+  const onKeyPress = (key: string, target: unknown) => {
     if (!state.attachment) return;
-    const atStart = state.draft === '' || (selection.current.start === 0 && selection.current.end === 0);
+    // RN Web reports selection only on the DOM select event, so typing leaves the tracked copy stale;
+    // prefer the input's live caret when the key event carries it.
+    const live = target as { selectionStart?: unknown; selectionEnd?: unknown } | null | undefined;
+    const caret = typeof live?.selectionStart === 'number' && typeof live.selectionEnd === 'number' ? { start: live.selectionStart, end: live.selectionEnd } : selection.current;
+    const atStart = state.draft === '' || (caret.start === 0 && caret.end === 0);
     if ((key === 'Backspace' && atStart) || (key === 'Delete' && state.draft === '')) state.removeAttachment();
   };
   const imageIcon = <View accessible={false} style={styles.imageIcon}><View style={styles.imageSun} /><View style={styles.imageHill} /></View>;
@@ -38,7 +47,7 @@ export default function SearchMoviesScreen({ active = true }: { active?: boolean
         {state.attachment ? <View accessible accessibilityLabel="Attached image" focusable={false} style={styles.chip}>
           <Text style={styles.chipText} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">Attached image</Text>{imageIcon}
         </View> : null}
-        <TextInput ref={input} onKeyPress={event => onKeyPress(event.nativeEvent.key)} onSelectionChange={event => { selection.current = event.nativeEvent.selection; }} accessibilityLabel="Search movies" placeholder="Search for movie titles" placeholderTextColor={colors.placeholder} value={state.draft} onChangeText={state.setDraft} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={styles.input} returnKeyType="search" blurOnSubmit={false} autoCapitalize="none" onSubmitEditing={event => {
+        <TextInput ref={input} onKeyPress={event => onKeyPress(event.nativeEvent.key, event.target)} onSelectionChange={event => { selection.current = event.nativeEvent.selection; }} accessibilityLabel="Search movies" placeholder="Search for movie titles" placeholderTextColor={colors.placeholder} value={state.draft} onChangeText={state.setDraft} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={styles.input} returnKeyType="search" blurOnSubmit={false} autoCapitalize="none" onSubmitEditing={event => {
           const native = event.nativeEvent as { isComposing?: boolean; keyCode?: number };
           if (!native.isComposing && native.keyCode !== 229) submit();
         }} />

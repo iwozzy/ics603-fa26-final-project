@@ -145,3 +145,31 @@ test('submit with chip calls searchPhoto and shows the duplicate spinner', async
   expect(screen.getByRole('button', { name: 'Search' })).not.toBeDisabled();
   expect(repository.photoCalls[0].signal.aborted).toBe(false);
 });
+
+test('backspace reads the live caret, not a stale tracked selection', async () => {
+  // RN Web reports selection only on the DOM select event, so typing leaves the tracked copy at 0.
+  const { input } = await renderWithChip();
+  await fireEvent.changeText(input, 'abc');
+  await fireEvent(input, 'keyPress', { nativeEvent: { key: 'Backspace' }, target: { selectionStart: 3, selectionEnd: 3 } });
+  expect(screen.getByLabelText('Attached image')).toBeTruthy();
+  await fireEvent(input, 'keyPress', { nativeEvent: { key: 'Backspace' }, target: { selectionStart: 0, selectionEnd: 0 } });
+  expect(screen.queryByLabelText('Attached image')).toBeNull();
+});
+
+test('a picker failure is treated like a cancel', async () => {
+  await renderMovieSearch(<SearchMoviesScreen />, new DeferredMovieRepository());
+  await fireEvent.changeText(screen.getByLabelText('Search movies'), 'typed');
+  const unhandled = jest.fn();
+  process.on('unhandledRejection', unhandled);
+  try {
+    launch.mockRejectedValueOnce(new Error('Unsupported file type'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Attach image' }));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(unhandled).not.toHaveBeenCalled();
+  } finally { process.off('unhandledRejection', unhandled); }
+  expect(screen.queryByLabelText('Attached image')).toBeNull();
+  expect(screen.getByLabelText('Search movies').props.value).toBe('typed');
+  launch.mockResolvedValueOnce({ canceled: false, assets: [{ file: jpegFile() }] });
+  await fireEvent.press(screen.getByRole('button', { name: 'Attach image' }));
+  expect(screen.getByLabelText('Attached image')).toBeTruthy();
+});

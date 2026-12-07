@@ -96,3 +96,17 @@ test('photo results survive tab switch', async ({ page }) => {
   await expect(searchRow(page, 0)).toContainText('The Little Mermaid');
   await expect(searchRow(page, 2)).toContainText('The Jungle Book');
 });
+
+test('backspace while editing text keeps the chip', async ({ page }) => {
+  await openMovies(page);
+  await attachPhoto(page, photo);
+  await expect(chip(page)).toBeVisible();
+  await searchInput(page).pressSequentially('abc');
+  await searchInput(page).press('Backspace');
+  await expect(searchInput(page)).toHaveValue('ab');
+  await expect(chip(page)).toBeVisible();
+  await searchInput(page).press('Home');
+  await searchInput(page).press('Backspace');
+  await expect(chip(page)).toHaveCount(0);
+  await expect(searchInput(page)).toHaveValue('ab');
+});
