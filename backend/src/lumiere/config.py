@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     tmdb_access_token: SecretStr
     ip_hash_key: SecretStr
     ai_llm_model: str
+    ai_llm_photo_model: str
     ai_gateway_base_url: str
     ai_gateway_api_key: SecretStr
     tmdb_base_url: str = "https://api.themoviedb.org"
@@ -55,7 +56,7 @@ class Settings(BaseSettings):
             ip_network(cidr)
         return value
 
-    @field_validator("ai_llm_model")
+    @field_validator("ai_llm_model", "ai_llm_photo_model")
     @classmethod
     def validate_llm_model(cls, value: str) -> str:
         prefix, separator, model_id = value.partition(":")

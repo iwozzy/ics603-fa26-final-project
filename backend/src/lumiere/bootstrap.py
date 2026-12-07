@@ -233,6 +233,7 @@ def build_container(settings: Settings) -> AppContainer:
     )
     title_extractor = build_movie_title_extractor(
         settings.ai_llm_model,
+        settings.ai_llm_photo_model,
         settings.ai_gateway_base_url,
         settings.ai_gateway_api_key.get_secret_value(),
     )

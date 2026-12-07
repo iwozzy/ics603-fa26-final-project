@@ -293,6 +293,7 @@ async def test_runtime_assigns_distinct_named_factories_and_instruments_all(
         tmdb_access_token=SecretStr("synthetic"),
         ip_hash_key=SecretStr("synthetic"),
         ai_llm_model="openai-chat:synthetic-model",
+        ai_llm_photo_model="openai-chat:synthetic-photo-model",
         ai_gateway_base_url="http://gateway.test/v1",
         ai_gateway_api_key=SecretStr("synthetic"),
         **{name: 100 for name in UsagePolicy.__dataclass_fields__},
