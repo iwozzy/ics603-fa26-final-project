@@ -29,7 +29,7 @@ def configure_observability() -> bool:
             # Logfire installs the standard OTLP processor from OTEL_* itself.
             # Adding our own processor would export each span twice.
         )
-    logfire.instrument_pydantic_ai()
+    logfire.instrument_pydantic_ai(include_binary_content=False)
     return remote
 
 

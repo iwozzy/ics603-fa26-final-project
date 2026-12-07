@@ -236,6 +236,8 @@ endpoint it announces terminal-only mode. Logfire local credential discovery and
 direct Logfire sending are disabled. Standard Pydantic Evals and Pydantic AI
 instrumentation captures the text or image-path input, expected/actual titles, model messages,
 timing, usage, scores, and failures; datasets must contain synthetic/public data.
+Binary image content is excluded from telemetry to keep trace batches small;
+model requests still receive the original image bytes.
 Provider headers and environment configuration are not captured. Only the parsed
 gateway cost is recorded as usage, span cost, and case metrics, with absent headers
 treated as zero. Production telemetry policy is separate.

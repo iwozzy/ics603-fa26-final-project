@@ -50,7 +50,7 @@ def test_otlp_configuration_uses_standard_instrumentation(
     monkeypatch.setattr(logfire, "configure", configure)
     monkeypatch.setattr(logfire, "instrument_pydantic_ai", instrument)
     assert observability.configure_observability() is enabled
-    instrument.assert_called_once_with()
+    instrument.assert_called_once_with(include_binary_content=False)
 
 
 async def test_flush_does_not_block_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -134,6 +134,9 @@ async def test_native_spans_capture_evaluation_content(
         text = json.dumps([dict(span.attributes or {}) for span in spans], default=str)
         assert ("search-photo-1" if photo else "search-note-1") in text
         assert ("photo.png" if photo else "The Truman Show") in text
+        if photo:
+            # Base64 for the fixture's b"synthetic image" must stay out of spans.
+            assert "c3ludGhldGljIGltYWdl" not in text
         assert "PARASITE" in text
         assert "TitleRecall" in text
         assert "synthetic-test-value" not in text
