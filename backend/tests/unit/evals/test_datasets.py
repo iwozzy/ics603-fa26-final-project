@@ -13,6 +13,7 @@ pytest.importorskip(
 
 from evals import harness
 from evals.evaluators import TitleRecall
+from evals.inputs import ImageInput
 
 
 def test_native_fixture_matches_reference() -> None:
@@ -38,6 +39,7 @@ def test_native_fixture_matches_reference() -> None:
         ("movie_search_notes_mix", "search-note-1"),
         ("movie_search_notes_2026", "summer"),
         ("movie_search_notes_misspelled", "search-note-1"),
+        ("movies_search_photos_mix", "search-photo-1-dvd-synthetic"),
     ],
 )
 def test_dataset_loading_ignores_cwd(
@@ -159,3 +161,74 @@ def test_case_level_recall_is_valid(
     )
     dataset = harness.load_dataset("scored")
     assert isinstance(dataset.cases[0].evaluators[0], TitleRecall)
+
+
+def test_image_dataset_loads_without_mutating_input(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "photo.png").write_bytes(b"synthetic image")
+    (tmp_path / "mixed.yaml").write_text(
+        json.dumps(
+            {
+                "cases": [
+                    {
+                        "name": "photo",
+                        "inputs": {"image": "photo.png"},
+                        "expected_output": ["Parasite"],
+                    },
+                    {
+                        "name": "text",
+                        "inputs": " Parasite\n",
+                        "expected_output": ["Parasite"],
+                    },
+                ],
+                "evaluators": ["TitleRecall"],
+            }
+        )
+    )
+    monkeypatch.setattr(harness, "_DATASET_DIR", tmp_path)
+    monkeypatch.chdir(tmp_path.parent)
+    dataset = harness.load_dataset("mixed")
+    assert dataset.cases[0].inputs == ImageInput(image="photo.png")
+    assert dataset.cases[1].inputs == " Parasite\n"
+
+
+@pytest.mark.parametrize(
+    "inputs",
+    [{}, {"image": 1}, {"image": None}, {"image": "x.png", "other": True}, True, 7],
+)
+def test_native_dataset_rejects_malformed_image_inputs(
+    inputs: object, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "x.png").write_bytes(b"synthetic image")
+    (tmp_path / "invalid.yaml").write_text(
+        json.dumps(
+            {
+                "cases": [
+                    {"name": "photo", "inputs": inputs, "expected_output": ["Parasite"]}
+                ],
+                "evaluators": ["TitleRecall"],
+            }
+        )
+    )
+    monkeypatch.setattr(harness, "_DATASET_DIR", tmp_path)
+    with pytest.raises(ValueError):
+        harness.load_dataset("invalid")
+
+
+def test_photo_fixture_matches_reference() -> None:
+    dataset = harness.load_dataset("movies_search_photos_mix")
+    assert len(dataset.cases) == 10
+    case = dataset.cases[0]
+    assert case.name == "search-photo-1-dvd-synthetic"
+    assert case.inputs == ImageInput(
+        image="movie-title-photo-extraction/search-photo-1-input.png"
+    )
+    reference = (
+        Path(__file__).resolve().parents[3]
+        / "evals/datasets/movie-title-photo-extraction/search-photo-1-output.json"
+    )
+    assert case.expected_output == json.loads(reference.read_text())
+    assert case.expected_output is not None and len(case.expected_output) == 20
+    assert len(dataset.evaluators) == 1
+    assert isinstance(dataset.evaluators[0], TitleRecall)

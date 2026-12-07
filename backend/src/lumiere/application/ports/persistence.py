@@ -1,3 +1,5 @@
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from types import TracebackType
 from typing import Literal, Protocol, Self
@@ -21,3 +23,15 @@ class WriteEvent:
     in_flight: int
     attempt: int = 0
     duration_ms: int = 0
+
+
+@dataclass
+class WriteObservation:
+    outstanding: int
+    in_flight: int
+    event_kind: Literal["succeeded", "failed", "cancelled"] = "failed"
+    attempt: int = 0
+    duration_ms: int = 0
+
+
+type ObserveWrite = Callable[[WriteObservation], AbstractContextManager[None]]

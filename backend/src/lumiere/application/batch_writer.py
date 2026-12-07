@@ -2,11 +2,17 @@
 
 import asyncio
 from collections import deque
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from time import monotonic
 from typing import Literal
 
-from lumiere.application.ports.persistence import BatchUnitOfWork, WriteEvent
+from lumiere.application.ports.persistence import (
+    BatchUnitOfWork,
+    ObserveWrite,
+    WriteEvent,
+    WriteObservation,
+)
 
 WriteOutcome = tuple[Literal["succeeded", "failed"], int, int]
 
@@ -25,6 +31,7 @@ class BatchWriter[T, U: BatchUnitOfWork]:
         retry_delay: float = 1,
         shutdown_timeout: float = 5,
         report: Callable[[WriteEvent], None] | None = None,
+        observe: ObserveWrite | None = None,
     ) -> None:
         if (
             min(
@@ -48,6 +55,7 @@ class BatchWriter[T, U: BatchUnitOfWork]:
         self.retry_delay = retry_delay
         self.shutdown_timeout = shutdown_timeout
         self.report = report
+        self.observe = observe
         self._queue: deque[tuple[T, ...]] = deque()
         self._tasks: set[asyncio.Task[WriteOutcome]] = set()
         self._dispatcher: asyncio.Task[None] | None = None
@@ -120,9 +128,46 @@ class BatchWriter[T, U: BatchUnitOfWork]:
             self._wake.set()
 
     async def _persist(self, batch: tuple[T, ...]) -> WriteOutcome:
+        observation = WriteObservation(self.outstanding, self.in_flight)
+        started = monotonic()
+        with self._observe(observation):
+            try:
+                outcome = await self._persist_attempts(batch, observation)
+                observation.event_kind = outcome[0]
+                return outcome
+            except asyncio.CancelledError:
+                observation.event_kind = "cancelled"
+                raise
+            finally:
+                observation.duration_ms = int((monotonic() - started) * 1000)
+
+    @contextmanager
+    def _observe(self, observation: WriteObservation) -> Iterator[None]:
+        manager = None
+        if self.observe is not None:
+            try:
+                manager = self.observe(observation)
+                manager.__enter__()
+            except Exception:  # noqa: BLE001 — observation cannot prevent a write
+                manager = None
+        try:
+            yield
+        finally:
+            if manager is not None:
+                try:
+                    # Do not expose exception content or allow an observer to
+                    # suppress cancellation or change a committed write's outcome.
+                    manager.__exit__(None, None, None)
+                except Exception:  # noqa: BLE001, S110 — best-effort observation
+                    pass
+
+    async def _persist_attempts(
+        self, batch: tuple[T, ...], observation: WriteObservation
+    ) -> WriteOutcome:
         attempt = 0
         while True:
             attempt += 1
+            observation.attempt = attempt
             started = monotonic()
             try:
                 async with asyncio.timeout(self.attempt_timeout):

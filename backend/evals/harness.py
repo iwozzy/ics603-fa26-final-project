@@ -14,6 +14,7 @@ from pydantic_evals.reporting import EvaluationReport
 
 from evals.costs import GatewayCostLifecycle
 from evals.evaluators import TitleRecall
+from evals.inputs import ExtractionInput, ImageInput, prepare_prompt
 from evals.movie_title_text_extraction import (
     OutputMode,
     build_agent,
@@ -23,8 +24,8 @@ from evals.movie_title_text_extraction import (
 )
 from evals.observability import configure_observability, flush_observability
 
-ExtractionDataset = Dataset[str, list[str], None]
-ExtractionReport = EvaluationReport[str, list[str], None]
+ExtractionDataset = Dataset[ExtractionInput, list[str], None]
+ExtractionReport = EvaluationReport[ExtractionInput, list[str], None]
 _DATASET_DIR = Path(__file__).resolve().parent / "datasets"
 
 
@@ -43,8 +44,10 @@ def load_dataset(name: str) -> ExtractionDataset:
         if not case.name or not case.name.strip() or case.name in names:
             raise ValueError("Case names must be nonempty and unique")
         names.add(case.name)
-        if not isinstance(case.inputs, str):
-            raise ValueError("Case inputs must be text")  # noqa: TRY004 — fixture validation has one error contract
+        if not isinstance(case.inputs, (str, ImageInput)):
+            raise ValueError("Case inputs must be text or an image object")  # noqa: TRY004 — fixture validation has one error contract
+        if isinstance(case.inputs, ImageInput):
+            prepare_prompt(case.inputs, dataset_dir=directory)
         expected = case.expected_output
         if (
             not isinstance(expected, list)
@@ -149,9 +152,12 @@ async def run(
                     )
 
                     async def extract(
-                        note: str, bound_agent: Agent[None, list[str]] = agent
+                        inputs: ExtractionInput,
+                        bound_agent: Agent[None, list[str]] = agent,
                     ) -> list[str]:
-                        result = await bound_agent.run(note)
+                        result = await bound_agent.run(
+                            prepare_prompt(inputs, dataset_dir=_DATASET_DIR)
+                        )
                         assert result.usage.cost is not None
                         set_eval_attribute("gateway_cost", float(result.usage.cost))
                         return result.output

@@ -34,6 +34,16 @@ and concurrency configured in `experiments/movie_title_text_extraction.py`:
 uv --directory backend run --group evals python -m evals.experiments.movie_title_text_extraction
 ```
 
+Run the photo experiment with its own instructions, variants, and dataset:
+
+```sh
+uv --directory backend run --group evals python -m evals.experiments.movie_title_photo_extraction
+```
+
+It initially uses the same models and run controls as the text experiment. Both
+entry points use the shared runner, agent factory, title-list output, costs, and
+scoring. The commands make live calls; offline tests do not run these experiments.
+
 Edit `experiments/movie_title_text_extraction.py` to add explicit variants, for
 example (these additional variants are not enabled by default):
 
@@ -148,16 +158,58 @@ flushing is attempted.
 
 ## Fixtures and scoring
 
-`datasets/movie_title_text_extraction.yaml` is the authoritative native Pydantic
-Evals fixture, initially one complete note and 57 expected titles. Its embedded
-note and title list were copied from the original Markdown/JSON in
+`datasets/movie_search_notes_mix.yaml` is an authoritative native Pydantic Evals
+fixture containing mixed notes, including one complete note with 57 expected
+titles. That case's embedded note and title list were copied from the originals in
 `datasets/movie-title-text-extraction/`. Those originals remain reference material;
 they are not read or synchronized at runtime. Add native cases with unique,
-nonempty names, text inputs, and a nonempty list of expected strings. Add datasets
+nonempty names, text or image inputs, and a nonempty list of expected strings. Add datasets
 as YAML under `datasets/` and select by name without paths or extensions. Each
 case must receive exactly one `TitleRecall`, declared at dataset or case scope.
 Other case evaluators and report evaluators are rejected before dispatch, including
 LLM judges.
+
+Text cases store their input as a string. Image cases use an explicit object:
+
+```yaml
+name: movie search photos - mix
+cases:
+  - name: search-photo-1
+    inputs:
+      image: movie-title-photo-extraction/search-photo-1-input.png
+    expected_output:
+      - Good Will Hunting
+      # Include every expected title in the dataset YAML.
+evaluators:
+  - TitleRecall
+```
+
+`datasets/movies_search_photos_mix.yaml` contains the supplied shelf photo case
+with all 20 expected titles embedded. Its reference JSON is not read at runtime.
+Image paths resolve relative to `datasets/`, independent of the working directory.
+Paths must be relative and resolve to readable, nonempty files inside that
+directory, including through symlinks. Inputs and reports keep the source path;
+the runner reads the file and sends its original bytes as image content.
+
+Supported filename extensions are case-insensitive:
+
+| Format | Extensions | Request media type |
+| --- | --- | --- |
+| PNG | `.png` | `image/png` |
+| JPEG | `.jpg`, `.jpeg` | `image/jpeg` |
+| HEIC | `.heic` | `image/heic` |
+
+Fixture preflight rejects invalid paths, unsupported extensions, and empty or
+unreadable files before dispatch. The adapter uses the extension for the media
+type and does not decode, convert, resize, or re-encode the image. A nonempty
+corrupt image can therefore reach the endpoint and fail there. Each case reads
+the image again when it executes; a file removed after preflight fails that case.
+Keep fixtures unchanged during a comparison.
+
+Models are not filtered by image or format capability. HEIC dataset acceptance
+does not guarantee endpoint acceptance. Provider rejection becomes an ordinary
+case failure, with no retry, conversion, or fallback; later scheduled cases and
+variants still run under the existing reporting policy.
 
 `TitleRecall` is the only custom evaluator:
 
@@ -170,10 +222,9 @@ score = len(expected & actual) / len(expected)
 Scores range from zero to one. Duplicates count once, order is ignored, and extra
 output titles incur no penalty. Empty actual output scores zero. No trimming,
 punctuation/accent/hyphen normalization, or alternative-title matching occurs.
-Missing/empty expected lists are rejected before dispatch. This one note checks
-the setup and differences on that note; it does not establish broad quality.
-Photos are a future input extension with the same title-list output, without
-photo scaffolding in this implementation.
+Missing/empty expected lists are rejected before dispatch. Photo and text cases
+use this same evaluator. A single photo can reveal differences on that case;
+it does not establish broad photo extraction quality.
 
 ## Telemetry and operator smoke check
 
@@ -183,8 +234,10 @@ service `lumiere-evals`. Logfire owns the single standard OTLP trace exporter; s
 configuration applies, including disabling export with `OTEL_TRACES_EXPORTER=none`. Without an
 endpoint it announces terminal-only mode. Logfire local credential discovery and
 direct Logfire sending are disabled. Standard Pydantic Evals and Pydantic AI
-instrumentation captures the note, expected/actual titles, model messages,
+instrumentation captures the text or image-path input, expected/actual titles, model messages,
 timing, usage, scores, and failures; datasets must contain synthetic/public data.
+Binary image content is excluded from telemetry to keep trace batches small;
+model requests still receive the original image bytes.
 Provider headers and environment configuration are not captured. Only the parsed
 gateway cost is recorded as usage, span cost, and case metrics, with absent headers
 treated as zero. Production telemetry policy is separate.

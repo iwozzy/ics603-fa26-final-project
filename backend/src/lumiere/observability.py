@@ -2,7 +2,7 @@
 
 import os
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import replace
 from tempfile import TemporaryDirectory
 from typing import Any, override
@@ -11,8 +11,7 @@ from uuid import uuid4
 import httpx
 import logfire
 from fastapi import FastAPI
-from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from pydantic_ai import Agent
 from sqlalchemy import Connection, Engine, event
 from sqlalchemy.engine import ExceptionContext, ExecutionContext
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -26,7 +25,7 @@ from lumiere.application.ports.following import (
     UnfollowPersonPort,
 )
 from lumiere.application.ports.people import PeopleWriteEvent
-from lumiere.application.ports.persistence import WriteEvent
+from lumiere.application.ports.persistence import WriteEvent, WriteObservation
 from lumiere.application.ports.profile import GetProfilePort
 from lumiere.application.ports.search import (
     MovieNoteSearch,
@@ -126,7 +125,8 @@ def _configure_export() -> bool:
             add_baggage_to_attributes=False,
             metrics=False,
             distributed_tracing=False,
-            additional_span_processors=[BatchSpanProcessor(OTLPSpanExporter())],
+            # Logfire configures the standard OTLP processor from OTEL_*.
+            # An additional processor would export every span twice.
         )
     return True
 
@@ -134,11 +134,18 @@ def _configure_export() -> bool:
 def configure_observability(enabled: bool) -> None:
     global _enabled
     _enabled = False
+    Agent.instrument_all(False)
     if enabled:
         try:
             _enabled = _configure_export()
-        except Exception:  # noqa: BLE001, S110 — diagnostics cannot block the application
-            pass
+            if _enabled:
+                logfire.instrument_pydantic_ai(
+                    include_content=False,
+                    include_binary_content=False,
+                    include_model_request_parameters=False,
+                )
+        except Exception:  # noqa: BLE001 — diagnostics cannot block the application
+            Agent.instrument_all(False)
 
 
 @contextmanager
@@ -159,6 +166,9 @@ def safe_span(name: str) -> Iterator[dict[str, str | int]]:
                 for key, value in attributes.items():
                     if key in _ALLOWED:
                         span.set_attribute(key, value)
+            except Exception:  # noqa: BLE001, S110 — still close the span below
+                pass
+            try:
                 # Never pass an exception to the SDK's context manager.
                 span.__exit__(None, None, None)
             except Exception:  # noqa: BLE001, S110 — never log exporter errors
@@ -371,15 +381,47 @@ def instrument_database(engine: Engine) -> None:
     event.listen(engine, "handle_error", failed)
 
 
-def _record_write(span: str, event: WriteEvent) -> None:
-    with safe_span(span) as attributes:
-        attributes.update(
+@contextmanager
+def _observe_write(name: str, observation: WriteObservation) -> Iterator[None]:
+    with safe_span(name) as attributes:
+        try:
+            yield
+        finally:
+            attributes.update(
+                event_kind=observation.event_kind,
+                outstanding=observation.outstanding,
+                in_flight=observation.in_flight,
+                attempt=observation.attempt,
+                duration_ms=observation.duration_ms,
+            )
+
+
+def observe_people_write(
+    observation: WriteObservation,
+) -> AbstractContextManager[None]:
+    return _observe_write("people.persistence", observation)
+
+
+def observe_movies_write(
+    observation: WriteObservation,
+) -> AbstractContextManager[None]:
+    return _observe_write("movies.persistence", observation)
+
+
+def _record_write(name: str, event: WriteEvent) -> None:
+    if not _enabled or event.kind in {"started", "succeeded", "failed"}:
+        return
+    try:
+        logfire.info(
+            name + ".event",
             event_kind=event.kind,
             outstanding=event.outstanding,
             in_flight=event.in_flight,
             attempt=event.attempt,
             duration_ms=event.duration_ms,
         )
+    except Exception:  # noqa: BLE001, S110 — diagnostics cannot block persistence
+        pass
 
 
 def record_people_write(event: PeopleWriteEvent) -> None:

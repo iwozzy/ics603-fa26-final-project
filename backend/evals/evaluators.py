@@ -4,10 +4,14 @@ from dataclasses import dataclass
 
 from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
 
+from evals.inputs import ExtractionInput
+
 
 @dataclass
-class TitleRecall(Evaluator[str, list[str], None]):
-    def evaluate(self, ctx: EvaluatorContext[str, list[str], None]) -> EvaluationReason:
+class TitleRecall(Evaluator[ExtractionInput, list[str], None]):
+    def evaluate(
+        self, ctx: EvaluatorContext[ExtractionInput, list[str], None]
+    ) -> EvaluationReason:
         if not ctx.expected_output:
             raise ValueError("TitleRecall requires a nonempty expected title list")
         expected = {title.casefold(): title for title in ctx.expected_output}

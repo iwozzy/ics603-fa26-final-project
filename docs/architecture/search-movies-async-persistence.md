@@ -55,8 +55,13 @@ flowchart TB
   undated movie therefore removes it from the Timeline until filmography hydration
   writes a date again (owner-accepted).
 - Search writes only `movies`; never `people` or `credits`.
-- Telemetry: the `movies.persistence` span carries only `event_kind`,
-  `outstanding`, `in_flight`, `attempt`, and `duration_ms`.
+- Telemetry: one `movies.persistence` span wraps each background batch, including
+  retries, with `database.query` spans nested beneath it. It carries only
+  `event_kind` (`succeeded`, `failed`, or `cancelled`), capacity snapshots
+  (`outstanding`, `in_flight`) at batch start, the final `attempt`, and total
+  `duration_ms` including retry delays. Queue acceptance, drops, and retries are
+  sanitized `movies.persistence.event` logs; started and terminal notifications
+  do not create separate spans.
 - Delivery is not durable. Saturation, exhausted retries, crashes, or shutdown
   expiry can lose a batch, as with people.
 

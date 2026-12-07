@@ -17,8 +17,9 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pydantic_ai import Agent
 
-from evals import observability
+from evals import harness, observability
 from evals.harness import ExtractionDataset, load_dataset
+from evals.inputs import ExtractionInput, prepare_prompt
 from evals.movie_title_text_extraction import build_agent
 from tests.unit.evals.test_agent import completion, mock_client
 
@@ -49,7 +50,7 @@ def test_otlp_configuration_uses_standard_instrumentation(
     monkeypatch.setattr(logfire, "configure", configure)
     monkeypatch.setattr(logfire, "instrument_pydantic_ai", instrument)
     assert observability.configure_observability() is enabled
-    instrument.assert_called_once_with()
+    instrument.assert_called_once_with(include_binary_content=False)
 
 
 async def test_flush_does_not_block_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -75,8 +76,11 @@ async def test_flush_failure_is_contained(monkeypatch: pytest.MonkeyPatch) -> No
     await observability.flush_observability()
 
 
+@pytest.mark.parametrize("photo", [False, True], ids=["text", "photo"])
 async def test_native_spans_capture_evaluation_content(
+    photo: bool,
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     exporter = InMemorySpanExporter()
     monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
@@ -90,7 +94,24 @@ async def test_native_spans_capture_evaluation_content(
     monkeypatch.setattr(logfire, "configure", configure)
     try:
         observability.configure_observability()
-        dataset = load_dataset("movie_search_notes_mix")
+        if photo:
+            (tmp_path / "photo.png").write_bytes(b"synthetic image")
+            (tmp_path / "photos.yaml").write_text(
+                json.dumps(
+                    {
+                        "cases": [
+                            {
+                                "name": "search-photo-1",
+                                "inputs": {"image": "photo.png"},
+                                "expected_output": ["Parasite"],
+                            }
+                        ],
+                        "evaluators": ["TitleRecall"],
+                    }
+                )
+            )
+            monkeypatch.setattr(harness, "_DATASET_DIR", tmp_path)
+        dataset = load_dataset("photos" if photo else "movie_search_notes_mix")
         assert isinstance(dataset, ExtractionDataset)
         async with mock_client(lambda _: completion()) as client:
             agent = build_agent(
@@ -100,15 +121,22 @@ async def test_native_spans_capture_evaluation_content(
                 client=client,
             )
 
-            async def extract(note: str) -> list[str]:
-                return (await agent.run(note)).output
+            async def extract(note: ExtractionInput) -> list[str]:
+                return (
+                    await agent.run(
+                        prepare_prompt(note, dataset_dir=harness._DATASET_DIR)
+                    )
+                ).output
 
             report = await dataset.evaluate(extract, progress=False)
         await observability.flush_observability()
         spans = exporter.get_finished_spans()
         text = json.dumps([dict(span.attributes or {}) for span in spans], default=str)
-        assert "search-note-1" in text
-        assert "The Truman Show" in text
+        assert ("search-photo-1" if photo else "search-note-1") in text
+        assert ("photo.png" if photo else "The Truman Show") in text
+        if photo:
+            # Base64 for the fixture's b"synthetic image" must stay out of spans.
+            assert "c3ludGhldGljIGltYWdl" not in text
         assert "PARASITE" in text
         assert "TitleRecall" in text
         assert "synthetic-test-value" not in text

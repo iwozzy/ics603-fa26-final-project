@@ -18,6 +18,12 @@ VARIANTS = [
         instructions=BASELINE_INSTRUCTIONS,
         output_mode="prompted",
     ),
+    Variant(
+        name="qwen-3.8-27b",
+        model="openai-chat:qwen-3.8-27b",
+        instructions=BASELINE_INSTRUCTIONS,
+        output_mode="prompted",
+    ),
 ]
 
 

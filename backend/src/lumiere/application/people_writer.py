@@ -6,6 +6,7 @@ from lumiere.application.ports.people import (
     PeopleUnitOfWorkFactory,
     PeopleWriteEvent,
 )
+from lumiere.application.ports.persistence import ObserveWrite
 from lumiere.domain.people import PersonSummary
 
 
@@ -27,6 +28,7 @@ class PeopleWriter(BatchWriter[PersonSummary, PeopleUnitOfWork]):
         retry_delay: float = 1,
         shutdown_timeout: float = 5,
         report: Callable[[PeopleWriteEvent], None] | None = None,
+        observe: ObserveWrite | None = None,
     ) -> None:
         super().__init__(
             uow_factory,
@@ -39,4 +41,5 @@ class PeopleWriter(BatchWriter[PersonSummary, PeopleUnitOfWork]):
             retry_delay=retry_delay,
             shutdown_timeout=shutdown_timeout,
             report=report,
+            observe=observe,
         )

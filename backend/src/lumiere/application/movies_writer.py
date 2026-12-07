@@ -2,7 +2,7 @@ from collections.abc import Callable
 
 from lumiere.application.batch_writer import BatchWriter
 from lumiere.application.ports.movies import MoviesUnitOfWork, MoviesUnitOfWorkFactory
-from lumiere.application.ports.persistence import WriteEvent
+from lumiere.application.ports.persistence import ObserveWrite, WriteEvent
 from lumiere.domain.movie_search import MovieSearchCandidate
 
 
@@ -24,6 +24,7 @@ class MoviesWriter(BatchWriter[MovieSearchCandidate, MoviesUnitOfWork]):
         retry_delay: float = 1,
         shutdown_timeout: float = 5,
         report: Callable[[WriteEvent], None] | None = None,
+        observe: ObserveWrite | None = None,
     ) -> None:
         super().__init__(
             uow_factory,
@@ -36,4 +37,5 @@ class MoviesWriter(BatchWriter[MovieSearchCandidate, MoviesUnitOfWork]):
             retry_delay=retry_delay,
             shutdown_timeout=shutdown_timeout,
             report=report,
+            observe=observe,
         )

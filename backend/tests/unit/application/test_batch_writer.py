@@ -1,10 +1,12 @@
 import asyncio
+from contextlib import AbstractContextManager
 from types import TracebackType
 from typing import Self
 
 import pytest
 
 from lumiere.application.batch_writer import BatchWriter
+from lumiere.application.ports.persistence import WriteEvent, WriteObservation
 
 
 class FakeUnitOfWork:
@@ -100,3 +102,55 @@ def test_bounds_error_names_writer() -> None:
     store = FakeStore()
     with pytest.raises(ValueError, match="sample writer bounds must be positive"):
         BatchWriter(store, store.persist, name="sample", max_pending=0)
+
+
+@pytest.mark.parametrize("phase", ["factory", "enter", "exit"])
+@pytest.mark.parametrize("cancelled", [False, True])
+async def test_observer_outage_preserves_write_outcome(
+    phase: str, cancelled: bool
+) -> None:
+    store = FakeStore()
+    if cancelled:
+        store.gate = asyncio.Event()
+    events: list[WriteEvent] = []
+
+    class BrokenObserver(AbstractContextManager[None]):
+        def __enter__(self) -> None:
+            if phase == "enter":
+                raise RuntimeError("synthetic observer entry failure")
+
+        def __exit__(
+            self,
+            exc_type: type[BaseException] | None,
+            exc: BaseException | None,
+            tb: TracebackType | None,
+        ) -> None:
+            if phase == "exit":
+                raise RuntimeError("synthetic observer exit failure")
+
+    def observe(observation: WriteObservation) -> AbstractContextManager[None]:
+        if phase == "factory":
+            raise RuntimeError("synthetic observer factory failure")
+        return BrokenObserver()
+
+    writer = BatchWriter(
+        store,
+        store.persist,
+        name="sample",
+        observe=observe,
+        report=events.append,
+        shutdown_timeout=0.01,
+    )
+    writer.start()
+    try:
+        assert writer.enqueue((1,))
+        if cancelled:
+            await asyncio.wait_for(store.entered.wait(), 0.1)
+        else:
+            await asyncio.wait_for(writer.drain(), 1)
+    finally:
+        await writer.close()
+    assert store.persisted == [(1,)]
+    assert store.commits == (0 if cancelled else 1)
+    assert events[-1].kind == ("dropped" if cancelled else "succeeded")
+    assert writer.outstanding == writer.in_flight == 0

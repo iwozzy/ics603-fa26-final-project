@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 from collections.abc import Callable
 from pathlib import Path
@@ -22,7 +23,10 @@ from pydantic_evals.evaluators import Evaluator, EvaluatorContext
 from pydantic_evals.reporting import EvaluationReport, EvaluatorFailure
 
 from evals import harness
+from evals.costs import capture_gateway_cost
 from evals.harness import ExtractionDataset, ExtractionReport, Variant
+from evals.inputs import ExtractionInput, ImageInput
+from evals.movie_title_text_extraction import OutputMode
 from tests.unit.evals.test_agent import completion, tool_completion
 
 
@@ -71,7 +75,10 @@ def environment(
             api_key="synthetic-test-value",
             base_url="https://provider.invalid/v1",
             max_retries=0,
-            http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+            http_client=httpx.AsyncClient(
+                transport=httpx.MockTransport(handler),
+                event_hooks={"response": [capture_gateway_cost]},
+            ),
         )
         monkeypatch.setattr(harness, "create_client", lambda: client)
         return client
@@ -297,8 +304,10 @@ async def test_failure_and_low_score_are_distinct(
     flush.assert_awaited_once()
 
 
-class BrokenEvaluator(Evaluator[str, list[str], None]):
-    def evaluate(self, ctx: EvaluatorContext[str, list[str], None]) -> float:
+class BrokenEvaluator(Evaluator[ExtractionInput, list[str], None]):
+    def evaluate(
+        self, ctx: EvaluatorContext[ExtractionInput, list[str], None]
+    ) -> float:
         raise RuntimeError("evaluator failure")
 
 
@@ -413,6 +422,175 @@ async def test_variant_settings_rejected_before_dispatch(
     ]
     with pytest.raises(ValueError):
         await harness.run(variants, datasets=["first"])
+    blocked.assert_not_called()
+
+
+def write_photo_dataset(directory: Path, filenames: list[str]) -> None:
+    for filename in filenames:
+        (directory / filename).write_bytes(b"synthetic image\x00\xff")
+    (directory / "photos.yaml").write_text(
+        json.dumps(
+            {
+                "cases": [
+                    {
+                        "name": filename,
+                        "inputs": {"image": filename},
+                        "expected_output": ["Parasite"],
+                    }
+                    for filename in filenames
+                ],
+                "evaluators": ["TitleRecall"],
+            }
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "suffix,media_type",
+    [
+        (".png", "image/png"),
+        (".jpg", "image/jpeg"),
+        (".jpeg", "image/jpeg"),
+        (".HEIC", "image/heic"),
+    ],
+)
+@pytest.mark.parametrize("output_mode", ["prompted", "tool"])
+async def test_photo_requests_preserve_format_bytes_and_output(
+    suffix: str,
+    media_type: str,
+    output_mode: OutputMode,
+    environment: tuple[Any, Any, Any],
+    tmp_path: Path,
+) -> None:
+    _, install, _ = environment
+    filename = f"photo{suffix}"
+    write_photo_dataset(tmp_path, [filename])
+    bodies: list[dict[str, Any]] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        bodies.append(body)
+        response = tool_completion() if body.get("tools") else completion()
+        response.headers["x-litellm-response-cost"] = "0.25"
+        return response
+
+    install(respond)
+    reports = await harness.run(
+        [
+            Variant(
+                "photo",
+                "openai-chat:arbitrary-model",
+                "extract photos",
+                output_mode=output_mode,
+            )
+        ],
+        datasets=["photos"],
+    )
+    assert len(bodies) == 1
+    users = [message for message in bodies[0]["messages"] if message["role"] == "user"]
+    assert len(users) == 1
+    assert len(users[0]["content"]) == 1
+    part = users[0]["content"][0]
+    assert part["type"] == "image_url"
+    header, encoded = part["image_url"]["url"].split(",", 1)
+    assert header == f"data:{media_type};base64"
+    assert base64.b64decode(encoded) == b"synthetic image\x00\xff"
+    assert not harness.reports_failed(reports)
+    case = reports[0].cases[0]
+    assert case.inputs == ImageInput(image=filename)
+    assert case.output == ["Parasite", "PARASITE"]
+    assert case.scores["TitleRecall"].value == 1.0
+    assert case.metrics["cost"] == 0.25
+    assert reports[0].experiment_metadata is not None
+    assert reports[0].experiment_metadata["output_mode"] == output_mode
+
+
+async def test_image_rejection_does_not_filter_or_retry_variants(
+    environment: tuple[Any, Any, Any],
+    tmp_path: Path,
+) -> None:
+    _, install, flush = environment
+    write_photo_dataset(tmp_path, ["photo.heic", "photo.png"])
+    requests: list[dict[str, Any]] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        requests.append(body)
+        user = next(
+            message for message in body["messages"] if message["role"] == "user"
+        )
+        uri = user["content"][0]["image_url"]["url"]
+        if body["model"] == "rejects-heic" and uri.startswith("data:image/heic;"):
+            return httpx.Response(
+                400, json={"error": {"message": "unsupported image format"}}
+            )
+        return completion()
+
+    client = install(respond)
+    reports = await harness.run(
+        [
+            Variant("first", "openai-chat:rejects-heic", "extract"),
+            Variant("second", "openai-chat:accepts-all", "extract"),
+        ],
+        datasets=["photos"],
+        max_concurrency=1,
+        repeat=1,
+    )
+    assert len(requests) == 4
+    assert [body["model"] for body in requests] == ["rejects-heic"] * 2 + [
+        "accepts-all"
+    ] * 2
+    heic_users = [
+        next(message for message in body["messages"] if message["role"] == "user")
+        for body in requests[::2]
+    ]
+    assert heic_users[0]["content"] == heic_users[1]["content"]
+    assert len(reports[0].failures) == 1 and len(reports[0].cases) == 1
+    assert len(reports[1].cases) == 2 and not reports[1].failures
+    assert harness.reports_failed(reports)
+    assert client.is_closed()
+    flush.assert_awaited_once()
+
+
+async def test_image_removed_after_preflight_is_case_failure(
+    environment: tuple[Any, Any, Any],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    requests, install, flush = environment
+    write_photo_dataset(tmp_path, ["removed.png", "valid.png"])
+    client = install()
+
+    def create_client() -> TrackedClient:
+        (tmp_path / "removed.png").unlink()
+        return client
+
+    monkeypatch.setattr(harness, "create_client", create_client)
+    reports = await harness.run(
+        [Variant("photo", "openai-chat:test-model", "extract")], datasets=["photos"]
+    )
+    assert len(requests) == 1
+    assert len(reports[0].failures) == 1 and len(reports[0].cases) == 1
+    assert harness.reports_failed(reports)
+    assert client.close_count == 1 and client.is_closed()
+    flush.assert_awaited_once()
+
+
+async def test_missing_image_in_later_dataset_prevents_dispatch(
+    environment: tuple[Any, Any, Any],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    write_photo_dataset(tmp_path, ["missing.png"])
+    (tmp_path / "missing.png").unlink()
+    blocked = Mock(side_effect=AssertionError("side effect before image validation"))
+    monkeypatch.setattr(harness, "create_client", blocked)
+    monkeypatch.setattr(harness, "configure_observability", blocked)
+    with pytest.raises(ValueError):
+        await harness.run(
+            [Variant("photo", "openai-chat:test-model", "extract")],
+            datasets=["first", "photos"],
+        )
     blocked.assert_not_called()
 
 
