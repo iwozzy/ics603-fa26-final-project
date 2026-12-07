@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Response
 from fastapi.exceptions import RequestValidationError
@@ -11,6 +12,7 @@ from lumiere.adapters.inbound.http.errors import (
     http_failure,
     validation_failure,
 )
+from lumiere.adapters.inbound.http.frontend import mount_frontend
 from lumiere.adapters.inbound.http.routers.v1.following import following_router
 from lumiere.adapters.inbound.http.routers.v1.guest_session import session_router
 from lumiere.adapters.inbound.http.routers.v1.movies import movies_router
@@ -20,10 +22,18 @@ from lumiere.adapters.inbound.http.routers.v1.timeline import timeline_router
 from lumiere.adapters.inbound.http.routers.v1.watchlist import watchlist_router
 
 
-def create_app(services: HttpServices) -> FastAPI:
+def create_app(
+    services: HttpServices,
+    *,
+    static_dir: Path | None = None,
+    expose_docs: bool = True,
+) -> FastAPI:
     app = FastAPI(
         title="Lumiere",
         version="0.1.0",
+        docs_url="/docs" if expose_docs else None,
+        redoc_url="/redoc" if expose_docs else None,
+        openapi_url="/openapi.json" if expose_docs else None,
         telemetry={
             "tracing": False,
             "metrics": False,
@@ -67,6 +77,8 @@ def create_app(services: HttpServices) -> FastAPI:
         for method in methods:
             document["paths"][path][method]["responses"].pop("422", None)
     app.openapi_schema = document
+    if static_dir is not None:
+        mount_frontend(app, static_dir)
     return app
 
 
