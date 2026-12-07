@@ -808,6 +808,64 @@ async def test_note_search_span_has_only_allowlisted_attributes(
         assert sentinel not in serialized
 
 
+async def test_photo_search_span_name_and_counts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import lumiere.observability as telemetry
+    from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
+    from lumiere.domain.movie_photo import MoviePhoto
+    from tests.fakes.movie_note import FakeTitleExtractor
+
+    exporter = InMemorySpanExporter()
+    logfire.configure(
+        send_to_logfire=False,
+        console=False,
+        inspect_arguments=False,
+        add_baggage_to_attributes=False,
+        additional_span_processors=[SimpleSpanProcessor(exporter)],
+    )
+    monkeypatch.setattr(telemetry, "_configure_export", lambda: True)
+    telemetry.configure_observability(True)
+    try:
+        photo = MoviePhoto(b"\xff\xd8\xffSENTINEL_IMAGE", "image/jpeg")
+        extractor = FakeTitleExtractor(("SENTINEL_TITLE", "Whiplash"))
+        admission = FakeAdmission()
+        catalog = FakeMovieCatalog(
+            pages={"Whiplash": (sample_movie(1, title="SENTINEL_MOVIE"),)}
+        )
+        search = telemetry.ObservedMovieExtractSearch(
+            SearchMovieExtract(
+                extractor,
+                admission,
+                FakeClock(),
+                catalog,
+                AdmittingGate(admission),
+                FakeMoviesQueue(),
+            )
+        )
+        await search.execute(photo, GuestContext(uuid4(), "SENTINEL_IP"))
+        extractor.error = RuntimeError("SENTINEL_EXCEPTION")
+        with pytest.raises(SearchFailed):
+            await search.execute(photo, GuestContext(uuid4(), "SENTINEL_IP"))
+        finished = exporter.get_finished_spans()
+        assert [s.name for s in finished if s.name.startswith("movies.")] == [
+            "movies.search_photo",
+            "movies.search_photo",
+        ]
+        attributes = [
+            dict(s.attributes or {})
+            for s in finished
+            if s.name == "movies.search_photo"
+        ]
+        assert attributes[0].get("selected_count") == 1
+        assert attributes[0].get("extracted_count") == 2
+        assert attributes[0].get("quota_outcome") == "admitted"
+        assert attributes[1].get("failure_category") == "provider"
+        assert "SENTINEL" not in json.dumps(attributes, default=str)
+    finally:
+        telemetry.configure_observability(False)
+
+
 def test_observe_services_wraps_note_search() -> None:
     import lumiere.observability as telemetry
     from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract

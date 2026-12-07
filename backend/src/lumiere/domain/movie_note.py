@@ -15,7 +15,7 @@ _VISIBLE = re.compile(r"[^\s﻿]")
 
 @dataclass(frozen=True)
 class SearchMovieExtractResult:
-    query: str
+    query: str | None  # None for a photo search
     movies: tuple[MovieSearchCandidate, ...]
     extracted_titles: tuple[str, ...]
     # False when a title dropped out for a transient reason (provider failure,

@@ -1,4 +1,5 @@
 import asyncio
+from functools import partial
 
 from lumiere.application.ports.catalog import MovieCatalog
 from lumiere.application.ports.clock import Clock
@@ -15,6 +16,7 @@ from lumiere.domain.movie_note import (
     assemble_note_movies,
     clean_extracted_titles,
 )
+from lumiere.domain.movie_photo import MoviePhoto
 from lumiere.domain.movie_search import MovieSearchCandidate
 from lumiere.domain.search import normalize_movie_query
 
@@ -22,7 +24,7 @@ type Page = tuple[MovieSearchCandidate, ...]
 
 
 class SearchMovieExtract:
-    """Extract titles from a pasted note and validate the first few against TMDB."""
+    """Extract titles from a pasted note or a photo; validate the first few on TMDB."""
 
     def __init__(
         self,
@@ -44,14 +46,20 @@ class SearchMovieExtract:
         self.title_phase_timeout = title_phase_timeout
 
     async def execute(
-        self, raw_query: str, context: GuestContext
+        self, source: str | MoviePhoto, context: GuestContext
     ) -> SearchMovieExtractResult:
-        query = normalize_movie_query(raw_query)
+        query: str | None
+        if isinstance(source, MoviePhoto):
+            query = None
+            extract = partial(self.extractor.extract_titles_from_photo, source)
+        else:
+            query = normalize_movie_query(source)
+            extract = partial(self.extractor.extract_titles, query)
         await self.admission.admit_and_charge(
             context, self.clock.now(), budget="llm_provider"
         )
         try:
-            raw = await self.extractor.extract_titles(query)
+            raw = await extract()
         except Exception:  # noqa: BLE001 — sanitize model failures; cancellation propagates
             raise SearchFailed("provider") from None
         titles = clean_extracted_titles(raw)

@@ -50,6 +50,7 @@ from lumiere.domain.errors import (
 from lumiere.domain.filmography import PersonFilmography
 from lumiere.domain.following import FollowingSnapshot, PersonIdentity
 from lumiere.domain.movie_note import SearchMovieExtractResult
+from lumiere.domain.movie_photo import MoviePhoto
 from lumiere.domain.movie_search import SearchMoviesResult
 from lumiere.domain.people import SearchPeopleResult
 from lumiere.domain.profile import ProfileSnapshot
@@ -231,17 +232,22 @@ class ObservedMoviesSearch:
 
 
 class ObservedMovieExtractSearch:
-    """Boundary span for pasted-note search; never records the note or titles."""
+    """Boundary span for note and photo search; never records inputs or titles."""
 
     def __init__(self, inner: MovieExtractSearch) -> None:
         self.inner = inner
 
     async def execute(
-        self, raw_query: str, context: GuestContext
+        self, source: str | MoviePhoto, context: GuestContext
     ) -> SearchMovieExtractResult:
-        with safe_span("movies.search_note") as attributes:
+        name = (
+            "movies.search_photo"
+            if isinstance(source, MoviePhoto)
+            else "movies.search_note"
+        )
+        with safe_span(name) as attributes:
             try:
-                result = await self.inner.execute(raw_query, context)
+                result = await self.inner.execute(source, context)
                 attributes.update(
                     selected_count=len(result.movies),
                     extracted_count=len(result.extracted_titles),

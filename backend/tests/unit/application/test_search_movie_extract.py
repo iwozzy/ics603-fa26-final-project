@@ -11,6 +11,7 @@ from lumiere.application.use_cases.search_movie_extract import SearchMovieExtrac
 from lumiere.domain.access import GuestContext, ProviderBudget
 from lumiere.domain.errors import SearchFailed
 from lumiere.domain.movie_note import SearchMovieExtractResult
+from lumiere.domain.movie_photo import MoviePhoto
 from lumiere.domain.movie_search import MovieSearchCandidate
 from tests.fakes.gate import AdmittingGate
 from tests.fakes.movie_note import FakeTitleExtractor
@@ -352,3 +353,37 @@ async def test_phase_timeout_marks_the_result_incomplete() -> None:
         FakeTitleExtractor(("Slow",)), Hanging(), timeout=0.01
     ).execute(NOTE, CONTEXT)
     assert result == SearchMovieExtractResult(NOTE, (), ("Slow",), complete=False)
+
+
+PHOTO = MoviePhoto(b"\xff\xd8\xff\xe0synthetic", "image/jpeg")
+
+
+async def test_photo_runs_the_shared_title_phase() -> None:
+    whiplash, parasite = (
+        sample_movie(1, title="Whiplash"),
+        sample_movie(2, title="Parasite"),
+    )
+    catalog = FakeMovieCatalog(pages={"Whiplash": (whiplash,), "Parasite": (parasite,)})
+    extractor = FakeTitleExtractor(("Whiplash", "Parasite"))
+    queue, admission = FakeMoviesQueue(), FakeAdmission()
+    use_case: MovieExtractSearch = note_search(
+        extractor, catalog, queue=queue, admission=admission
+    )
+    result = await use_case.execute(PHOTO, CONTEXT)
+    assert result == SearchMovieExtractResult(
+        None, (whiplash, parasite), ("Whiplash", "Parasite")
+    )
+    assert extractor.photos == [PHOTO]
+    assert extractor.notes == []
+    assert admission.budgets == ["llm_provider", "people_provider", "people_provider"]
+    assert queue.batches == [result.movies]
+
+
+async def test_photo_extraction_failure_is_provider_failure() -> None:
+    admission = FakeAdmission()
+    extractor = FakeTitleExtractor(error=RuntimeError("private model detail"))
+    with pytest.raises(SearchFailed) as error:
+        await note_search(extractor, admission=admission).execute(PHOTO, CONTEXT)
+    assert error.value.category == "provider"
+    assert admission.budgets == ["llm_provider"]
+    assert extractor.photos == [PHOTO]

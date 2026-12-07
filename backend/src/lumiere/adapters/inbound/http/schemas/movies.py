@@ -35,6 +35,8 @@ class SearchMoviesResponse(BaseModel):
 
 
 def note_response(result: SearchMovieExtractResult) -> SearchMoviesResponse:
+    if result.query is None:  # Interim until the photo route maps a query-less result.
+        raise TypeError("photo results have no query")
     return SearchMoviesResponse(
         query=result.query,
         movies=[
