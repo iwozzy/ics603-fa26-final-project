@@ -1,0 +1,97 @@
+import pytest
+
+from lumiere.domain.movie_photo import MAX_PHOTO_BYTES
+from tests.api.conftest import Api
+from tests.fakes.movie_search import sample_movie
+
+PATH = "/api/v1/movies/search"
+JPEG = b"\xff\xd8\xff\xe0" + bytes(range(256)) * 4
+PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 4
+
+
+def upload(data: bytes, name: str = "x.jpg", content_type: str = "image/jpeg"):
+    return {"image": (name, data, content_type)}
+
+
+async def test_photo_returns_validated_rows(api: Api) -> None:
+    api.extractor.titles = (" Whiplash ", "Parasite", "Unknown")
+    api.movies.movies = ()
+    api.movies.pages = {
+        "Whiplash": (sample_movie(1, title="Whiplash"),),
+        "Parasite": (sample_movie(2, title="Parasite"),),
+    }
+    await api.client.post("/api/v1/guest-session")
+    response = await api.client.post(PATH, files=upload(JPEG))
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    body = response.json()
+    assert "query" not in body
+    assert body["extracted_titles"] == ["Whiplash", "Parasite", "Unknown"]
+    assert [m["title"] for m in body["movies"]] == ["Whiplash", "Parasite"]
+    [photo] = api.extractor.photos
+    assert photo.media_type == "image/jpeg"
+    assert photo.data == JPEG
+    assert api.extractor.notes == []
+    assert api.admission.budgets == ["llm_provider"] + ["people_provider"] * 3
+
+
+async def test_photo_media_type_comes_from_bytes(api: Api) -> None:
+    await api.client.post("/api/v1/guest-session")
+    response = await api.client.post(PATH, files=upload(PNG, "x.jpg", "image/jpeg"))
+    assert response.status_code == 200
+    [photo] = api.extractor.photos
+    assert photo.media_type == "image/png"
+
+
+@pytest.mark.parametrize("data", [b"", b"not an image"])
+async def test_unsupported_or_empty_image_is_blank_failure(
+    api: Api, data: bytes
+) -> None:
+    await api.client.post("/api/v1/guest-session")
+    response = await api.client.post(PATH, files=upload(data))
+    assert response.status_code == 500
+    assert response.headers["cache-control"] == "no-store"
+    assert response.content == b""
+    assert api.extractor.photos == []
+    assert api.admission.budgets == []
+
+
+async def test_missing_image_part_is_failure(api: Api) -> None:
+    await api.client.post("/api/v1/guest-session")
+    response = await api.client.post(PATH, data={"other": "value"})
+    assert response.status_code == 500
+    assert response.content == b""
+    assert api.extractor.photos == []
+
+
+async def test_cross_site_photo_post_is_rejected(api: Api) -> None:
+    await api.client.post("/api/v1/guest-session")
+    for headers in ({"origin": "https://evil.test"}, {"sec-fetch-site": "cross-site"}):
+        response = await api.client.post(PATH, files=upload(JPEG), headers=headers)
+        assert response.status_code == 500
+        assert response.content == b""
+    assert api.extractor.photos == []
+    assert api.admission.budgets == []
+
+
+async def test_image_at_cap_is_accepted_and_over_cap_is_413(api: Api) -> None:
+    at_cap = JPEG[:4] + b"\0" * (MAX_PHOTO_BYTES - 4)
+    await api.client.post("/api/v1/guest-session")
+    accepted = await api.client.post(PATH, files=upload(at_cap))
+    assert accepted.status_code == 200
+    assert len(api.extractor.photos[0].data) == MAX_PHOTO_BYTES
+    rejected = await api.client.post(PATH, files=upload(at_cap + b"\0"))
+    assert rejected.status_code == 413
+    assert rejected.headers["cache-control"] == "no-store"
+    assert rejected.content == b""
+    assert len(api.extractor.photos) == 1
+
+
+async def test_get_typed_and_note_responses_still_carry_query(api: Api) -> None:
+    note = "> movies ive seen - the truman show - whiplash — sooo stressful"
+    api.extractor.titles = ("Whiplash",)
+    await api.client.post("/api/v1/guest-session")
+    typed = await api.client.get(PATH, params={"query": "Whiplash"})
+    noted = await api.client.get(PATH, params={"query": note})
+    assert typed.json()["query"] == "Whiplash"
+    assert noted.json()["query"] == note

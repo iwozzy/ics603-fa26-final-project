@@ -72,6 +72,9 @@ _ALLOWED = {
     "in_flight",
     "attempt",
     "duration_ms",
+    "upload_ms",
+    "image_bytes",
+    "image_format",
 }
 _CATEGORIES = {
     "invalid_query",
@@ -90,6 +93,7 @@ _CATEGORIES = {
     "origin",
     "missing_movie",
     "watchlist_limit",
+    "payload_too_large",
 } | TIMELINE_FAILURE_CATEGORIES
 
 _HYDRATION_PROVIDER_CATEGORIES = {
@@ -282,6 +286,21 @@ def observe_services(services: HttpServices) -> HttpServices:
     )
 
 
+# Photo upload facts the boundary and route leave on the request state.
+_IMAGE_FORMATS = {"jpeg", "png", "webp", "heic", "unsupported"}
+
+
+def _upload_attributes(state: dict[str, Any]) -> dict[str, str | int]:
+    attributes: dict[str, str | int] = {
+        key: state[key]
+        for key in ("upload_ms", "image_bytes")
+        if isinstance(state.get(key), int)
+    }
+    if state.get("image_format") in _IMAGE_FORMATS:
+        attributes["image_format"] = state["image_format"]
+    return attributes
+
+
 class HttpTelemetry:
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -297,6 +316,8 @@ class HttpTelemetry:
             "/api/v1/timeline": "http.timeline.list",
             "/api/v1/profile": "http.profile.get",
         }.get(scope["path"], "http.other")
+        if scope["path"] == "/api/v1/movies/search" and scope["method"] == "POST":
+            name = "http.movies.search_photo"
         if scope["path"] == "/api/v1/following":
             name = {
                 "GET": "http.following.list",
@@ -318,7 +339,9 @@ class HttpTelemetry:
                 await send(message)
 
             await self.app(scope, receive, sanitized_send)
-            category = scope.get("state", {}).get("failure_category")
+            state = scope.get("state", {})
+            attributes.update(_upload_attributes(state))
+            category = state.get("failure_category")
             if category:
                 attributes["failure_category"] = (
                     category if category in _CATEGORIES else "internal"

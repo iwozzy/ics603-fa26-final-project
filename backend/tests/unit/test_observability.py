@@ -7,6 +7,7 @@ import logfire
 import pytest
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from starlette.types import Receive, Scope, Send
 
 from lumiere.adapters.inbound.http.deps import HttpServices
 from lumiere.adapters.outbound.clients.tmdb_people.client import TMDBPeopleCatalog
@@ -636,6 +637,55 @@ async def test_watchlist_and_profile_spans_sanitize_identity_and_errors(
             and "122906" not in encoded
             and str(context.profile_id) not in encoded
         )
+    finally:
+        telemetry.configure_observability(False)
+
+
+async def test_http_span_records_photo_attributes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import lumiere.observability as telemetry
+
+    exporter = InMemorySpanExporter()
+    logfire.configure(
+        send_to_logfire=False,
+        console=False,
+        inspect_arguments=False,
+        additional_span_processors=[SimpleSpanProcessor(exporter)],
+    )
+    monkeypatch.setattr(telemetry, "_configure_export", lambda: True)
+    telemetry.configure_observability(True)
+
+    async def stub(scope: Scope, receive: Receive, send: Send) -> None:
+        state = scope.setdefault("state", {})
+        state.update(
+            upload_ms=120,
+            image_bytes=4096,
+            image_format="jpeg",
+            failure_category="payload_too_large",
+            filename="SENTINEL_NAME.jpg",
+        )
+        await send({"type": "http.response.start", "status": 413, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    try:
+        async with httpx.AsyncClient(
+            base_url="https://app.test",
+            transport=httpx.ASGITransport(app=telemetry.HttpTelemetry(stub)),
+        ) as client:
+            await client.post("/api/v1/movies/search", files={"image": b"x"})
+            await client.get("/api/v1/movies/search", params={"query": "x"})
+        spans = {
+            s.name: dict(s.attributes or {}) for s in exporter.get_finished_spans()
+        }
+        photo = spans["http.movies.search_photo"]
+        assert photo["upload_ms"] == 120
+        assert photo["image_bytes"] == 4096
+        assert photo["image_format"] == "jpeg"
+        assert photo["failure_category"] == "payload_too_large"
+        assert "filename" not in photo
+        assert "SENTINEL" not in json.dumps(spans, default=str)
+        assert "http.movies.search" in spans
     finally:
         telemetry.configure_observability(False)
 

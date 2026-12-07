@@ -57,7 +57,7 @@ def create_app(services: HttpServices) -> FastAPI:
 
     document = app.openapi()
     for path, methods in (
-        ("/api/v1/movies/search", ("get",)),
+        ("/api/v1/movies/search", ("get", "post")),
         ("/api/v1/people/search", ("get",)),
         ("/api/v1/following", ("get", "post", "delete")),
         ("/api/v1/watchlist", ("post", "delete", "patch")),
