@@ -1,4 +1,4 @@
-name: movie search photos - mix
+name: movie search photos - model support
 cases:
   - name: search-photo-1-dvd-synthetic
     inputs:
@@ -47,9 +47,9 @@ cases:
       - Thief
       - Tess
       - Nebraska
-- name: search-photo-7-screenshot-public
+  - name: search-photo-7-screenshot-public
     inputs:
-      image: movie-title-photo-extraction/search-photo-7-screenshot-public.jpg
+      image: movie-title-photo-extraction/search-photo-7-screenshot-public.png
     expected_output:
       - Paddington
       - RRR

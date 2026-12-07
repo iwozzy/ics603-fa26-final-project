@@ -128,7 +128,7 @@ cases:
       - Monsters University
   - name: search-photo-7-screenshot-public
     inputs:
-      image: movie-title-photo-extraction/search-photo-7-screenshot-public.jpg
+      image: movie-title-photo-extraction/search-photo-7-screenshot-public.png
     expected_output:
       - Paddington
       - RRR
@@ -139,7 +139,7 @@ cases:
       - The Forty-Year-Old Version
   - name: search-photo-8-screenshot-public
     inputs:
-      image: movie-title-photo-extraction/search-photo-8-screenshot-public.jpg
+      image: movie-title-photo-extraction/search-photo-8-screenshot-public.png
     expected_output:
       - Ice Princess
       - Jack
@@ -158,7 +158,7 @@ cases:
       - Murder on the Orient Express
   - name: search-photo-9-screenshot-public
     inputs:
-      image: movie-title-photo-extraction/search-photo-9-screenshot-public.jpg
+      image: movie-title-photo-extraction/search-photo-9-screenshot-public.png
     expected_output:
       - Oshi No Ko':' The Final Act
       - Ballerina
@@ -187,7 +187,7 @@ cases:
       - Red, White & Royal Blue
   - name: search-photo-10-screenshot-public
     inputs:
-      image: movie-title-photo-extraction/search-photo-10-screenshot-public.jpg
+      image: movie-title-photo-extraction/search-photo-10-screenshot-public.png
     expected_output:
       - Aztec Batman':' Clash of Empires
       - Zack Snyder's Justice League

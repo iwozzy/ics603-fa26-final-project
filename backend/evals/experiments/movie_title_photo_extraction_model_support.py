@@ -24,6 +24,54 @@ VARIANTS = [
         instructions=BASELINE_INSTRUCTIONS,
         output_mode="prompted",
     ),
+    Variant(
+        name="gpt-oss-120b",
+        model="openai-chat:gpt-oss-120b",
+        instructions=BASELINE_INSTRUCTIONS,
+        output_mode="prompted",
+    ),
+    Variant(
+        name="qwen-3.8-27b",
+        model="openai-chat:qwen-3.8-27b",
+        instructions=BASELINE_INSTRUCTIONS,
+        output_mode="prompted",
+    ),
+    Variant(
+        name="gemma-4-31B-it-jetstream",
+        model="openai-chat:gemma-4-31B-it-jetstream",
+        instructions=BASELINE_INSTRUCTIONS,
+        output_mode="prompted",
+    ),
+    Variant(
+        name="muse-glimmer",
+        model="openai-chat:muse-glimmer",
+        instructions=BASELINE_INSTRUCTIONS,
+        output_mode="prompted",
+    ),
+    Variant(
+        name="gpt-6-luna",
+        model="openai-chat:gpt-6-luna",
+        instructions=BASELINE_INSTRUCTIONS,
+        output_mode="prompted",
+    ),
+    Variant(
+        name="gemma-4-12B-it",
+        model="openai-chat:gemma-4-12B-it",
+        instructions=BASELINE_INSTRUCTIONS,
+        output_mode="prompted",
+    ),
+    Variant(
+        name="gemma-4-26B-A4B-it",
+        model="openai-chat:gemma-4-26B-A4B-it",
+        instructions=BASELINE_INSTRUCTIONS,
+        output_mode="prompted",
+    ),
+    Variant(
+        name="gemma-4-31B-it",
+        model="openai-chat:gemma-4-31B-it",
+        instructions=BASELINE_INSTRUCTIONS,
+        output_mode="prompted",
+    ),
 ]
 
 

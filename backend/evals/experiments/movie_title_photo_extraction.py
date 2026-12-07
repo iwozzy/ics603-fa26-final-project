@@ -24,6 +24,18 @@ VARIANTS = [
         instructions=BASELINE_INSTRUCTIONS,
         output_mode="prompted",
     ),
+    Variant(
+        name="qwen-3.8-27b",
+        model="openai-chat:qwen-3.8-27b",
+        instructions=BASELINE_INSTRUCTIONS,
+        output_mode="prompted",
+    ),
+    Variant(
+        name="gpt-6-luna",
+        model="openai-chat:gpt-6-luna",
+        instructions=BASELINE_INSTRUCTIONS,
+        output_mode="prompted",
+    ),
 ]
 
 
@@ -34,7 +46,7 @@ async def main() -> int:
         experiment="movie_title_photo_extraction",
         repeat=3,
         max_concurrency=10,
-        case_timeout=60.0,
+        case_timeout=30.0,
     )
     return int(reports_failed(reports))
 
