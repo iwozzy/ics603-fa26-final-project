@@ -25,10 +25,20 @@ function lastUserContent(body: ChatRequest): string | null {
   if (Array.isArray(content)) return content.map(part => (part as { text?: string }).text ?? '').join('');
   return null;
 }
+// Photo requests carry the image as a data URL; only its media type is recorded, never the bytes.
+function lastUserImageMediaTypes(body: ChatRequest): string[] {
+  const content = body.messages?.filter(message => message.role === 'user').at(-1)?.content;
+  if (!Array.isArray(content)) return [];
+  return content.flatMap(part => {
+    const url = (part as { type?: string; image_url?: { url?: string } }).type === 'image_url' ? (part as { image_url?: { url?: string } }).image_url?.url : undefined;
+    const mediaType = url ? /^data:([^;,]+)[;,]/.exec(url)?.[1] : undefined;
+    return mediaType ? [mediaType] : [];
+  });
+}
 
 function emptyCounts() {
   return {
-    llmTotal: 0, llmLastUserContent: null as string | null,
+    llmTotal: 0, llmLastUserContent: null as string | null, llmLastModel: null as string | null, llmLastImageMediaTypes: [] as string[],
     movieTotal: 0, movieCompleted: 0, moviesByQuery: {} as Record<string, number>,
     total: 0, completed: 0, byQuery: {} as Record<string, number>,
     filmographyTotal: 0, filmographyCompleted: 0, byPerson: {} as Record<string, number>,
@@ -61,6 +71,8 @@ createServer(async (request, response) => {
     const scenario = currentControl.llm ?? {};
     current.llmTotal++;
     current.llmLastUserContent = lastUserContent(body);
+    current.llmLastModel = body.model ?? null;
+    current.llmLastImageMediaTypes = lastUserImageMediaTypes(body);
     if (scenario.delayMs) await new Promise(resolve => setTimeout(resolve, scenario.delayMs));
     response.statusCode = scenario.status ?? 200;
     if (response.statusCode !== 200) { response.end(JSON.stringify({ error: { message: 'fixture failure', type: 'server_error' } })); return; }
