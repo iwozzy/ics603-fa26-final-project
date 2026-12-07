@@ -30,6 +30,41 @@ Validated guest identities are cached in memory per process, keyed by cookie dig
 
 The supplied ingress listens on HTTP locally. For deployment, give Caddy a domain in `LUMIERE_SITE_ADDRESS` (Compose passes it to Caddy as `SITE_ADDRESS`) and expose its HTTPS/HTTP ports in your infrastructure, or put an HTTPS ingress in front. HTTP/2 terminates at ingress and falls back to HTTP/1.1 upstream. Hosting/publishing is an operator step outside this change.
 
+## Cloud Run deployment
+
+The root `Dockerfile.production` builds one image for Google Cloud Run. FastAPI serves both the API and the exported web app, so there is no Caddy and no Node runtime. Cloud Run terminates HTTPS. The image runs as user `10001` on port `8000` with the same Uvicorn command and flags as `backend/Dockerfile`. It sets `LUMIERE_STATIC_DIR=/app/static`, and startup fails if that directory has no `index.html`. Unknown browser paths outside `/api`, `/health`, `/_expo` and `/assets` that have no file extension get the app shell, served with `Cache-Control: no-cache`. A missing asset returns `404`. Unknown API and health paths keep their normal JSON errors. Static requests make no database or provider calls and charge no usage. API docs (`/docs`, `/redoc`, `/openapi.json`) are off in every runtime app; `make generate` still exports `openapi.json`. The Compose/Caddy path (`make dev`, `make test-e2e`, `backend/Dockerfile`, `frontend/Dockerfile`, the root `.dockerignore`) is unchanged. CI builds the production image on every pull request that touches the backend or frontend.
+
+To build and run it locally: `docker build -f Dockerfile.production -t lumiere:production .`
+
+Operator steps (one-time setup):
+
+1. In the Cloud Run console, create the service with continuous deployment from GitHub: branch `^main$`, build type Dockerfile, source location `/Dockerfile.production`, container port `8000`, and **Require authentication** at first. Cloud Build produces a `linux/amd64` image.
+2. Set the environment variables listed in `compose.yaml`'s `backend` service. Put the database URL, TMDB token, IP hash key and AI gateway key in Secret Manager and reference them as secrets. Set `LUMIERE_TRUSTED_PROXY_CIDRS='["169.254.0.0/16"]'`, the range Google's front end is expected to connect from. Do not set `LUMIERE_SITE_ADDRESS`, because there is no Caddy. The runtime does not need `LUMIERE_MIGRATION_DATABASE_URL`.
+3. Set maximum instances to `1`. Quotas and the guest cache are per process; see "Run one backend process/replica" below.
+4. Add a startup probe: HTTP `GET /health/ready` on port `8000`.
+5. Verify on the private revision before anyone else can reach it:
+   - the proxy peer the backend sees is inside `169.254.0.0/16`;
+   - your real client IP is the quota identity;
+   - a spoofed `X-Forwarded-For` sent by the client is ignored;
+   - the guest cookie is `Secure`;
+   - writes (follow, save) pass the origin check.
+
+   If the peer is not stably inside that range, stop. Do not widen the CIDR (never `0.0.0.0/0`); IP resolution needs a new design first.
+6. In Logging → Log Router, edit the `_Default` sink and add an exclusion filter so request URLs, which carry search text, are not stored:
+
+   ```text
+   resource.type="cloud_run_revision"
+   resource.labels.service_name="<service>"
+   log_id("run.googleapis.com/requests")
+   ```
+
+7. Run `make migrate` with `LUMIERE_MIGRATION_DATABASE_URL` pointing at the deployment database, then allow public (unauthenticated) access.
+
+On every release:
+
+- Protect `main` with required status checks that must be up to date before merging. Cloud Build deploys every push to `main` and does not wait for GitHub Actions.
+- Migrations never run in the image or at startup. Run `make migrate` against the deployment database before merging any change that includes a schema migration.
+
 ## HTTP contract and storage
 
 `POST /api/v1/guest-session` is retained as the compatible guest-identity bootstrap endpoint. It responds with an empty `200`, `Cache-Control: no-store`, and a persistent cookie on every success: new guests receive a fresh cookie, returning guests have the same cookie renewed with `Max-Age=31536000`. Cross-origin mutations are rejected. Search sends only the required `query` parameter to the provider; no hidden retry, next page, sorting, or deduplication is performed.

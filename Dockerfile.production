@@ -1,0 +1,35 @@
+# Mirrors backend/Dockerfile and frontend/Dockerfile; keep versions and steps in sync.
+# One Cloud Run image: FastAPI serves the API and the exported web app. Build from the repo root:
+#   docker build -f Dockerfile.production .
+FROM node:24-slim AS frontend-build
+WORKDIR /app
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/app.json frontend/tsconfig.json ./
+COPY frontend/src ./src
+COPY frontend/public ./public
+ENV EXPO_NO_DOTENV=1 EXPO_NO_TELEMETRY=1
+RUN npm run export:web
+
+FROM ghcr.io/astral-sh/uv:0.13.7 AS uv
+FROM python:3.13-slim AS backend-build
+COPY --from=uv /uv /usr/local/bin/uv
+WORKDIR /app
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
+COPY backend/pyproject.toml backend/uv.lock backend/.python-version ./
+RUN uv sync --frozen --no-dev --no-install-project
+COPY backend/src ./src
+COPY backend/migrations ./migrations
+COPY backend/scripts ./scripts
+COPY backend/alembic.ini ./
+RUN uv sync --frozen --no-dev
+
+FROM python:3.13-slim AS runtime
+WORKDIR /app
+COPY --from=backend-build /app /app
+COPY --from=frontend-build /app/dist /app/static
+ENV PATH="/app/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
+    LUMIERE_STATIC_DIR=/app/static
+USER 10001:10001
+EXPOSE 8000
+CMD ["uvicorn", "lumiere.main:create_runtime_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-proxy-headers", "--h11-max-incomplete-event-size", "65536"]

@@ -1,3 +1,4 @@
+# Dockerfile.production (repo root) mirrors this file; keep versions and steps in sync.
 FROM ghcr.io/astral-sh/uv:0.13.7 AS uv
 FROM python:3.13-slim AS build
 COPY --from=uv /uv /usr/local/bin/uv
