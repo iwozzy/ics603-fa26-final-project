@@ -1,9 +1,13 @@
+import asyncio
 from pathlib import Path
 
 import httpx
 import pytest
 from fastapi import FastAPI
+from starlette.types import Message, Scope
 
+from lumiere.adapters.inbound.http.errors import FailureBoundary
+from lumiere.adapters.inbound.http.frontend import FrontendFiles
 from lumiere.main import create_app
 from tests.api.conftest import Api
 
@@ -135,3 +139,41 @@ async def test_without_static_dir_root_is_404(api: Api) -> None:
     app = create_app(api.services)
     assert (await fetch(app, "/")).status_code == 404
     assert (await fetch(app, "/following")).status_code == 404
+
+
+async def test_slow_download_is_not_cut_by_the_api_deadline(site: Path) -> None:
+    size = 64 * 1024 * 8
+    (site / "_expo/static/js/web/big.js").write_bytes(b"x" * size)
+    boundary = FailureBoundary(FrontendFiles(directory=site), deadline=0.02)
+    path = "/_expo/static/js/web/big.js"
+    scope: Scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "https",
+        "path": path,
+        "raw_path": path.encode(),
+        "root_path": "",
+        "query_string": b"",
+        "headers": [(b"host", b"app.test")],
+        "client": ("192.0.2.1", 1),
+        "server": ("app.test", 443),
+        "state": {},
+    }
+    received = 0
+    finished = False
+
+    async def receive() -> Message:
+        await asyncio.sleep(3600)
+        return {"type": "http.disconnect"}
+
+    async def send(message: Message) -> None:
+        nonlocal received, finished
+        if message["type"] == "http.response.body":
+            received += len(message.get("body", b""))
+            finished = not message.get("more_body", False)
+            await asyncio.sleep(0.01)  # A slow client applying backpressure.
+
+    await boundary(scope, receive, send)
+    assert (received, finished) == (size, True)

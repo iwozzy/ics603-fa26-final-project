@@ -11,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from lumiere.adapters.inbound.http.frontend import is_reserved_path
 from lumiere.domain.errors import (
     FollowingFailed,
     SearchFailed,
@@ -140,7 +141,11 @@ class FailureBoundary:
         self.photo_search_deadline = photo_search_deadline
         self._operations: set[asyncio.Task[None]] = set()
 
-    def _deadline_for(self, scope: Scope) -> float:
+    def _deadline_for(self, scope: Scope) -> float | None:
+        # Web app files stream to the client at its own pace; an API deadline
+        # would cut a large bundle short on a slow connection.
+        if not is_reserved_path(scope["path"]):
+            return None
         if scope["path"] != MOVIE_SEARCH_PATH:
             return self.deadline
         # Parse as Starlette does and judge the value FastAPI binds (the last one).

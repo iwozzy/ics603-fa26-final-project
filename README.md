@@ -41,6 +41,7 @@ Operator steps (one-time setup):
 1. In the Cloud Run console, create the service with continuous deployment from GitHub: branch `^main$`, build type Dockerfile, source location `/Dockerfile.production`, container port `8000`, and **Require authentication** at first. Cloud Build produces a `linux/amd64` image.
 2. Set the environment variables listed in `compose.yaml`'s `backend` service. Put the database URL, TMDB token, IP hash key and AI gateway key in Secret Manager and reference them as secrets. Set `LUMIERE_TRUSTED_PROXY_CIDRS='["169.254.0.0/16"]'`, the range Google's front end is expected to connect from. Do not set `LUMIERE_SITE_ADDRESS`, because there is no Caddy. The runtime does not need `LUMIERE_MIGRATION_DATABASE_URL`.
 3. Set maximum instances to `1`. Quotas and the guest cache are per process; see "Run one backend process/replica" below.
+   Choose instance-based billing ("CPU always allocated"). The backend keeps working after a response is sent: it hydrates filmographies after a follow, writes usage counts and stores people summaries. Request-based billing throttles the CPU between requests, so that work would stall until the next request arrives, and unflushed usage would be more likely to be lost when the instance scales to zero. Instance-based billing costs more per idle minute; minimum instances can stay at `0`.
 4. Add a startup probe: HTTP `GET /health/ready` on port `8000`.
 5. Verify on the private revision before anyone else can reach it:
    - the proxy peer the backend sees is inside `169.254.0.0/16`;

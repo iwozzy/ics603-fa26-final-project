@@ -15,6 +15,12 @@ ASSET_ROOTS = frozenset({"_expo", "assets"})
 RESERVED_PREFIXES = ("/api", "/health")
 
 
+def is_reserved_path(path: str) -> bool:
+    return any(
+        path == prefix or path.startswith(prefix + "/") for prefix in RESERVED_PREFIXES
+    )
+
+
 def _is_navigation(path: str) -> bool:
     parts = PurePosixPath(path).parts
     if parts and parts[0] in ASSET_ROOTS:
@@ -44,10 +50,8 @@ class FrontendMount(Mount):
 
     @override
     def matches(self, scope: Scope) -> tuple[Match, Scope]:
-        path = scope["path"]
-        for prefix in RESERVED_PREFIXES:
-            if path == prefix or path.startswith(prefix + "/"):
-                return Match.NONE, {}
+        if is_reserved_path(scope["path"]):
+            return Match.NONE, {}
         return super().matches(scope)
 
 
