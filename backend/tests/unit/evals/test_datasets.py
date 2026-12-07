@@ -39,7 +39,7 @@ def test_native_fixture_matches_reference() -> None:
         ("movie_search_notes_mix", "search-note-1"),
         ("movie_search_notes_2026", "summer"),
         ("movie_search_notes_misspelled", "search-note-1"),
-        ("movies_search_photos_mix", "search-photo-1"),
+        ("movies_search_photos_mix", "search-photo-1-dvd-synthetic"),
     ],
 )
 def test_dataset_loading_ignores_cwd(
@@ -218,9 +218,9 @@ def test_native_dataset_rejects_malformed_image_inputs(
 
 def test_photo_fixture_matches_reference() -> None:
     dataset = harness.load_dataset("movies_search_photos_mix")
-    assert len(dataset.cases) == 1
+    assert len(dataset.cases) == 10
     case = dataset.cases[0]
-    assert case.name == "search-photo-1"
+    assert case.name == "search-photo-1-dvd-synthetic"
     assert case.inputs == ImageInput(
         image="movie-title-photo-extraction/search-photo-1-input.png"
     )

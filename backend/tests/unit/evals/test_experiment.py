@@ -46,6 +46,8 @@ def test_variant_declarations_are_valid(experiment: ModuleType) -> None:
         assert [variant.model for variant in experiment.VARIANTS] == [
             "openai-chat:gpt-4.1-nano",
             "openai-chat:claude-haiku-5.5",
+            "openai-chat:qwen-3.8-27b",
+            "openai-chat:gpt-6-luna",
         ]
         assert all(variant.output_mode == "prompted" for variant in experiment.VARIANTS)
         assert all(
@@ -91,7 +93,7 @@ async def test_main_exit_policy(
     )
     assert controls["repeat"] == 3
     assert controls["max_concurrency"] == 10
-    assert controls["case_timeout"] == 60.0
+    assert controls["case_timeout"] == (30.0 if photo else 60.0)
 
 
 async def test_top_level_error_propagates(
