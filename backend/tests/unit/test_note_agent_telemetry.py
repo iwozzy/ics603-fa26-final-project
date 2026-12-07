@@ -1,3 +1,4 @@
+import base64
 import json
 from collections.abc import Iterator
 from pathlib import Path
@@ -13,9 +14,10 @@ from opentelemetry.trace import StatusCode
 
 import lumiere.observability as telemetry
 from lumiere.adapters.outbound.clients.llm_titles import build_movie_title_extractor
-from lumiere.application.use_cases.search_movie_note import SearchMovieNote
+from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
 from lumiere.domain.access import GuestContext
 from lumiere.domain.errors import SearchFailed
+from lumiere.domain.movie_photo import MoviePhoto
 from tests.fakes.gate import AdmittingGate
 from tests.fakes.movie_search import FakeMovieCatalog, FakeMoviesQueue
 from tests.fakes.search import FakeAdmission, FakeClock
@@ -80,13 +82,14 @@ async def test_native_agent_and_model_spans_are_nested_and_content_free(
 
     extractor = build_movie_title_extractor(
         "openai-chat:test-model",
+        "openai-chat:test-photo-model",
         "http://gateway.test/v1",
         "synthetic",
         http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(handler)),
     )
     admission = FakeAdmission()
-    search = telemetry.ObservedMovieNoteSearch(
-        SearchMovieNote(
+    search = telemetry.ObservedMovieExtractSearch(
+        SearchMovieExtract(
             extractor,
             admission,
             FakeClock(),
@@ -143,6 +146,78 @@ async def test_native_agent_and_model_spans_are_nested_and_content_free(
     )
     assert "SENTINEL" not in serialized
     assert all("model_request_parameters" not in (s.attributes or {}) for s in native)
+
+
+async def test_photo_agent_spans_are_content_free(
+    exporter: InMemorySpanExporter,
+) -> None:
+    telemetry.configure_observability(True)
+    image = b"\xff\xd8\xff\xe0SENTINEL_IMAGE_BYTES" + bytes(range(64))
+    encoded = base64.b64encode(image).decode()
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        assert encoded in request.content.decode()
+        return httpx2.Response(
+            200,
+            json={
+                "id": "synthetic",
+                "object": "chat.completion",
+                "created": 0,
+                "model": "test-photo-model",
+                "choices": [
+                    {
+                        "index": 0,
+                        "finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": '{"response": ["SENTINEL_PHOTO_TITLE"]}',
+                        },
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 1,
+                    "completion_tokens": 1,
+                    "total_tokens": 2,
+                },
+            },
+        )
+
+    extractor = build_movie_title_extractor(
+        "openai-chat:test-model",
+        "openai-chat:test-photo-model",
+        "http://gateway.test/v1",
+        "synthetic",
+        http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(handler)),
+    )
+    try:
+        with telemetry.safe_span("movies.search_photo"):
+            assert await extractor.extract_titles_from_photo(
+                MoviePhoto(image, "image/jpeg")
+            ) == ("SENTINEL_PHOTO_TITLE",)
+    finally:
+        await extractor.aclose()
+    spans = exporter.get_finished_spans()
+    native = [
+        s
+        for s in spans
+        if s.instrumentation_scope and s.instrumentation_scope.name == "pydantic-ai"
+    ]
+    assert native, "photo agent spans were not exported"
+    serialized = json.dumps(
+        [
+            {
+                "attributes": {k: str(v) for k, v in (s.attributes or {}).items()},
+                "status": s.status.description,
+                "events": [
+                    {k: str(v) for k, v in (e.attributes or {}).items()}
+                    for e in s.events
+                ],
+            }
+            for s in spans
+        ]
+    )
+    assert "SENTINEL" not in serialized
+    assert encoded[:40] not in serialized
 
 
 @pytest.mark.parametrize("mode", ["disabled", "no_export", "instrumentation_error"])

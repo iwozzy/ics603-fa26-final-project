@@ -109,11 +109,36 @@ def test_openapi_movie_contract(api: Api) -> None:
     assert "release_year" not in candidate["properties"]
 
 
+def test_openapi_photo_search_contract(api: Api) -> None:
+    document = create_app(api.services).openapi()
+    operation = document["paths"]["/api/v1/movies/search"]["post"]
+    assert operation["operationId"] == "searchMoviesByPhoto"
+    assert set(operation["responses"]) == {"200", "413", "500"}
+    assert operation["requestBody"]["required"] is True
+    content = operation["requestBody"]["content"]
+    assert set(content) == {"multipart/form-data"}
+    ref = content["multipart/form-data"]["schema"]["$ref"].rsplit("/", 1)[1]
+    form = document["components"]["schemas"][ref]
+    assert form["required"] == ["image"]
+    image = form["properties"]["image"]
+    assert image["type"] == "string"
+    assert image.get("format") == "binary" or image.get("contentMediaType") == (
+        "application/octet-stream"
+    )
+    response = document["components"]["schemas"]["SearchMoviesResponse"]
+    assert "query" not in response.get("required", [])
+
+
 def test_movie_search_contract_has_catalog_rows_and_optional_titles(api: Api) -> None:
     schemas = create_app(api.services).openapi()["components"]["schemas"]
     response = schemas["SearchMoviesResponse"]
     assert response["properties"]["movies"]["maxItems"] == 7
-    assert response["properties"]["query"]["maxLength"] == 2000
+    [query] = [
+        branch
+        for branch in response["properties"]["query"]["anyOf"]
+        if branch.get("type") == "string"
+    ]
+    assert query["maxLength"] == 2000
     assert "extracted_titles" not in response["required"]
     [titles] = [
         branch

@@ -5,6 +5,16 @@ export type ClientOptions = {
 };
 
 /**
+ * Body_searchMoviesByPhoto
+ */
+export type BodySearchMoviesByPhoto = {
+    /**
+     * Image
+     */
+    image: Blob | File;
+};
+
+/**
  * CatalogProvider
  */
 export type CatalogProvider = 'tmdb';
@@ -173,7 +183,7 @@ export type SearchMoviesResponse = {
     /**
      * Query
      */
-    query: string;
+    query?: string | null;
 };
 
 /**
@@ -408,6 +418,33 @@ export type SearchMoviesResponses = {
 };
 
 export type SearchMoviesResponse2 = SearchMoviesResponses[keyof SearchMoviesResponses];
+
+export type SearchMoviesByPhotoData = {
+    body: BodySearchMoviesByPhoto;
+    path?: never;
+    query?: never;
+    url: '/api/v1/movies/search';
+};
+
+export type SearchMoviesByPhotoErrors = {
+    /**
+     * Image too large
+     */
+    413: unknown;
+    /**
+     * Search failed
+     */
+    500: unknown;
+};
+
+export type SearchMoviesByPhotoResponses = {
+    /**
+     * Successful Response
+     */
+    200: SearchMoviesResponse;
+};
+
+export type SearchMoviesByPhotoResponse = SearchMoviesByPhotoResponses[keyof SearchMoviesByPhotoResponses];
 
 export type SearchPeopleData = {
     body?: never;

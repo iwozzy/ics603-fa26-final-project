@@ -34,3 +34,12 @@ test('accepts note queries up to 2000 code points and seven rows', () => {
   expect(mapMovieSearchResult({ query: '😀'.repeat(2000), movies: Array(7).fill(movie) }).movies).toHaveLength(7);
   expect(() => mapMovieSearchResult({ query: '😀'.repeat(2001), movies: [] })).toThrow();
 });
+test('photo response without query maps to an undefined query', () => {
+  const result = mapMovieSearchResult({ movies: [row(1)], extracted_titles: ['About Time'] });
+  expect(result.query).toBeUndefined();
+  expect('query' in result).toBe(false);
+  expect(result.movies).toEqual([expect.objectContaining({ providerId: 1 })]);
+});
+test.each([' Title', 'Title ', ''])('a present query must still be normalized (%j)', query => {
+  expect(() => mapMovieSearchResult({ query, movies: [] })).toThrow();
+});

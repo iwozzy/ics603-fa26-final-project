@@ -24,6 +24,7 @@ def configured_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LUMIERE_TMDB_ACCESS_TOKEN", "synthetic-test-only")
     monkeypatch.setenv("LUMIERE_IP_HASH_KEY", "synthetic-test-only")
     monkeypatch.setenv("LUMIERE_AI_LLM_MODEL", "openai-chat:gpt-4.1-nano")
+    monkeypatch.setenv("LUMIERE_AI_LLM_PHOTO_MODEL", "openai-chat:gpt-4.1-mini")
     monkeypatch.setenv("LUMIERE_AI_GATEWAY_BASE_URL", "http://gateway.test/v1")
     monkeypatch.setenv("LUMIERE_AI_GATEWAY_API_KEY", "synthetic-test-only")
     for name in (
@@ -170,3 +171,27 @@ def test_invalid_ai_settings_are_rejected(
     with pytest.raises(ValidationError) as error:
         Settings()
     assert "gpt-4.1-nano" not in str(error.value)
+
+
+@pytest.mark.usefixtures("configured_environment")
+def test_photo_model_parses() -> None:
+    assert Settings().ai_llm_photo_model == "openai-chat:gpt-4.1-mini"
+
+
+@pytest.mark.usefixtures("configured_environment")
+def test_photo_model_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("LUMIERE_AI_LLM_PHOTO_MODEL")
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+@pytest.mark.usefixtures("configured_environment")
+@pytest.mark.parametrize(
+    "value", ["gpt-4o", "openai:gpt-4o", "openai-chat:", "openai-chat:  "]
+)
+def test_photo_model_must_be_openai_chat(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("LUMIERE_AI_LLM_PHOTO_MODEL", value)
+    with pytest.raises(ValidationError):
+        Settings()

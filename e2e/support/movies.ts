@@ -12,6 +12,13 @@ export async function controlMovies(request: APIRequestContext, movieScenarios =
   await request.post(fixtureUrl + '/__control', { data: { movieScenarios, llm } });
 }
 
+/** Picks a photo through the browser's file chooser behind **Attach image**; the chip appears once the picker has read the file. */
+export async function attachPhoto(page: Page, file: string | { name: string; mimeType: string; buffer: Buffer }) {
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Attach image' }).click();
+  await (await chooser).setFiles(file);
+}
+
 export async function openMovies(page: Page) {
   await page.goto('/'); await page.getByRole('tab', { name: 'Movies' }).click();
 }

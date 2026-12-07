@@ -4,10 +4,17 @@ version = "0.1.0"
 description = "A web app that helps people discover movies from their favorite actors, directors and creative team."
 requires-python = ">=3.13"
 dependencies = [
-    "fastapi>=0.120", "uvicorn>=0.38", "httpx[http2]>=0.28",
-    "pydantic>=2.12", "pydantic-settings>=2.11", "sqlalchemy[asyncio]>=2.0",
-    "psycopg[binary]>=3.2", "alembic>=1.17", "logfire>=4.0",
+    "fastapi>=0.120",
+    "uvicorn>=0.38",
+    "httpx[http2]>=0.28",
+    "pydantic>=2.12",
+    "pydantic-settings>=2.11",
+    "sqlalchemy[asyncio]>=2.0",
+    "psycopg[binary]>=3.2",
+    "alembic>=1.17",
+    "logfire>=4.0",
     "pydantic-ai-slim[openai]>=2.77.0",
+    "python-multipart>=0.0.34",
 ]
 
 [dependency-groups]

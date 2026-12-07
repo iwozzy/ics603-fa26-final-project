@@ -28,7 +28,7 @@ from lumiere.application.ports.people import PeopleWriteEvent
 from lumiere.application.ports.persistence import WriteEvent, WriteObservation
 from lumiere.application.ports.profile import GetProfilePort
 from lumiere.application.ports.search import (
-    MovieNoteSearch,
+    MovieExtractSearch,
     MoviesSearch,
     PeopleSearch,
 )
@@ -49,7 +49,8 @@ from lumiere.domain.errors import (
 )
 from lumiere.domain.filmography import PersonFilmography
 from lumiere.domain.following import FollowingSnapshot, PersonIdentity
-from lumiere.domain.movie_note import SearchMovieNoteResult
+from lumiere.domain.movie_note import SearchMovieExtractResult
+from lumiere.domain.movie_photo import MoviePhoto
 from lumiere.domain.movie_search import SearchMoviesResult
 from lumiere.domain.people import SearchPeopleResult
 from lumiere.domain.profile import ProfileSnapshot
@@ -71,6 +72,9 @@ _ALLOWED = {
     "in_flight",
     "attempt",
     "duration_ms",
+    "upload_ms",
+    "image_bytes",
+    "image_format",
 }
 _CATEGORIES = {
     "invalid_query",
@@ -89,6 +93,7 @@ _CATEGORIES = {
     "origin",
     "missing_movie",
     "watchlist_limit",
+    "payload_too_large",
 } | TIMELINE_FAILURE_CATEGORIES
 
 _HYDRATION_PROVIDER_CATEGORIES = {
@@ -230,18 +235,23 @@ class ObservedMoviesSearch:
                 raise
 
 
-class ObservedMovieNoteSearch:
-    """Boundary span for pasted-note search; never records the note or titles."""
+class ObservedMovieExtractSearch:
+    """Boundary span for note and photo search; never records inputs or titles."""
 
-    def __init__(self, inner: MovieNoteSearch) -> None:
+    def __init__(self, inner: MovieExtractSearch) -> None:
         self.inner = inner
 
     async def execute(
-        self, raw_query: str, context: GuestContext
-    ) -> SearchMovieNoteResult:
-        with safe_span("movies.search_note") as attributes:
+        self, source: str | MoviePhoto, context: GuestContext
+    ) -> SearchMovieExtractResult:
+        name = (
+            "movies.search_photo"
+            if isinstance(source, MoviePhoto)
+            else "movies.search_note"
+        )
+        with safe_span(name) as attributes:
             try:
-                result = await self.inner.execute(raw_query, context)
+                result = await self.inner.execute(source, context)
                 attributes.update(
                     selected_count=len(result.movies),
                     extracted_count=len(result.extracted_titles),
@@ -264,7 +274,7 @@ def observe_services(services: HttpServices) -> HttpServices:
         services,
         search_people=ObservedSearch(services.search_people),
         search_movies=ObservedMoviesSearch(services.search_movies),
-        search_movie_note=ObservedMovieNoteSearch(services.search_movie_note),
+        search_movie_extract=ObservedMovieExtractSearch(services.search_movie_extract),
         list_following=ObservedListFollowing(services.list_following),
         follow_person=ObservedFollowPerson(services.follow_person),
         unfollow_person=ObservedUnfollowPerson(services.unfollow_person),
@@ -274,6 +284,21 @@ def observe_services(services: HttpServices) -> HttpServices:
         set_movie_seen=ObservedSetMovieSeen(services.set_movie_seen),
         get_profile=ObservedGetProfile(services.get_profile),
     )
+
+
+# Photo upload facts the boundary and route leave on the request state.
+_IMAGE_FORMATS = {"jpeg", "png", "webp", "heic", "unsupported"}
+
+
+def _upload_attributes(state: dict[str, Any]) -> dict[str, str | int]:
+    attributes: dict[str, str | int] = {
+        key: state[key]
+        for key in ("upload_ms", "image_bytes")
+        if isinstance(state.get(key), int)
+    }
+    if state.get("image_format") in _IMAGE_FORMATS:
+        attributes["image_format"] = state["image_format"]
+    return attributes
 
 
 class HttpTelemetry:
@@ -291,6 +316,8 @@ class HttpTelemetry:
             "/api/v1/timeline": "http.timeline.list",
             "/api/v1/profile": "http.profile.get",
         }.get(scope["path"], "http.other")
+        if scope["path"] == "/api/v1/movies/search" and scope["method"] == "POST":
+            name = "http.movies.search_photo"
         if scope["path"] == "/api/v1/following":
             name = {
                 "GET": "http.following.list",
@@ -312,7 +339,9 @@ class HttpTelemetry:
                 await send(message)
 
             await self.app(scope, receive, sanitized_send)
-            category = scope.get("state", {}).get("failure_category")
+            state = scope.get("state", {})
+            attributes.update(_upload_attributes(state))
+            category = state.get("failure_category")
             if category:
                 attributes["failure_category"] = (
                     category if category in _CATEGORIES else "internal"

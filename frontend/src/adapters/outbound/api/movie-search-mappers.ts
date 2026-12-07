@@ -4,9 +4,10 @@ import { normalizeMovieQuery } from '../../../domain/search';
 import { zSearchMoviesResponse } from './generated/zod.gen';
 
 // OpenAPI counts code points, while Zod's string length counts UTF-16 units.
+// Photo responses omit query.
 const responseSchema = zSearchMoviesResponse.extend({ query: z.string().refine(value => {
   try { return normalizeMovieQuery(value) === value; } catch { return false; }
-}) });
+}).optional() });
 type MovieRow = z.infer<typeof responseSchema>['movies'][number];
 function mapMovie(movie: MovieRow): MovieSearchCandidate {
   return {
@@ -17,5 +18,6 @@ function mapMovie(movie: MovieRow): MovieSearchCandidate {
 // extracted_titles is accepted by the schema but not used by the app yet.
 export function mapMovieSearchResult(value: unknown): MovieSearchResult {
   const dto = responseSchema.parse(value);
-  return { query: dto.query, movies: dto.movies.map(mapMovie) };
+  const movies = dto.movies.map(mapMovie);
+  return dto.query === undefined ? { movies } : { query: dto.query, movies };
 }

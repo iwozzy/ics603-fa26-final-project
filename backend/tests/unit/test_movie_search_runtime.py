@@ -29,6 +29,7 @@ async def test_movie_runtime_shares_admission_and_client() -> None:
         tmdb_access_token=SecretStr("synthetic"),
         ip_hash_key=SecretStr("synthetic"),
         ai_llm_model="openai-chat:synthetic-model",
+        ai_llm_photo_model="openai-chat:synthetic-photo-model",
         ai_gateway_base_url="http://gateway.test/v1",
         ai_gateway_api_key=SecretStr("synthetic"),
         **{name: 100 for name in UsagePolicy.__dataclass_fields__},
@@ -51,8 +52,8 @@ async def test_note_search_runtime_shares_admission_and_closes_extractor() -> No
     from lumiere.adapters.outbound.clients.llm_titles import (
         PydanticAIMovieTitleExtractor,
     )
-    from lumiere.application.use_cases.search_movie_note import SearchMovieNote
-    from lumiere.observability import ObservedMovieNoteSearch
+    from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
+    from lumiere.observability import ObservedMovieExtractSearch
 
     settings = Settings.model_construct(
         _fields_set=None,
@@ -60,6 +61,7 @@ async def test_note_search_runtime_shares_admission_and_closes_extractor() -> No
         tmdb_access_token=SecretStr("synthetic"),
         ip_hash_key=SecretStr("synthetic"),
         ai_llm_model="openai-chat:synthetic-model",
+        ai_llm_photo_model="openai-chat:synthetic-photo-model",
         ai_gateway_base_url="http://gateway.test/v1",
         ai_gateway_api_key=SecretStr("synthetic"),
         **{name: 100 for name in UsagePolicy.__dataclass_fields__},
@@ -68,10 +70,10 @@ async def test_note_search_runtime_shares_admission_and_closes_extractor() -> No
     extractor = container.title_extractor
     try:
         assert isinstance(extractor, PydanticAIMovieTitleExtractor)
-        observed = container.services.search_movie_note
-        assert isinstance(observed, ObservedMovieNoteSearch)
+        observed = container.services.search_movie_extract
+        assert isinstance(observed, ObservedMovieExtractSearch)
         note = observed.inner
-        assert isinstance(note, SearchMovieNote)
+        assert isinstance(note, SearchMovieExtract)
         assert note.extractor is extractor
         assert note.admission is container.admission
         movies = container.services.search_movies.inner  # type: ignore[attr-defined]

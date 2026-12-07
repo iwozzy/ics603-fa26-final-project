@@ -1,4 +1,5 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { DeferredMovieRepository, movieResult } from '../../../test-utils/fakes/movie-search';
 import { renderMovieSearch } from '../../../test-utils/renderMovieSearch';
 import SearchMoviesScreen from './SearchMoviesScreen';
@@ -8,7 +9,11 @@ test('movie copy, explicit submission, composition and loading action', async ()
   await renderMovieSearch(<SearchMoviesScreen />, repository);
   expect(screen.getByText('Example searches:')).toBeTruthy();
   expect(screen.getByText('Type a movie title')).toBeTruthy();
-  expect(screen.queryByText(/Add|Seen|Attach photo|movie list note|Play|Details/)).toBeNull();
+  expect(screen.getByText('Paste your movie list note')).toBeTruthy();
+  expect(screen.getByText('Attach a photo or screenshot of your movie collection')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Attach image' })).toBeTruthy();
+  expect(screen.queryByLabelText('Attached image')).toBeNull();
+  expect(screen.queryByText(/Add|Seen|Play|Details/)).toBeNull();
   const input = screen.getByLabelText('Search movies');
   expect(input.props.placeholder).toBe('Search for movie titles');
   await fireEvent.changeText(input, 'A');
@@ -41,3 +46,130 @@ test.each(['empty', 'error'])('movie %s is silent and blank', async kind => {
 });
 
 jest.mock('expo-router', () => ({ useFocusEffect: (effect: () => void) => { const React = jest.requireActual<typeof import('react')>('react'); React.useEffect(effect, [effect]); } }));
+
+jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
+const launch = ImagePicker.launchImageLibraryAsync as jest.Mock;
+const jpegFile = () => new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], 'a.jpg', { type: 'image/jpeg' });
+
+async function renderWithChip(repository = new DeferredMovieRepository()) {
+  await renderMovieSearch(<SearchMoviesScreen />, repository);
+  launch.mockResolvedValueOnce({ canceled: false, assets: [{ file: jpegFile() }] });
+  await fireEvent.press(screen.getByRole('button', { name: 'Attach image' }));
+  return { repository, input: screen.getByLabelText('Search movies') };
+}
+const key = (input: ReturnType<typeof screen.getByLabelText>, name: string) => fireEvent(input, 'keyPress', { nativeEvent: { key: name } });
+const caret = (input: ReturnType<typeof screen.getByLabelText>, start: number, end = start) => fireEvent(input, 'selectionChange', { nativeEvent: { selection: { start, end } } });
+
+beforeEach(() => { launch.mockReset(); });
+
+test('attach image picks one image and shows chip', async () => {
+  const repository = new DeferredMovieRepository();
+  await renderMovieSearch(<SearchMoviesScreen />, repository);
+  const input = screen.getByLabelText('Search movies');
+  await fireEvent.changeText(input, 'typed');
+  launch.mockResolvedValueOnce({ canceled: false, assets: [{ file: jpegFile() }] });
+  await fireEvent.press(screen.getByRole('button', { name: 'Attach image' }));
+  expect(launch).toHaveBeenCalledWith({ mediaTypes: ['images'], allowsMultipleSelection: false });
+  expect(screen.getByLabelText('Attached image')).toBeTruthy();
+  expect(screen.getByLabelText('Search movies').props.value).toBe('');
+  expect(repository.calls).toHaveLength(0);
+  expect(repository.photoCalls).toHaveLength(0);
+});
+
+test('cancelled pick changes nothing', async () => {
+  await renderMovieSearch(<SearchMoviesScreen />, new DeferredMovieRepository());
+  await fireEvent.changeText(screen.getByLabelText('Search movies'), 'typed');
+  launch.mockResolvedValueOnce({ canceled: true, assets: null });
+  await fireEvent.press(screen.getByRole('button', { name: 'Attach image' }));
+  expect(screen.queryByLabelText('Attached image')).toBeNull();
+  expect(screen.getByLabelText('Search movies').props.value).toBe('typed');
+});
+
+test('backspace at start removes chip; backspace mid-text does not', async () => {
+  const { input } = await renderWithChip();
+  await fireEvent.changeText(input, 'abc');
+  await caret(input, 3);
+  await key(input, 'Backspace');
+  expect(screen.getByLabelText('Attached image')).toBeTruthy();
+  await caret(input, 0, 2);
+  await key(input, 'Backspace');
+  expect(screen.getByLabelText('Attached image')).toBeTruthy();
+  await caret(input, 0);
+  await key(input, 'Backspace');
+  expect(screen.queryByLabelText('Attached image')).toBeNull();
+  expect(screen.getByLabelText('Search movies').props.value).toBe('abc');
+});
+
+test('backspace in an empty composer removes chip', async () => {
+  const { input } = await renderWithChip();
+  await key(input, 'Backspace');
+  expect(screen.queryByLabelText('Attached image')).toBeNull();
+});
+
+test('delete removes chip only when empty', async () => {
+  const { input } = await renderWithChip();
+  await fireEvent.changeText(input, 'a');
+  await caret(input, 0);
+  await key(input, 'Delete');
+  expect(screen.getByLabelText('Attached image')).toBeTruthy();
+  await fireEvent.changeText(input, '');
+  expect(screen.getByLabelText('Attached image')).toBeTruthy();
+  await key(input, 'Delete');
+  expect(screen.queryByLabelText('Attached image')).toBeNull();
+});
+
+test('attach control hidden with results and returns after removing chip with empty composer', async () => {
+  const { repository, input } = await renderWithChip();
+  await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
+  expect(screen.getByRole('button', { name: 'Attach image' })).toBeTruthy();
+  await act(() => repository.photoCalls[0].resolve({ movies: movieResult('Whiplash').movies }));
+  expect(screen.getByText('Whiplash')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Attach image' })).toBeNull();
+  expect(screen.queryByText('Example searches:')).toBeNull();
+  await key(input, 'Backspace');
+  expect(screen.queryByLabelText('Attached image')).toBeNull();
+  expect(screen.queryByText('Whiplash')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Attach image' })).toBeTruthy();
+});
+
+test('submit with chip calls searchPhoto and shows the duplicate spinner', async () => {
+  const { repository, input } = await renderWithChip();
+  await fireEvent.changeText(input, 'Whiplash');
+  await fireEvent(input, 'submitEditing', { nativeEvent: {} });
+  expect(repository.calls).toHaveLength(0);
+  expect(repository.photoCalls).toHaveLength(1);
+  expect(repository.photoCalls[0].image).toBeInstanceOf(File);
+  expect(screen.getByRole('button', { name: 'Search' })).toBeDisabled();
+  launch.mockResolvedValueOnce({ canceled: false, assets: [{ file: jpegFile() }] });
+  await fireEvent.press(screen.getByRole('button', { name: 'Attach image' }));
+  expect(screen.getByRole('button', { name: 'Search' })).not.toBeDisabled();
+  expect(repository.photoCalls[0].signal.aborted).toBe(false);
+});
+
+test('backspace reads the live caret, not a stale tracked selection', async () => {
+  // RN Web reports selection only on the DOM select event, so typing leaves the tracked copy at 0.
+  const { input } = await renderWithChip();
+  await fireEvent.changeText(input, 'abc');
+  await fireEvent(input, 'keyPress', { nativeEvent: { key: 'Backspace' }, target: { selectionStart: 3, selectionEnd: 3 } });
+  expect(screen.getByLabelText('Attached image')).toBeTruthy();
+  await fireEvent(input, 'keyPress', { nativeEvent: { key: 'Backspace' }, target: { selectionStart: 0, selectionEnd: 0 } });
+  expect(screen.queryByLabelText('Attached image')).toBeNull();
+});
+
+test('a picker failure is treated like a cancel', async () => {
+  await renderMovieSearch(<SearchMoviesScreen />, new DeferredMovieRepository());
+  await fireEvent.changeText(screen.getByLabelText('Search movies'), 'typed');
+  const unhandled = jest.fn();
+  process.on('unhandledRejection', unhandled);
+  try {
+    launch.mockRejectedValueOnce(new Error('Unsupported file type'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Attach image' }));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(unhandled).not.toHaveBeenCalled();
+  } finally { process.off('unhandledRejection', unhandled); }
+  expect(screen.queryByLabelText('Attached image')).toBeNull();
+  expect(screen.getByLabelText('Search movies').props.value).toBe('typed');
+  launch.mockResolvedValueOnce({ canceled: false, assets: [{ file: jpegFile() }] });
+  await fireEvent.press(screen.getByRole('button', { name: 'Attach image' }));
+  expect(screen.getByLabelText('Attached image')).toBeTruthy();
+});

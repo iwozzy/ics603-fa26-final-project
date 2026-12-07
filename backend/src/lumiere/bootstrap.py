@@ -51,7 +51,7 @@ from lumiere.application.use_cases.following import (
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.list_timeline import ListTimeline
 from lumiere.application.use_cases.profile import GetProfile
-from lumiere.application.use_cases.search_movie_note import SearchMovieNote
+from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
@@ -233,6 +233,7 @@ def build_container(settings: Settings) -> AppContainer:
     )
     title_extractor = build_movie_title_extractor(
         settings.ai_llm_model,
+        settings.ai_llm_photo_model,
         settings.ai_gateway_base_url,
         settings.ai_gateway_api_key.get_secret_value(),
     )
@@ -244,7 +245,7 @@ def build_container(settings: Settings) -> AppContainer:
         ready,
         search_cache_max_age_seconds=settings.search_cache_max_age_seconds,
         search_movies=SearchMovies(movie_catalog, dispatch, movies_writer),
-        search_movie_note=SearchMovieNote(
+        search_movie_extract=SearchMovieExtract(
             title_extractor, admission, clock, movie_catalog, dispatch, movies_writer
         ),
         list_following=ListFollowing(following_uows),

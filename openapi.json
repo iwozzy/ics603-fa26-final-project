@@ -1,6 +1,20 @@
 {
   "components": {
     "schemas": {
+      "Body_searchMoviesByPhoto": {
+        "properties": {
+          "image": {
+            "contentMediaType": "application/octet-stream",
+            "title": "Image",
+            "type": "string"
+          }
+        },
+        "required": [
+          "image"
+        ],
+        "title": "Body_searchMoviesByPhoto",
+        "type": "object"
+      },
       "CatalogProvider": {
         "enum": [
           "tmdb"
@@ -327,14 +341,20 @@
             "type": "array"
           },
           "query": {
-            "maxLength": 2000,
-            "minLength": 1,
-            "title": "Query",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query"
           }
         },
         "required": [
-          "query",
           "movies"
         ],
         "title": "SearchMoviesResponse",
@@ -703,6 +723,38 @@
           }
         },
         "summary": "Search"
+      },
+      "post": {
+        "operationId": "searchMoviesByPhoto",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_searchMoviesByPhoto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchMoviesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "413": {
+            "description": "Image too large"
+          },
+          "500": {
+            "description": "Search failed"
+          }
+        },
+        "summary": "Search Photo"
       }
     },
     "/api/v1/people/search": {

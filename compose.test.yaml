@@ -40,6 +40,7 @@ services:
       LUMIERE_IP_HASH_KEY: synthetic-test-only
       LUMIERE_TMDB_BASE_URL: http://tmdb:9000
       LUMIERE_AI_LLM_MODEL: openai-chat:fixture-model
+      LUMIERE_AI_LLM_PHOTO_MODEL: openai-chat:fixture-photo-model
       LUMIERE_AI_GATEWAY_BASE_URL: http://tmdb:9000/v1
       LUMIERE_AI_GATEWAY_API_KEY: synthetic-test-only
       LUMIERE_SEARCH_CACHE_MAX_AGE_SECONDS: ${LUMIERE_TEST_SEARCH_CACHE_MAX_AGE_SECONDS:-300}

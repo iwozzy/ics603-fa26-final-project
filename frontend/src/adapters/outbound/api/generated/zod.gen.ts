@@ -3,6 +3,13 @@
 import * as z from 'zod';
 
 /**
+ * Body_searchMoviesByPhoto
+ */
+export const zBodySearchMoviesByPhoto = z.object({
+    image: z.string()
+});
+
+/**
  * CatalogProvider
  */
 export const zCatalogProvider = z.enum(['tmdb']);
@@ -81,7 +88,7 @@ export const zSaveMovieRequest = z.object({
 export const zSearchMoviesResponse = z.object({
     extracted_titles: z.array(z.string().min(1).regex(/[^\s﻿]/)).max(20).nullish(),
     movies: z.array(zMovieSearchCandidateResponse).max(7),
-    query: z.string().min(1).max(2000)
+    query: z.string().min(1).max(2000).nullish()
 });
 
 /**

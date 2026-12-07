@@ -7,6 +7,7 @@ import logfire
 import pytest
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from starlette.types import Receive, Scope, Send
 
 from lumiere.adapters.inbound.http.deps import HttpServices
 from lumiere.adapters.outbound.clients.tmdb_people.client import TMDBPeopleCatalog
@@ -17,7 +18,7 @@ from lumiere.application.use_cases.following import (
 )
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.profile import GetProfile
-from lumiere.application.use_cases.search_movie_note import SearchMovieNote
+from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.watchlist import RemoveMovie, SaveMovie, SetMovieSeen
@@ -113,7 +114,7 @@ async def test_sanitized_correlated_boundary_spans(
                 AdmittingGate(admission, FakeClock()),
                 FakeMoviesQueue(),
             ),
-            search_movie_note=SearchMovieNote(
+            search_movie_extract=SearchMovieExtract(
                 FakeTitleExtractor(),
                 FakeAdmission(),
                 FakeClock(),
@@ -640,6 +641,55 @@ async def test_watchlist_and_profile_spans_sanitize_identity_and_errors(
         telemetry.configure_observability(False)
 
 
+async def test_http_span_records_photo_attributes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import lumiere.observability as telemetry
+
+    exporter = InMemorySpanExporter()
+    logfire.configure(
+        send_to_logfire=False,
+        console=False,
+        inspect_arguments=False,
+        additional_span_processors=[SimpleSpanProcessor(exporter)],
+    )
+    monkeypatch.setattr(telemetry, "_configure_export", lambda: True)
+    telemetry.configure_observability(True)
+
+    async def stub(scope: Scope, receive: Receive, send: Send) -> None:
+        state = scope.setdefault("state", {})
+        state.update(
+            upload_ms=120,
+            image_bytes=4096,
+            image_format="jpeg",
+            failure_category="payload_too_large",
+            filename="SENTINEL_NAME.jpg",
+        )
+        await send({"type": "http.response.start", "status": 413, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    try:
+        async with httpx.AsyncClient(
+            base_url="https://app.test",
+            transport=httpx.ASGITransport(app=telemetry.HttpTelemetry(stub)),
+        ) as client:
+            await client.post("/api/v1/movies/search", files={"image": b"x"})
+            await client.get("/api/v1/movies/search", params={"query": "x"})
+        spans = {
+            s.name: dict(s.attributes or {}) for s in exporter.get_finished_spans()
+        }
+        photo = spans["http.movies.search_photo"]
+        assert photo["upload_ms"] == 120
+        assert photo["image_bytes"] == 4096
+        assert photo["image_format"] == "jpeg"
+        assert photo["failure_category"] == "payload_too_large"
+        assert "filename" not in photo
+        assert "SENTINEL" not in json.dumps(spans, default=str)
+        assert "http.movies.search" in spans
+    finally:
+        telemetry.configure_observability(False)
+
+
 async def test_http_spans_name_watchlist_and_profile(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -668,7 +718,7 @@ async def test_http_spans_name_watchlist_and_profile(
         search_movies=SearchMovies(
             FakeMovieCatalog(), AdmittingGate(admission, FakeClock()), FakeMoviesQueue()
         ),
-        search_movie_note=SearchMovieNote(
+        search_movie_extract=SearchMovieExtract(
             FakeTitleExtractor(),
             FakeAdmission(),
             FakeClock(),
@@ -754,7 +804,7 @@ async def test_note_search_span_has_only_allowlisted_attributes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import lumiere.observability as telemetry
-    from lumiere.application.use_cases.search_movie_note import SearchMovieNote
+    from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
     from tests.fakes.movie_note import FakeTitleExtractor
 
     exporter = InMemorySpanExporter()
@@ -774,8 +824,8 @@ async def test_note_search_span_has_only_allowlisted_attributes(
     catalog = FakeMovieCatalog(
         pages={"Whiplash": (sample_movie(1, title="SENTINEL_MOVIE"),)}
     )
-    search = telemetry.ObservedMovieNoteSearch(
-        SearchMovieNote(
+    search = telemetry.ObservedMovieExtractSearch(
+        SearchMovieExtract(
             extractor,
             admission,
             FakeClock(),
@@ -808,12 +858,70 @@ async def test_note_search_span_has_only_allowlisted_attributes(
         assert sentinel not in serialized
 
 
-def test_observe_services_wraps_note_search() -> None:
+async def test_photo_search_span_name_and_counts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     import lumiere.observability as telemetry
-    from lumiere.application.use_cases.search_movie_note import SearchMovieNote
+    from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
+    from lumiere.domain.movie_photo import MoviePhoto
     from tests.fakes.movie_note import FakeTitleExtractor
 
-    note_search = SearchMovieNote(
+    exporter = InMemorySpanExporter()
+    logfire.configure(
+        send_to_logfire=False,
+        console=False,
+        inspect_arguments=False,
+        add_baggage_to_attributes=False,
+        additional_span_processors=[SimpleSpanProcessor(exporter)],
+    )
+    monkeypatch.setattr(telemetry, "_configure_export", lambda: True)
+    telemetry.configure_observability(True)
+    try:
+        photo = MoviePhoto(b"\xff\xd8\xffSENTINEL_IMAGE", "image/jpeg")
+        extractor = FakeTitleExtractor(("SENTINEL_TITLE", "Whiplash"))
+        admission = FakeAdmission()
+        catalog = FakeMovieCatalog(
+            pages={"Whiplash": (sample_movie(1, title="SENTINEL_MOVIE"),)}
+        )
+        search = telemetry.ObservedMovieExtractSearch(
+            SearchMovieExtract(
+                extractor,
+                admission,
+                FakeClock(),
+                catalog,
+                AdmittingGate(admission),
+                FakeMoviesQueue(),
+            )
+        )
+        await search.execute(photo, GuestContext(uuid4(), "SENTINEL_IP"))
+        extractor.error = RuntimeError("SENTINEL_EXCEPTION")
+        with pytest.raises(SearchFailed):
+            await search.execute(photo, GuestContext(uuid4(), "SENTINEL_IP"))
+        finished = exporter.get_finished_spans()
+        assert [s.name for s in finished if s.name.startswith("movies.")] == [
+            "movies.search_photo",
+            "movies.search_photo",
+        ]
+        attributes = [
+            dict(s.attributes or {})
+            for s in finished
+            if s.name == "movies.search_photo"
+        ]
+        assert attributes[0].get("selected_count") == 1
+        assert attributes[0].get("extracted_count") == 2
+        assert attributes[0].get("quota_outcome") == "admitted"
+        assert attributes[1].get("failure_category") == "provider"
+        assert "SENTINEL" not in json.dumps(attributes, default=str)
+    finally:
+        telemetry.configure_observability(False)
+
+
+def test_observe_services_wraps_note_search() -> None:
+    import lumiere.observability as telemetry
+    from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
+    from tests.fakes.movie_note import FakeTitleExtractor
+
+    note_search = SearchMovieExtract(
         FakeTitleExtractor(),
         FakeAdmission(),
         FakeClock(),
@@ -834,7 +942,7 @@ def test_observe_services_wraps_note_search() -> None:
             AdmittingGate(FakeAdmission(), FakeClock()),
             FakeMoviesQueue(),
         ),
-        search_movie_note=note_search,
+        search_movie_extract=note_search,
         list_following=ListFollowing(MemoryFollowing()),
         follow_person=FollowPerson(MemoryFollowing(), RecordingFilmographyQueue()),
         unfollow_person=UnfollowPerson(MemoryFollowing()),
@@ -844,6 +952,6 @@ def test_observe_services_wraps_note_search() -> None:
         set_movie_seen=SetMovieSeen(MemoryWatchlist()),
         get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())),
     )
-    observed = telemetry.observe_services(services).search_movie_note
-    assert isinstance(observed, telemetry.ObservedMovieNoteSearch)
+    observed = telemetry.observe_services(services).search_movie_extract
+    assert isinstance(observed, telemetry.ObservedMovieExtractSearch)
     assert observed.inner is note_search

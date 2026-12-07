@@ -1,13 +1,24 @@
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Request, Response
+from fastapi import APIRouter, File, Query, Request, Response, UploadFile
 
-from lumiere.adapters.inbound.http.context import COOKIE_NAME, quota_ip_key
+from lumiere.adapters.inbound.http.context import (
+    COOKIE_NAME,
+    check_origin,
+    quota_ip_key,
+)
 from lumiere.adapters.inbound.http.deps import HttpServices
 from lumiere.adapters.inbound.http.schemas.movies import (
     SearchMoviesResponse,
     note_response,
+)
+from lumiere.domain.errors import SearchFailed
+from lumiere.domain.movie_photo import (
+    MAX_PHOTO_BYTES,
+    MEDIA_TYPES,
+    MoviePhoto,
+    detect_image_format,
 )
 from lumiere.domain.movie_search import SearchMoviesResult
 from lumiere.domain.search import is_note_query, normalize_movie_query
@@ -37,7 +48,7 @@ def movies_router(services: HttpServices) -> APIRouter:
         # Pasted notes go to title extraction and validation; typed titles search directly.
         cacheable = True
         if is_note_query(normalized):
-            note = await services.search_movie_note.execute(normalized, context)
+            note = await services.search_movie_extract.execute(normalized, context)
             # A transient drop-out must not pin a partial result in the browser cache.
             cacheable = note.complete
             result: SearchMoviesResult | SearchMoviesResponse = note_response(note)
@@ -49,5 +60,41 @@ def movies_router(services: HttpServices) -> APIRouter:
             else "no-store"
         )
         return result
+
+    @router.post(
+        "/api/v1/movies/search",
+        operation_id="searchMoviesByPhoto",
+        response_model=SearchMoviesResponse,
+        # Photo results leave query unset, so it is omitted.
+        response_model_exclude_unset=True,
+        responses={
+            413: {"description": "Image too large"},
+            500: {"description": "Search failed"},
+        },
+    )
+    async def search_photo(
+        request: Request, response: Response, image: Annotated[UploadFile, File()]
+    ) -> SearchMoviesResponse | Response:
+        check_origin(request, services)
+        context = await services.guests.resolve(
+            request.cookies.get(COOKIE_NAME),
+            quota_ip_key(request, services),
+            datetime.now(UTC),
+        )
+        data = await image.read(MAX_PHOTO_BYTES + 1)
+        request.state.image_bytes = len(data)
+        if len(data) > MAX_PHOTO_BYTES:
+            request.state.failure_category = "payload_too_large"
+            return Response(status_code=413, headers={"Cache-Control": "no-store"})
+        image_format = detect_image_format(data)
+        request.state.image_format = image_format or "unsupported"
+        if image_format is None:
+            raise SearchFailed("invalid_query")
+        result = await services.search_movie_extract.execute(
+            MoviePhoto(data, MEDIA_TYPES[image_format]), context
+        )
+        # Photo results are never cached by the browser.
+        response.headers["Cache-Control"] = "no-store"
+        return note_response(result)
 
     return router

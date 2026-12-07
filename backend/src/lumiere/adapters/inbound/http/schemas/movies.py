@@ -3,7 +3,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from lumiere.domain.movie_note import MAX_NOTE_TITLES, SearchMovieNoteResult
+from lumiere.domain.movie_note import MAX_NOTE_TITLES, SearchMovieExtractResult
 from lumiere.domain.people import MAX_PROVIDER_ID, CatalogProvider
 from lumiere.domain.search import MAX_MOVIE_QUERY_LENGTH
 
@@ -24,7 +24,10 @@ class MovieSearchCandidateResponse(BaseModel):
 
 class SearchMoviesResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True, hide_input_in_errors=True)
-    query: Annotated[str, Field(min_length=1, max_length=MAX_MOVIE_QUERY_LENGTH)]
+    # Present on typed and pasted-note searches, absent on photo searches.
+    query: (
+        Annotated[str, Field(min_length=1, max_length=MAX_MOVIE_QUERY_LENGTH)] | None
+    ) = None
     movies: Annotated[
         list[MovieSearchCandidateResponse], Field(max_length=MAX_MOVIE_ROWS)
     ]
@@ -34,12 +37,14 @@ class SearchMoviesResponse(BaseModel):
     ) = None
 
 
-def note_response(result: SearchMovieNoteResult) -> SearchMoviesResponse:
+def note_response(result: SearchMovieExtractResult) -> SearchMoviesResponse:
+    movies = [
+        MovieSearchCandidateResponse.model_validate(movie) for movie in result.movies
+    ]
+    titles = list(result.extracted_titles)
+    if result.query is None:
+        # Leaving query unset omits it under response_model_exclude_unset.
+        return SearchMoviesResponse(movies=movies, extracted_titles=titles)
     return SearchMoviesResponse(
-        query=result.query,
-        movies=[
-            MovieSearchCandidateResponse.model_validate(movie)
-            for movie in result.movies
-        ],
-        extracted_titles=list(result.extracted_titles),
+        query=result.query, movies=movies, extracted_titles=titles
     )
