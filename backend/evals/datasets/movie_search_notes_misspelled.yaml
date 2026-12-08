@@ -1,0 +1,86 @@
+name: movie search notes - misspelled
+cases:
+  - name: search-note-1
+    inputs: |-
+      film stuff 2018-23 ish (sort later)
+
+      infinaty war - thanos basically the protagonist lol ending still holds up
+      black panthr - killmonger more compelling than everyone else?? awful cgi at end
+      incredibles 2 - waited 14 yrs for essentially same movie
+      aqua man - visually insane. octopus playing drums??
+      vennom - bad but strangely entertaining. hardy talking to himself
+      hereditery - dinner scene more horrifying than actual horror parts
+      quite place - sound or lack thereof. clever but dont think about logistics
+      ready player 1 - nostalgia vomit but spielberg knows action
+      spiderverse - leap of faith scene!!! find interview w animators
+      bohemien rhapsdy - editing is a mess why did this win editing oscar
+      star is born - cooper better director than expected
+      krazy rich asains - mahjong scene does alot w very little dialogue
+      birdbox - dont remember much other than blindfolds
+      mi fallout - bathroom fight. pacing excellent
+      the megg - shark big. statham bald. what else
+    expected_output:
+      - Avengers':'' Infinity War
+      - Black Panther
+      - Incredibles 2
+      - Aquaman
+      - Venom
+      - Hereditary
+      - A Quiet Place
+      - Ready Player One
+      - Spider-Man':' Into the Spider-Verse
+      - Bohemian Rhapsody
+      - A Star Is Born
+      - Crazy Rich Asians
+      - Bird Box
+      - Mission':' Impossible - Fallout
+      - The Meg
+  - name: search-note-2
+    inputs: |-
+      avater water - whale subplot more compelling than main plot???
+      topgun mavrick - CLEAR ACTION GEOGRAPHY finally somebody understands
+      the batmann - wettest movie ever made. gotham looks fantastic
+      dr strange multiverese - raimi desperately trying to make a horror movie inside a marvel movie
+      wakanda 4ever - grief feels real. rest uneven
+      thor love thunder - STOP MAKING JOKES FOR 5 SECONDS
+      jurasic dominion - why locusts. why
+      everything everywere - crying at rocks. ridiculous. love it
+      puss n boots last wish - wolf whistle still stuck in my head
+      minons rise gru - audience in suits more interesting than movie
+      sonnic 2 - knuckles funny. human wedding subplot?? why
+      turning redd - people mad at this for very strange reasons
+      bullettrain - entertaining nonsense. pitt has good comedic timing
+      black adam - hierarchy of power remains unchanged
+      smille - surprisingly mean ending. good
+      black fone - hawke creepy. kids actually act like kids
+      Nope - cloud. gordy. spectacle. need to write something
+      the menue - food critics catching strays lol
+      elviss - feels like being trapped inside a slot machine
+      unchartd - actors dont feel like characters at all
+      pray - simple effective. predator actually scary again
+      RRR - absolutely unhinged in the best way
+    expected_output:
+      - Avatar':' The Way of Water
+      - Top Gun':' Maverick
+      - The Batman
+      - Doctor Strange in the Multiverse of Madness
+      - Black Panther':' Wakanda Forever
+      - Thor':' Love and Thunder
+      - Jurassic World Dominion
+      - Everything Everywhere All at Once
+      - Puss in Boots':' The Last Wish
+      - Minions':' The Rise of Gru
+      - Sonic the Hedgehog 2
+      - Turning Red
+      - Bullet Train
+      - Black Adam
+      - Smile
+      - The Black Phone
+      - Nope
+      - The Menu
+      - Elvis
+      - Uncharted
+      - Prey
+      - RRR
+evaluators:
+  - TitleRecall

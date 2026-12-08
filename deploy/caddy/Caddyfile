@@ -1,0 +1,34 @@
+{
+    servers {
+        # Pasted-note searches put up to 2,000 code points (~24 KB percent-encoded)
+        # in the URL; Caddy's default rejects request heads near 20 KB with 431.
+        max_header_size 64KB
+    }
+    log {
+        format filter {
+            wrap json
+            fields {
+                request>uri delete
+                request>headers delete
+            }
+        }
+    }
+}
+{$SITE_ADDRESS::8080} {
+    # Access logging is deliberately disabled: API URLs include search text.
+    handle /api/* {
+        # Photo uploads: 15 MB image plus multipart overhead; the backend enforces the exact cap.
+        request_body {
+            max_size 16MB
+        }
+        reverse_proxy backend:8000
+    }
+    handle /health/* {
+        reverse_proxy backend:8000
+    }
+    handle {
+        root * /srv
+        try_files {path} /index.html
+        file_server
+    }
+}

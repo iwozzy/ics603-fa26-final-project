@@ -1,0 +1,23 @@
+"""Deterministic title recall without hidden title normalization."""
+
+from dataclasses import dataclass
+
+from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
+
+from evals.inputs import ExtractionInput
+
+
+@dataclass
+class TitleRecall(Evaluator[ExtractionInput, list[str], None]):
+    def evaluate(
+        self, ctx: EvaluatorContext[ExtractionInput, list[str], None]
+    ) -> EvaluationReason:
+        if not ctx.expected_output:
+            raise ValueError("TitleRecall requires a nonempty expected title list")
+        expected = {title.casefold(): title for title in ctx.expected_output}
+        actual = {title.casefold() for title in ctx.output}
+        missing = [title for folded, title in expected.items() if folded not in actual]
+        return EvaluationReason(
+            value=len(expected.keys() & actual) / len(expected),
+            reason=f"Missing: {', '.join(missing)}" if missing else "",
+        )

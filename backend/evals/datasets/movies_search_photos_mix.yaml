@@ -1,0 +1,214 @@
+name: movie search photos - mix
+cases:
+  - name: search-photo-1-dvd-synthetic
+    inputs:
+      image: movie-title-photo-extraction/search-photo-1-input.png
+    expected_output:
+      - Good Will Hunting
+      - Dead Poets Society
+      - The Shawshank Redemption
+      - Forrest Gump
+      - A Beautiful Mind
+      - The Pursuit of Happyness
+      - The Green Mile
+      - Remember the Titans
+      - Stand by Me
+      - October Sky
+      - Cinderella Man
+      - Little Miss Sunshine
+      - The Perks of Being a Wallflower
+      - Eternal Sunshine of the Spotless Mind
+      - Silver Linings Playbook
+      - Whiplash
+      - The Social Network
+      - Into the Wild
+      - The Breakfast Club
+      - Ferris Bueller's Day Off
+  - name: search-photo-2-dvd-synthetic
+    inputs:
+      image: movie-title-photo-extraction/search-photo-2-dvd-synthetic.png
+    expected_output:
+      - The Long Road
+      - Silent Horizon
+      - A Brighter Tomorrow
+      - Falling Skies
+      - River of Time
+      - River's Edge
+      - The Last Frontier
+      - Shadows
+      - A Better Man
+      - Midnight Sun
+      - The Cleaner
+      - Broken Circle
+      - One More Day
+      - The Harvest
+      - Crossroads
+      - Boundaries
+      - The Other Side
+      - The Grey Zone
+      - Red Sky
+      - The Departure
+      - Tides
+      - Whispering Pines
+      - The Fall
+      - A Quieter Life
+      - The Drawing
+      - Far from Here
+  - name: search-photo-3-dvd-synthetic
+    inputs:
+      image: movie-title-photo-extraction/search-photo-3-dvd-synthetic.png
+    expected_output:
+      - The Lord of the Rings':' The Fellowship of the Ring
+      - Inception
+      - The Dark Knight
+      - Gladiator
+      - Braveheart
+      - Saving Private Ryan
+      - Forrest Gump
+      - The Shawshank Redemption
+      - The Godfather
+      - Goodfellas
+      - Memento
+      - The Prestige
+      - Interstellar
+      - The Departed
+      - Black Hawk Down
+  - name: search-photo-4-dvd-public
+    inputs:
+      image: movie-title-photo-extraction/search-photo-4-dvd-public.jpg
+    expected_output:
+      - The Wages of Fear
+      - The Rules of the Game
+      - Inferno
+      - The Third Man
+      - Lawrence of Arabia
+      - Jaws
+      - The Duellists
+      - American Graffiti
+      - True Grit
+      - Moonrise Kingdom
+      - The Tree of Life
+      - Cinderella
+      - Captain Phillips
+      - Badlands
+      - Casino Royale
+      - The Long Day Closes
+      - Thief
+      - Tess
+      - Nebraska
+  - name: search-photo-5-dvd-public
+    inputs:
+      image: movie-title-photo-extraction/search-photo-5-dvd-public.jpg
+    expected_output:
+      - You, Me and Dupree
+      - Yours, Mine & Ours
+      - Bandits
+      - American Hustle
+      - Be Kind Rewind
+      - Be Cool
+      - Ace Ventura':' Pet Detective
+      - Ace Ventura':' When Nature Calls
+      - Super Troopers
+      - The fighter
+      - My Big Fat Greek Wedding
+  - name: search-photo-6-dvd-public
+    inputs:
+      image: movie-title-photo-extraction/search-photo-6-dvd-public.jpg
+    expected_output:
+      - The Little Mermaid
+      - The Incredibles
+      - The Jungle Book
+      - Finding Nemo
+      - Meet the Robinsons
+      - Charlie and the Chocolate Factory
+      - Shark Tale
+      - Beauty and the Beast
+      - Ratatouille
+      - Balto
+      - Monsters University
+  - name: search-photo-7-screenshot-public
+    inputs:
+      image: movie-title-photo-extraction/search-photo-7-screenshot-public.png
+    expected_output:
+      - Paddington
+      - RRR
+      - The Mitchells vs. the Machines
+      - Wendell & Wild
+      - Guillermo del Toro's Pinocchio
+      - The Swimmers
+      - The Forty-Year-Old Version
+  - name: search-photo-8-screenshot-public
+    inputs:
+      image: movie-title-photo-extraction/search-photo-8-screenshot-public.png
+    expected_output:
+      - Ice Princess
+      - Jack
+      - Raya and the Last Dragon
+      - Moana 2
+      - Lilo & Stitch
+      - Beast Cops
+      - Casanova
+      - Signs
+      - Fist of Fury 1991
+      - The Grandmaster
+      - The New Mutants
+      - Who Framed Roger Rabbit
+      - Moulin Rouge!
+      - Runaway Bride
+      - Murder on the Orient Express
+  - name: search-photo-9-screenshot-public
+    inputs:
+      image: movie-title-photo-extraction/search-photo-9-screenshot-public.png
+    expected_output:
+      - Oshi No Ko':' The Final Act
+      - Ballerina
+      - Reservoir Dogs
+      - Live and Let Die
+      - Dr. No
+      - GoldenEye
+      - The Mummy
+      - Jackie Brown
+      - One Child Nation
+      - The Hateful Eight
+      - Casino
+      - Look Back
+      - Eternal Sunshine of the Spotless Mind
+      - For a Few Dollars More
+      - When Harry Met Sally...
+      - Mystic Pizza
+      - The Good, the Bad and the Ugly
+      - Saltburn
+      - Frida
+      - The Silence of the Lambs
+      - The Evil Dead
+      - This Is the Tom Green Documentary
+      - Blade of the Immortal
+      - Suspiria
+      - Red, White & Royal Blue
+  - name: search-photo-10-screenshot-public
+    inputs:
+      image: movie-title-photo-extraction/search-photo-10-screenshot-public.png
+    expected_output:
+      - Aztec Batman':' Clash of Empires
+      - Zack Snyder's Justice League
+      - Lady in the Water
+      - No Country for Old Men
+      - EuroTrip
+      - Bugonia
+      - Sleepy Hollow
+      - Into the Wild
+      - The Adventures of Tintin
+      - The Naked Gun
+      - One Battle After Another
+      - The Phoenician Scheme
+      - The Terminal
+      - How to Train Your Dragon
+      - Chocolat
+      - Death of a Unicorn
+      - Shutter Island
+      - Weapons
+      - Shazam!
+      - The First Wives Club
+      - Evil Dead Rise
+evaluators:
+  - TitleRecall
