@@ -30,6 +30,42 @@ Validated guest identities are cached in memory per process, keyed by cookie dig
 
 The supplied ingress listens on HTTP locally. For deployment, give Caddy a domain in `LUMIERE_SITE_ADDRESS` (Compose passes it to Caddy as `SITE_ADDRESS`) and expose its HTTPS/HTTP ports in your infrastructure, or put an HTTPS ingress in front. HTTP/2 terminates at ingress and falls back to HTTP/1.1 upstream. Hosting/publishing is an operator step outside this change.
 
+## Cloud Run deployment
+
+The root `Dockerfile.production` builds one image for Google Cloud Run. FastAPI serves both the API and the exported web app, so there is no Caddy and no Node runtime. Cloud Run terminates HTTPS. The image runs as user `10001` on port `8000` with the same Uvicorn command and flags as `backend/Dockerfile`. It sets `LUMIERE_STATIC_DIR=/app/static`, and startup fails if that directory has no `index.html`. Unknown browser paths outside `/api`, `/health`, `/_expo` and `/assets` that have no file extension get the app shell, served with `Cache-Control: no-cache`. A missing asset returns `404`. Unknown API and health paths keep their normal JSON errors. Static requests make no database or provider calls and charge no usage. API docs (`/docs`, `/redoc`, `/openapi.json`) are off in every runtime app; `make generate` still exports `openapi.json`. The Compose/Caddy path (`make dev`, `make test-e2e`, `backend/Dockerfile`, `frontend/Dockerfile`, the root `.dockerignore`) is unchanged. CI builds the production image on every pull request that touches the backend or frontend.
+
+To build and run it locally: `docker build -f Dockerfile.production -t lumiere:production .`
+
+Operator steps (one-time setup):
+
+1. In the Cloud Run console, create the service with continuous deployment from GitHub: branch `^main$`, build type Dockerfile, source location `/Dockerfile.production`, container port `8000`, and **Require authentication** at first. Cloud Build produces a `linux/amd64` image.
+2. Set the environment variables listed in `compose.yaml`'s `backend` service. Put the database URL, TMDB token, IP hash key and AI gateway key in Secret Manager and reference them as secrets. Set `LUMIERE_TRUSTED_PROXY_CIDRS` to `["169.254.0.0/16"]`, the range Google's front end is expected to connect from. Enter every value without surrounding quotes: the console and Secret Manager keep quotes as part of the value. A quoted `LUMIERE_TRUSTED_PROXY_CIDRS` stops startup, a quoted `OTEL_EXPORTER_OTLP_HEADERS` (`Authorization=<token>`) sends no authorization header, and a quoted key such as `LUMIERE_IP_HASH_KEY` is accepted with the quotes as part of it. Do not set `LUMIERE_SITE_ADDRESS`, because there is no Caddy. The runtime does not need `LUMIERE_MIGRATION_DATABASE_URL`.
+3. Set maximum instances to `1`. Quotas and the guest cache are per process; see "Run one backend process/replica" below.
+   Choose instance-based billing ("CPU always allocated"). The backend keeps working after a response is sent: it hydrates filmographies after a follow, writes usage counts and stores people summaries. Request-based billing throttles the CPU between requests, so that work would stall until the next request arrives, and unflushed usage would be more likely to be lost when the instance scales to zero. Instance-based billing costs more per idle minute; minimum instances can stay at `0`.
+4. Add a startup probe: HTTP `GET /health/ready` on port `8000`.
+5. Verify on the private revision before anyone else can reach it:
+   - the proxy peer the backend sees is inside `169.254.0.0/16`;
+   - your real client IP is the quota identity;
+   - a spoofed `X-Forwarded-For` sent by the client is ignored;
+   - the guest cookie is `Secure`;
+   - writes (follow, save) pass the origin check.
+
+   If the peer is not stably inside that range, stop. Do not widen the CIDR (never `0.0.0.0/0`); IP resolution needs a new design first.
+6. In Logging → Log Router, edit the `_Default` sink and add an exclusion filter so request URLs, which carry search text, are not stored:
+
+   ```text
+   resource.type="cloud_run_revision"
+   resource.labels.service_name="<service>"
+   log_id("run.googleapis.com/requests")
+   ```
+
+7. Run `make migrate` with `LUMIERE_MIGRATION_DATABASE_URL` pointing at the deployment database, then allow public (unauthenticated) access.
+
+On every release:
+
+- Protect `main` with required status checks that must be up to date before merging. Cloud Build deploys every push to `main` and does not wait for GitHub Actions.
+- Migrations never run in the image or at startup. Run `make migrate` against the deployment database before merging any change that includes a schema migration.
+
 ## HTTP contract and storage
 
 `POST /api/v1/guest-session` is retained as the compatible guest-identity bootstrap endpoint. It responds with an empty `200`, `Cache-Control: no-store`, and a persistent cookie on every success: new guests receive a fresh cookie, returning guests have the same cookie renewed with `Max-Age=31536000`. Cross-origin mutations are rejected. Search sends only the required `query` parameter to the provider; no hidden retry, next page, sorting, or deduplication is performed.
@@ -52,7 +88,7 @@ Migration `0004_counter_only_admission` drops `usage_reservations` and its exist
 
 The backend and frontend use domain → application → adapters → bootstrap dependency direction. Use cases own transaction boundaries through the UnitOfWork port. UI hooks own draft/loading/cancellation state. Only the API adapter subtree imports generated transport definitions. Root `openapi.json` is the contract; `make generate` exports it without runtime configuration and regenerates committed TypeScript/Zod definitions. The linters and mutation probes enforce the boundaries, including `_layout.tsx` as the sole route composition exception.
 
-Telemetry is off by default and never authorizes usage. To enable it, set `LUMIERE_TELEMETRY_ENABLED=true` and supply `OTEL_EXPORTER_OTLP_ENDPOINT` and optional `OTEL_EXPORTER_OTLP_HEADERS` for your Logfire-compatible OTLP setup. Set `OTEL_RESOURCE_ATTRIBUTES="deployment.environment.name=local"` for local development or `"deployment.environment.name=prod"` for production. This labels exported telemetry for filtering; the endpoint and authorization select the destination/project. Compose passes these standard `OTEL_*` settings to the backend, where the SDK reads them directly. Explicit Logfire spans record correlation, latency, selected/invalid counts, quota outcomes, and finite failure categories at HTTP, SQLAlchemy, and HTTPX boundaries. Database spans also record the executed SQL statement as `db.query.text`, retaining parameter placeholders without bound values. Use parameterized SQL so values stay out of statement text. Spans omit full request queries, payloads, raw exceptions, headers/cookies, connection strings, and SQL parameter values. FastAPI’s native telemetry is explicitly disabled so it cannot restore raw capture. No automatic framework/client instrumentation should be enabled over these exclusions. Export outages cannot block search.
+Telemetry is off by default and never authorizes usage. To enable it, set `LUMIERE_TELEMETRY_ENABLED=true` and supply `OTEL_EXPORTER_OTLP_ENDPOINT` and optional `OTEL_EXPORTER_OTLP_HEADERS` for your Logfire-compatible OTLP setup. Set `OTEL_RESOURCE_ATTRIBUTES` to `deployment.environment.name=local` for local development or `deployment.environment.name=prod` for production. This labels exported telemetry for filtering; the endpoint and authorization select the destination/project. Compose passes these standard `OTEL_*` settings to the backend, where the SDK reads them directly. Explicit Logfire spans record correlation, latency, selected/invalid counts, quota outcomes, and finite failure categories at HTTP, SQLAlchemy, and HTTPX boundaries. Database spans also record the executed SQL statement as `db.query.text`, retaining parameter placeholders without bound values. Use parameterized SQL so values stay out of statement text. Spans omit full request queries, payloads, raw exceptions, headers/cookies, connection strings, and SQL parameter values. FastAPI’s native telemetry is explicitly disabled so it cannot restore raw capture. No automatic framework/client instrumentation should be enabled over these exclusions. Export outages cannot block search.
 
 When runtime telemetry is active, Pydantic AI also records native agent-run and model-request spans beneath `movies.search_note`, including model identity, timing, and token usage. Content, binary content, and serialized model-request parameters are disabled. Agent and model exceptions retain their type without messages or stack traces. Disabling telemetry or failing initialization clears native agent instrumentation. Evals retain their separate configuration.
 

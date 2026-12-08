@@ -32,7 +32,7 @@ jobs:
               flags = dict.fromkeys(("backend", "frontend", "e2e"), True)
           else:
               paths = subprocess.check_output(["git", "diff", "--name-only", base, "HEAD"], text=True).splitlines()
-              shared = any(p.startswith(("docs/samples/", "docs/superpowers/", "deploy/", "compose", ".github/")) or p in ("Makefile", "openapi.json", ".dockerignore") for p in paths)
+              shared = any(p.startswith(("docs/samples/", "docs/superpowers/", "deploy/", "compose", ".github/")) or p in ("Makefile", "openapi.json", ".dockerignore", "Dockerfile.production", "Dockerfile.production.dockerignore") for p in paths)
               backend = shared or any(p.startswith("backend/") for p in paths)
               frontend = shared or any(p.startswith("frontend/") for p in paths)
               flags = {"backend": backend, "frontend": frontend, "e2e": backend or frontend or any(p.startswith("e2e/") for p in paths)}
@@ -78,6 +78,13 @@ jobs:
       - run: npm --prefix frontend run generate:api
       - run: git diff --exit-code -- frontend/src/adapters/outbound/api/generated
       - run: npm --prefix frontend run export:web
+  production-image:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -f Dockerfile.production -t lumiere:production .
   e2e:
     needs: changes
     if: needs.changes.outputs.e2e == 'true'

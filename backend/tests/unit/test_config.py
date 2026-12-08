@@ -1,47 +1,10 @@
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
 from lumiere.config import Settings
-
-LLM_CAPS = (
-    "LUMIERE_GLOBAL_LLM_PROVIDER_DAILY",
-    "LUMIERE_SESSION_LLM_PROVIDER_DAILY",
-    "LUMIERE_IP_LLM_PROVIDER_DAILY",
-    "LUMIERE_GLOBAL_LLM_PROVIDER_TOTAL",
-    "LUMIERE_SESSION_LLM_PROVIDER_TOTAL",
-    "LUMIERE_IP_LLM_PROVIDER_TOTAL",
-)
-
-
-@pytest.fixture
-def configured_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in Settings.model_fields:
-        monkeypatch.delenv(name.upper(), raising=False)
-        monkeypatch.delenv("LUMIERE_" + name.upper(), raising=False)
-    monkeypatch.setenv(
-        "LUMIERE_DATABASE_URL", "postgresql+psycopg://test@localhost/test"
-    )
-    monkeypatch.setenv("LUMIERE_TMDB_ACCESS_TOKEN", "synthetic-test-only")
-    monkeypatch.setenv("LUMIERE_IP_HASH_KEY", "synthetic-test-only")
-    monkeypatch.setenv("LUMIERE_AI_LLM_MODEL", "openai-chat:gpt-4.1-nano")
-    monkeypatch.setenv("LUMIERE_AI_LLM_PHOTO_MODEL", "openai-chat:gpt-4.1-mini")
-    monkeypatch.setenv("LUMIERE_AI_GATEWAY_BASE_URL", "http://gateway.test/v1")
-    monkeypatch.setenv("LUMIERE_AI_GATEWAY_API_KEY", "synthetic-test-only")
-    for name in (
-        "LUMIERE_GLOBAL_REQUESTS_PER_MINUTE",
-        "LUMIERE_SESSION_REQUESTS_PER_MINUTE",
-        "LUMIERE_IP_REQUESTS_PER_MINUTE",
-        "LUMIERE_BOOTSTRAP_REQUESTS_PER_IP_PER_MINUTE",
-        "LUMIERE_GLOBAL_PROVIDER_DAILY",
-        "LUMIERE_SESSION_PROVIDER_DAILY",
-        "LUMIERE_IP_PROVIDER_DAILY",
-        "LUMIERE_GLOBAL_PROVIDER_TOTAL",
-        "LUMIERE_SESSION_PROVIDER_TOTAL",
-        "LUMIERE_IP_PROVIDER_TOTAL",
-        *LLM_CAPS,
-    ):
-        monkeypatch.setenv(name, "100")
-    monkeypatch.delenv("LUMIERE_SEARCH_CACHE_MAX_AGE_SECONDS", raising=False)
+from tests.unit.conftest import LLM_CAPS
 
 
 @pytest.mark.usefixtures("configured_environment")
@@ -193,5 +156,26 @@ def test_photo_model_must_be_openai_chat(
     monkeypatch: pytest.MonkeyPatch, value: str
 ) -> None:
     monkeypatch.setenv("LUMIERE_AI_LLM_PHOTO_MODEL", value)
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+@pytest.mark.usefixtures("configured_environment")
+def test_static_dir_defaults_to_none() -> None:
+    assert Settings().static_dir is None
+
+
+@pytest.mark.usefixtures("configured_environment")
+def test_static_dir_with_index(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    (tmp_path / "index.html").write_text("x")
+    monkeypatch.setenv("LUMIERE_STATIC_DIR", str(tmp_path))
+    assert Settings().static_dir == tmp_path
+
+
+@pytest.mark.usefixtures("configured_environment")
+def test_static_dir_without_index_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("LUMIERE_STATIC_DIR", str(tmp_path))
     with pytest.raises(ValidationError):
         Settings()

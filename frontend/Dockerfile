@@ -1,3 +1,4 @@
+# Dockerfile.production (repo root) mirrors this file; keep versions and steps in sync.
 FROM node:24-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./

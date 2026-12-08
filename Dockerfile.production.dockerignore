@@ -1,0 +1,36 @@
+# Context for Dockerfile.production (repo root). Mirrors backend/.dockerignore
+# and frontend/.dockerignore; the root .dockerignore serves Compose and is unchanged.
+*
+!Dockerfile.production
+
+!backend/
+backend/**
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/.python-version
+!backend/src/
+!backend/src/**
+!backend/migrations/
+!backend/migrations/**
+!backend/scripts/
+!backend/scripts/**
+!backend/alembic.ini
+
+!frontend/
+frontend/**
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/app.json
+!frontend/tsconfig.json
+!frontend/src/
+!frontend/src/**
+!frontend/public/
+!frontend/public/**
+
+**/__pycache__
+frontend/**/*.test.ts
+frontend/**/*.test.tsx
+frontend/src/test-utils/
+**/.env*
+**/node_modules
+**/.venv
