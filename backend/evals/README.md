@@ -238,6 +238,8 @@ instrumentation captures the text or image-path input, expected/actual titles, m
 timing, usage, scores, and failures; datasets must contain synthetic/public data.
 Binary image content is excluded from telemetry to keep trace batches small;
 model requests still receive the original image bytes.
+Content scrubbing is disabled for evals so titles and evaluation reasons are
+preserved verbatim.
 Provider headers and environment configuration are not captured. Only the parsed
 gateway cost is recorded as usage, span cost, and case metrics, with absent headers
 treated as zero. Production telemetry policy is separate.
