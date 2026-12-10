@@ -1,10 +1,11 @@
 from collections.abc import Sequence
 
 from pgvector import Vector
-from sqlalchemy import CursorResult, bindparam, text
-from sqlalchemy.dialects.postgresql import ARRAY
+from pgvector.psycopg.vector import register_vector_info
+from psycopg import AsyncConnection
+from psycopg.types import TypeInfo
+from sqlalchemy import CursorResult, text
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.types import BigInteger, Text
 
 from lumiere.application.ports.embeddings import Embedding
 from lumiere.application.ports.overview_embeddings import PendingOverview
@@ -36,16 +37,19 @@ _PENDING = text("""
     LIMIT :limit
 """)
 
-# One statement for the whole pass; an existing vector is never replaced.
-_STORE = text("""
-    UPDATE movies
-    SET embedding = pending.embedding::vector
-    FROM unnest(:ids, :embeddings) AS pending(id, embedding)
-    WHERE movies.id = pending.id AND movies.embedding IS NULL
-""").bindparams(
-    bindparam("ids", type_=ARRAY(BigInteger)),
-    bindparam("embeddings", type_=ARRAY(Text)),
+# One batched statement for the whole pass; an existing vector is never replaced.
+# Vectors bind in pgvector's binary format (4 bytes a dimension), not as text.
+_STORE = text(
+    "UPDATE movies SET embedding = :embedding WHERE id = :id AND embedding IS NULL"
 )
+
+
+async def _register_vector(connection: AsyncConnection) -> None:
+    if connection.adapters.types.get("vector") is None:
+        info = await TypeInfo.fetch(connection, "vector")
+        if info is None:
+            raise LookupError("the vector extension is not installed")
+        register_vector_info(connection, info)
 
 
 class PostgresOverviewEmbeddingRepository:
@@ -61,14 +65,17 @@ class PostgresOverviewEmbeddingRepository:
     async def store(self, embeddings: Sequence[tuple[int, Embedding]]) -> int:
         if not embeddings:
             return 0
+        connection = await self.session.connection()
+        raw = await connection.get_raw_connection()
+        driver = raw.driver_connection
+        assert isinstance(driver, AsyncConnection)
+        await _register_vector(driver)
         result = await self.session.execute(
             _STORE,
-            {
-                "ids": [movie_id for movie_id, _ in embeddings],
-                "embeddings": [
-                    Vector(list(values)).to_text() for _, values in embeddings
-                ],
-            },
+            [
+                {"id": movie_id, "embedding": Vector(list(values))}
+                for movie_id, values in embeddings
+            ],
         )
         assert isinstance(result, CursorResult)
         return result.rowcount

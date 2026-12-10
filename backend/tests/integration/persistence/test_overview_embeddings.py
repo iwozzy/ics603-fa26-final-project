@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 from uuid import uuid4
 
@@ -201,3 +201,73 @@ async def test_store_writes_all_rows_in_one_commit(
     assert len(statements) == 1
     for movie_id in ids:
         assert await stored(overview_uows, movie_id) == as_text(vector(float(movie_id)))
+
+
+def payload_bytes(value: object) -> int:
+    from pgvector import Vector
+
+    if isinstance(value, Vector):
+        return len(value.to_binary())
+    if isinstance(value, str):
+        return len(value.encode())
+    if isinstance(value, bytes):
+        return len(value)
+    if isinstance(value, Mapping):
+        return sum(payload_bytes(item) for item in value.values())
+    if isinstance(value, Sequence):
+        return sum(payload_bytes(item) for item in value)
+    return 8
+
+
+async def test_store_binds_vectors_compactly_and_keeps_float4_values(
+    overview_uows: OverviewUows,
+) -> None:
+    async with overview_uows() as uow:
+        await seed_people(uow)
+        ids = [
+            await add_movie(uow, number, f"Story {number}") for number in range(1, 9)
+        ]
+        await uow.commit()
+    # Realistic provider values: printed as text, each float4 takes ~20 characters.
+    vectors = {
+        movie_id: tuple(
+            ((index * 7919 + movie_id) % 997) / 997 - 0.5 for index in range(1536)
+        )
+        for movie_id in ids
+    }
+    sent: list[object] = []
+
+    def capture(
+        conn: object,
+        cursor: object,
+        statement: str,
+        params: object,
+        context: object,
+        many: bool,
+    ) -> None:
+        if statement.lstrip().upper().startswith("UPDATE"):
+            sent.append(params)
+
+    async with overview_uows() as uow:
+        connection = await uow.session.connection()
+        assert connection.sync_connection is not None
+        engine = connection.sync_connection.engine
+        event.listen(engine, "before_cursor_execute", capture)
+        try:
+            assert await uow.overviews.store(list(vectors.items())) == len(ids)
+            await uow.commit()
+        finally:
+            event.remove(engine, "before_cursor_execute", capture)
+
+    # Binary float4 is 4 bytes per dimension; text would be about five times larger.
+    assert payload_bytes(sent) <= len(ids) * (1536 * 4 + 64)
+    async with overview_uows() as uow:
+        for movie_id, values in vectors.items():
+            from pgvector import Vector
+
+            assert await uow.session.scalar(
+                text(
+                    "SELECT embedding = CAST(:expected AS vector) FROM movies WHERE id = :id"
+                ),
+                {"id": movie_id, "expected": Vector(list(values)).to_text()},
+            )

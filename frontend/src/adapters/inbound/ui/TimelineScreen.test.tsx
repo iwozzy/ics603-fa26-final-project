@@ -342,3 +342,26 @@ describe('storyline search field', () => {
     expect(scrollToOffset).not.toHaveBeenCalledWith({ offset: 0, animated: false });
   });
 });
+
+test('programmatic scroll to the top after a search does not page in newer movies', async () => {
+  const listRender = jest.spyOn(FlatList.prototype, 'render');
+  const { repository } = await renderTimeline();
+  await act(() => repository.calls[0].resolve({ ...page, newerCursor: null }));
+  const scrollTo = async (y: number) => {
+    const list = listRender.mock.contexts.at(-1) as FlatList;
+    await act(() => list.props.onScroll!({
+      nativeEvent: { contentOffset: { x: 0, y }, layoutMeasurement: { width: 800, height: 600 }, contentSize: { width: 800, height: 4000 } },
+    } as NativeSyntheticEvent<NativeScrollEvent>));
+  };
+  await scrollTo(900);
+  const input = screen.getByLabelText('Search timeline');
+  await fireEvent.changeText(input, 'alien');
+  await fireEvent(input, 'submitEditing', { nativeEvent: {} });
+  const found = { id: 21, title: 'Found movie', releaseDate: '1979-05-25', overview: null, posterImageUrl: null };
+  await act(() => repository.calls.at(-1)!.resolve({ ...page, items: [found], newerCursor: 'search-future' }));
+  const calls = repository.calls.length;
+  // The list reports the scroll it was commanded to make.
+  await scrollTo(0);
+  await act(() => new Promise(resolve => setTimeout(resolve, 200)));
+  expect(repository.calls.slice(calls).map(call => call.query)).toEqual([]);
+});

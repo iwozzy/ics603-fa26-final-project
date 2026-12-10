@@ -89,6 +89,8 @@ export function useTimelineViewport(items: readonly MovieSummary[], restoration:
       // A restoration without an anchor (a search or clear) starts at the top, once per revision.
       if (restoration && toppedRevision.current !== restoration.revision && active()) {
         toppedRevision.current = restoration.revision;
+        // The resulting scroll event is ours, not the reader's: it must not page in newer movies.
+        commandedY.current = 0;
         listRef.current?.scrollToOffset({ offset: 0, animated: false });
       }
       return;
