@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import {
   embeddingAxes, embeddingCounts, enter, filmography, follow, hydrated, movies, nav, posters, prepare,
-  region, searchable, settledLayout, timelinePath, wheel, type Movie,
+  region, searchable, settledLayout, timelinePath, topOf, wheel, type Movie,
 } from '../support/timeline.ts';
 
 test.use({ bypassCSP: true });
@@ -131,14 +131,23 @@ test('the narrow layout reveals the field from its icon, hides it on an outside 
   const button = page.getByRole('button', { name: 'Search', exact: true });
   await expect(icon).toBeVisible();
   await expect(field(page)).toBeHidden();
+  // The search floats over the list: the list starts at the bar's top, not below it.
+  const listTop = await topOf(region(page));
+  expect(listTop).toBeLessThanOrEqual(await topOf(icon));
 
   await icon.click();
   await expect(field(page)).toBeVisible();
   await expect(field(page)).toBeFocused();
   await expect.poll(async () => (await page.getByTestId('timeline-search-field').boundingBox())?.width).toBeGreaterThan(300);
+  expect(await topOf(region(page))).toBe(listTop);
+  await field(page).fill(QUERY);
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  await expect(field(page)).toBeVisible();
+  await expect(field(page)).toHaveValue('');
   await field(page).fill(QUERY);
 
-  await region(page).click();
+  // Beside the floating field, the bar's row still belongs to the list.
+  await region(page).click({ position: { x: 4, y: 4 } });
   await expect(field(page)).toBeHidden();
   await expect(icon).toBeVisible();
 
@@ -148,4 +157,10 @@ test('the narrow layout reveals the field from its icon, hides it on an outside 
   await button.click();
   expect((await searched).status()).toBe(200);
   await expect(field(page)).toBeVisible();
+
+  // Keyboard focus leaving the field hides it too.
+  await button.focus();
+  await page.keyboard.press('Tab');
+  await expect(field(page)).toBeHidden();
+  await expect(icon).toBeVisible();
 });

@@ -352,6 +352,7 @@ describe('storyline search field', () => {
   test('wide_layout_never_collapses_the_field', async () => {
     await ready();
     expect(screen.queryByRole('button', { name: 'Open search' })).toBeNull();
+    expect(StyleSheet.flatten(screen.getByTestId('timeline-search-bar').props.style).position).not.toBe('absolute');
     const input = screen.getByLabelText('Search timeline');
     await fireEvent(input, 'focus');
     await fireEvent(input, 'blur');
@@ -389,6 +390,14 @@ describe('storyline search in the narrow layout', () => {
     return input;
   }
 
+  test('floats_over_the_list_without_taking_its_space_or_its_touches', async () => {
+    await ready();
+    const bar = screen.getByTestId('timeline-search-bar');
+    expect(StyleSheet.flatten(bar.props.style)).toMatchObject({ position: 'absolute', top: 0, left: 0, right: 0, pointerEvents: 'box-none' });
+    await reveal();
+    expect(StyleSheet.flatten(screen.getByTestId('timeline-search-bar').props.style).position).toBe('absolute');
+  });
+
   test('starts_as_only_the_search_icon', async () => {
     await ready();
     expect(screen.getByRole('button', { name: 'Open search' })).toBeTruthy();
@@ -406,7 +415,7 @@ describe('storyline search in the narrow layout', () => {
     expect(repository.calls.at(-1)!.query).toEqual({ mode: 'initial', q: 'alien' });
   });
 
-  test('focus_leaving_the_field_hides_it_and_keeps_its_text', async () => {
+  test('the_input_losing_focus_hides_it_and_keeps_its_text', async () => {
     const { repository } = await ready();
     const input = await reveal();
     await fireEvent.changeText(input, 'alien');
@@ -419,18 +428,16 @@ describe('storyline search in the narrow layout', () => {
     expect(screen.getByLabelText('Search timeline').props.value).toBe('alien');
   });
 
-  test('focus_moving_within_the_field_keeps_it_revealed', async () => {
-    await ready();
+  test('pressing_clear_or_search_keeps_it_revealed', async () => {
+    const { repository } = await ready();
     const input = await reveal();
     await fireEvent.changeText(input, 'alien');
-    await fireEvent(input, 'blur');
-    await fireEvent(screen.getByRole('button', { name: 'Clear search' }), 'focus');
+    await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
+    await act(() => repository.calls.at(-1)!.resolve({ ...page, items: [found] }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Clear search' }));
     await settle();
-    expect(screen.getByLabelText('Search timeline')).toBeTruthy();
-    await fireEvent(screen.getByRole('button', { name: 'Clear search' }), 'blur');
-    await fireEvent(screen.getByRole('button', { name: 'Search' }), 'focus');
-    await settle();
-    expect(screen.getByLabelText('Search timeline')).toBeTruthy();
+    expect(screen.getByLabelText('Search timeline').props.value).toBe('');
+    expect(screen.queryByRole('button', { name: 'Open search' })).toBeNull();
   });
 
   test('a_hidden_field_keeps_its_search_and_the_icon_still_reveals_while_loading', async () => {
