@@ -2,6 +2,7 @@ import asyncio
 import base64
 import json
 from collections.abc import Callable
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, override
 from unittest.mock import AsyncMock, Mock
@@ -18,15 +19,17 @@ pytest.importorskip(
 import httpx2 as httpx
 from openai import AsyncOpenAI
 from pydantic_ai.settings import ModelSettings
-from pydantic_evals import Case, Dataset
+from pydantic_evals import Dataset
 from pydantic_evals.evaluators import Evaluator, EvaluatorContext
 from pydantic_evals.reporting import EvaluationReport, EvaluatorFailure
 
 from evals import harness
 from evals.costs import capture_gateway_cost
-from evals.harness import ExtractionDataset, ExtractionReport, Variant
+from evals.harness import Variant
 from evals.inputs import ExtractionInput, ImageInput
-from evals.movie_title_text_extraction import OutputMode
+from evals.models import OutputMode
+from evals.movie_title_text_extraction import TASK as EXTRACTION_TASK
+from evals.movie_title_text_extraction import ExtractionReport
 from tests.unit.evals.test_agent import completion, tool_completion
 
 
@@ -37,6 +40,40 @@ class TrackedClient(AsyncOpenAI):
     async def close(self) -> None:
         self.close_count += 1
         await super().close()
+
+
+async def test_runs_another_typed_task_without_task_specific_runner_support(
+    environment: tuple[Any, Any, Any], tmp_path: Path
+) -> None:
+    from evals.tasks import EvaluationTask
+
+    requests, install, _ = environment
+    client = install()
+    (tmp_path / "numbers.yaml").write_text(
+        json.dumps({"cases": [{"name": "seven", "inputs": 7}]})
+    )
+
+    def prompt(value: int, directory: Path) -> str:
+        return f"Catalog number {value}"
+
+    task = EvaluationTask(
+        dataset_type=Dataset[int, list[str], None], prepare_prompt=prompt
+    )
+    reports = await harness.run(
+        [Variant("numbers", "openai-chat:test-model", "Find titles")],
+        datasets=["numbers"],
+        experiment="numbers",
+        task=task,
+    )
+    assert requests[0]["messages"][-1] == {
+        "role": "user",
+        "content": "Catalog number 7",
+    }
+    assert reports[0].cases[0].inputs == 7
+    assert reports[0].cases[0].output == ["Parasite", "PARASITE"]
+    assert reports[0].cases[0].metrics["cost"] == 0.0
+    assert not harness.reports_failed(reports)
+    assert client.is_closed()
 
 
 @pytest.fixture
@@ -109,7 +146,11 @@ async def test_runs_all_variants_repeats_and_dataset_baselines(
         ),
     ]
     reports = await harness.run(
-        variants, datasets=["first", "second"], experiment="trial", repeat=2
+        variants,
+        datasets=["first", "second"],
+        experiment="trial",
+        repeat=2,
+        task=EXTRACTION_TASK,
     )
     assert len(requests) == 16
     assert [r.name for r in reports] == [
@@ -174,7 +215,13 @@ async def test_concurrency_bound(environment: tuple[Any, Any, Any]) -> None:
         Variant("two", "openai-chat:two", "extract"),
     ]
     task = asyncio.create_task(
-        harness.run(variants, datasets=["first"], repeat=2, max_concurrency=2)
+        harness.run(
+            variants,
+            datasets=["first"],
+            repeat=2,
+            max_concurrency=2,
+            task=EXTRACTION_TASK,
+        )
     )
     await asyncio.wait_for(full.wait(), 5)
     assert active == 2
@@ -204,6 +251,7 @@ async def test_mixed_output_modes_reach_requests_and_report_metadata(
             Variant("tool", "openai-chat:test-model", "extract", output_mode="tool"),
         ],
         datasets=["first"],
+        task=EXTRACTION_TASK,
     )
     assert not harness.reports_failed(reports)
     assert len(bodies) == 4
@@ -251,7 +299,7 @@ async def test_preflight_checks_all_inputs(
         "datasets": ["first"],
     } | kwargs
     with pytest.raises((ValueError, FileNotFoundError)):
-        await harness.run(**arguments)
+        await harness.run(**arguments, task=EXTRACTION_TASK)
     client.assert_not_called()
     config.assert_not_called()
 
@@ -264,7 +312,7 @@ async def test_settings_metadata_uses_variant_snapshot(
     settings: ModelSettings = {"temperature": 0}
     variant = Variant("base", "openai-chat:test-model", "extract", settings)
     settings["temperature"] = 1
-    reports = await harness.run([variant], datasets=["first"])
+    reports = await harness.run([variant], datasets=["first"], task=EXTRACTION_TASK)
     assert requests[0]["temperature"] == 0
     assert reports[0].experiment_metadata is not None
     assert reports[0].experiment_metadata["model_settings"] == {"temperature": 0}
@@ -293,6 +341,7 @@ async def test_failure_and_low_score_are_distinct(
         [Variant("base", "openai-chat:test-model", "extract")],
         datasets=["first"],
         case_timeout=0.05 if mode == "deadline" else 5,
+        task=EXTRACTION_TASK,
     )
     assert calls == 2
     assert harness.reports_failed(reports) is (mode != "low")
@@ -304,6 +353,7 @@ async def test_failure_and_low_score_are_distinct(
     flush.assert_awaited_once()
 
 
+@dataclass
 class BrokenEvaluator(Evaluator[ExtractionInput, list[str], None]):
     def evaluate(
         self, ctx: EvaluatorContext[ExtractionInput, list[str], None]
@@ -312,22 +362,27 @@ class BrokenEvaluator(Evaluator[ExtractionInput, list[str], None]):
 
 
 async def test_evaluator_failure_affects_exit(
-    environment: tuple[Any, Any, Any], monkeypatch: pytest.MonkeyPatch
+    environment: tuple[Any, Any, Any], tmp_path: Path
 ) -> None:
     _, install, _ = environment
     install()
-    dataset = ExtractionDataset(
-        name="broken",
-        cases=[Case(name="one", inputs="note", expected_output=["Parasite"])],
-        evaluators=[BrokenEvaluator()],
+    (tmp_path / "broken.yaml").write_text(
+        json.dumps(
+            {
+                "cases": [{"name": "one", "inputs": "note"}],
+                "evaluators": ["BrokenEvaluator"],
+            }
+        )
     )
-
-    def load(_: str) -> ExtractionDataset:
-        return dataset
-
-    monkeypatch.setattr(harness, "load_dataset", load)
+    task = replace(
+        EXTRACTION_TASK,
+        validate_dataset=None,
+        custom_evaluator_types=(BrokenEvaluator,),
+    )
     reports = await harness.run(
-        [Variant("base", "openai-chat:test-model", "extract")], datasets=["first"]
+        [Variant("base", "openai-chat:test-model", "extract")],
+        datasets=["broken"],
+        task=task,
     )
     assert not reports[0].failures
     assert reports[0].cases[0].evaluator_failures
@@ -377,6 +432,7 @@ async def test_cancel_closes_client_and_flushes(
             [Variant("base", "openai-chat:test-model", "extract")],
             datasets=["first"],
             max_concurrency=2,
+            task=EXTRACTION_TASK,
         )
     )
     if cancel:
@@ -421,7 +477,7 @@ async def test_variant_settings_rejected_before_dispatch(
         Variant("invalid", "openai-chat:other", "extract", settings),
     ]
     with pytest.raises(ValueError):
-        await harness.run(variants, datasets=["first"])
+        await harness.run(variants, datasets=["first"], task=EXTRACTION_TASK)
     blocked.assert_not_called()
 
 
@@ -485,6 +541,7 @@ async def test_photo_requests_preserve_format_bytes_and_output(
             )
         ],
         datasets=["photos"],
+        task=EXTRACTION_TASK,
     )
     assert len(bodies) == 1
     users = [message for message in bodies[0]["messages"] if message["role"] == "user"]
@@ -535,6 +592,7 @@ async def test_image_rejection_does_not_filter_or_retry_variants(
         datasets=["photos"],
         max_concurrency=1,
         repeat=1,
+        task=EXTRACTION_TASK,
     )
     assert len(requests) == 4
     assert [body["model"] for body in requests] == ["rejects-heic"] * 2 + [
@@ -567,7 +625,9 @@ async def test_image_removed_after_preflight_is_case_failure(
 
     monkeypatch.setattr(harness, "create_client", create_client)
     reports = await harness.run(
-        [Variant("photo", "openai-chat:test-model", "extract")], datasets=["photos"]
+        [Variant("photo", "openai-chat:test-model", "extract")],
+        datasets=["photos"],
+        task=EXTRACTION_TASK,
     )
     assert len(requests) == 1
     assert len(reports[0].failures) == 1 and len(reports[0].cases) == 1
@@ -590,6 +650,7 @@ async def test_missing_image_in_later_dataset_prevents_dispatch(
         await harness.run(
             [Variant("photo", "openai-chat:test-model", "extract")],
             datasets=["first", "photos"],
+            task=EXTRACTION_TASK,
         )
     blocked.assert_not_called()
 
@@ -614,5 +675,6 @@ async def test_scoring_validation_precedes_dispatch(
         await harness.run(
             [Variant("baseline", "openai-chat:test-model", "extract")],
             datasets=["first", "unscored"],
+            task=EXTRACTION_TASK,
         )
     blocked.assert_not_called()

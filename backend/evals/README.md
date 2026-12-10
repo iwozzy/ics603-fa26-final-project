@@ -1,9 +1,31 @@
-# Movie-title extraction evaluations
+# Movie evaluations
 
 Developer tooling for comparing explicit models, instructions, and generation
 settings. It runs independently of FastAPI, storage, TMDB, and application
 telemetry. Evaluation code and its optional dependencies are excluded from the
 production wheel and Docker image.
+
+Experiments compose a task definition with model variants and run controls.
+The harness knows only the typed `EvaluationTask` contract; it has no imports
+of individual task modules or branches for task names.
+
+```mermaid
+flowchart TD
+    experiments["experiments/: instructions, variants, controls"] --> harness["harness.py: orchestration and reporting"]
+    experiments --> definitions["Sibling tasks: movie_title_text_extraction.py / movie_suggestions.py"]
+    harness --> tasks["tasks.py: typed contract and common fixture checks"]
+    definitions --> tasks
+    harness --> models["models.py: clients, model factories and model validation"]
+    definitions --> models
+```
+
+`tasks.py` owns dataset path confinement, native loading, and nonempty/unique
+case names. Each task supplies only its input schema, scoring rules, prompt
+preparation and optional evaluator setup. Model names, settings and output
+modes are validated in `models.py`; judges and generators share its model
+factory. The common cost lifecycle writes generation cost to the task's chosen
+metric. Adding another task requires a definition and an experiment, without
+changing the harness.
 
 From the repository root, install and verify without a live endpoint:
 
@@ -43,6 +65,58 @@ uv --directory backend run --group evals python -m evals.experiments.movie_title
 It initially uses the same models and run controls as the text experiment. Both
 entry points use the shared runner, agent factory, title-list output, costs, and
 scoring. The commands make live calls; offline tests do not run these experiments.
+
+Run the movie suggestion experiment:
+
+```sh
+uv --directory backend run --group evals python -m evals.experiments.movie_suggestions
+```
+
+This entry point declares instructions, variants and controls, then calls the
+shared `harness.run(..., task=TASK)`, importing `TASK` from
+`movie_suggestions.py`. Its definition selects typed `following`, `watchlist`,
+and `seen` inputs, native `LLMJudge` scoring, and gateway judge setup. The common
+loader resolves named fixtures such as `movie_suggestions_mix`. Suggestions
+have no fixed expected titles. Extraction uses the sibling task definition in
+`movie_title_text_extraction.py`, retaining its input and `TitleRecall` rules.
+The prompt and rubric require three distinct suggestions, exclude seen and
+watchlist movies, and allow discovery beyond the people the user follows.
+
+The judge model is explicit in the YAML and uses the same endpoint, client,
+and gateway cost hook as generation. Its output mode is configured separately
+from the generator variants:
+
+```yaml
+evaluators:
+  - LLMJudge:
+      model: openai-chat:your-judge-model
+      output_mode: prompted
+      rubric: Require three distinct, unseen recommendations aligned with the inputs.
+      include_input: true
+```
+
+`output_mode` accepts `prompted` or `tool`; omission preserves the `tool`
+default. Prompted mode requests the native verdict as JSON text without tools
+or a response-format constraint. Tool mode requires tool calling. There is no
+automatic fallback. A small extension in `evaluators.py` adds the YAML field;
+the native judge still performs grading, assertions and serialization.
+The shared model factory sets `default_structured_output_mode` on the judge's
+profile, and reports record `judge_output_mode`. Change the model in the YAML
+to select another judge available on your endpoint. Generator model IDs in
+`experiments/movie_suggestions.py` must also be available there.
+
+The current configuration attempts 30 generations (10 variants × 3 cases),
+plus one judge evaluation per successful generation. Generations have no SDK
+or output retries; the native judge retains its default output-validation retry
+and has a 60-second HTTP timeout per request. Generation tasks have a 60-second
+deadline. Native Evals task/evaluator retries remain disabled. A rejected quality
+assertion is shown in the report and exits successfully; task or judge errors
+exit nonzero, consistent with the extraction experiments.
+
+The `generation_cost` metric records successful generation cost in USD, excluding
+judge calls. Both generation and judge model spans record gateway costs; native
+Evals also derives its `cost` metric from sampled spans, so it is sampling
+dependent. Use model spans to inspect judge charges separately.
 
 Edit `experiments/movie_title_text_extraction.py` to add explicit variants, for
 example (these additional variants are not enabled by default):
@@ -109,8 +183,12 @@ whitespace, order, and duplicates are preserved.
 Call the shared async runner to select datasets and controls:
 
 ```python
+from evals.harness import run
+from evals.movie_title_text_extraction import TASK
+
 reports = await run(
     VARIANTS,
+    task=TASK,
     datasets=[
         "movie_search_notes_mix",
         "movie_search_notes_2026",
@@ -140,7 +218,7 @@ fail the case. Costs are isolated per request, including concurrent cases.
 The cost is supplied to Pydantic AI's response usage before instrumentation
 emits `operation.cost`, so Logfire and the console use the same value without
 falling back to catalog prices. This applies to the runner's nonstreaming
-requests; use `create_client()` when building agents to install the header hook.
+requests; use `models.create_client()` when building agents to install the header hook.
 The runner also copies usage cost directly into case metrics, so trace sampling
 does not change the console's cost. Native Evals task-failure rows have no metrics
 field: if a charged response fails output validation, its cost remains on the

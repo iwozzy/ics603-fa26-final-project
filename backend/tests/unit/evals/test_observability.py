@@ -20,9 +20,10 @@ from pydantic_evals import Case
 
 from evals import harness, observability
 from evals.evaluators import TitleRecall
-from evals.harness import ExtractionDataset, load_dataset
 from evals.inputs import ExtractionInput, prepare_prompt
-from evals.movie_title_text_extraction import build_agent
+from evals.models import build_agent
+from evals.movie_title_text_extraction import TASK as EXTRACTION_TASK
+from evals.movie_title_text_extraction import ExtractionDataset
 from tests.unit.evals.test_agent import completion, mock_client
 
 
@@ -113,7 +114,10 @@ async def test_native_spans_capture_evaluation_content(
                 )
             )
             monkeypatch.setattr(harness, "_DATASET_DIR", tmp_path)
-        dataset = load_dataset("photos" if photo else "movie_search_notes_mix")
+        dataset = EXTRACTION_TASK.load_dataset(
+            "photos" if photo else "movie_search_notes_mix",
+            dataset_dir=harness._DATASET_DIR,
+        )
         assert isinstance(dataset, ExtractionDataset)
         async with mock_client(lambda _: completion()) as client:
             agent = build_agent(

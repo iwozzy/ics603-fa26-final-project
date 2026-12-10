@@ -17,7 +17,7 @@ from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior
 from pydantic_ai.settings import ModelSettings
 
 from evals.harness import Variant
-from evals.movie_title_text_extraction import build_agent, create_client
+from evals.models import build_agent, create_client
 
 
 def completion(

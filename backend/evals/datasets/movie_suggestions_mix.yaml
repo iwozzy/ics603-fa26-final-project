@@ -1,0 +1,66 @@
+name: movie suggestions - mix
+
+cases:
+  - name: sample-user-1-outer-space
+    inputs:
+      following:
+        - Matthew McConaughey
+        - Ryan Gosling
+        - Matt Damon
+      watchlist:
+        - Gravity
+      seen:
+        - Project Hail Mary
+        - The Martian
+        - Interstellar
+
+  - name: sample-user-2-young-adult-trouble
+    inputs:
+      following:
+        - Benny Safdie
+        - Jenna Ortega
+        - Timothée Chalamet
+      watchlist:
+        - Good Time
+        - Palo Alto
+      seen:
+        - Finestkind
+        - Hot Summer Nights
+        - Baby Driver
+        - The Breakfast Club
+
+  - name: sample-user-3-action-comedy
+    inputs:
+      following:
+        - Dakota Johnson
+        - Ryan Gosling
+        - Brad Pitt
+      watchlist:
+        - Bad Times at the El Royale
+      seen:
+        - The Nice Guys
+        - Ocean's Twelve
+        - Ocean's Eleven
+        - Bullet Train
+
+evaluators:
+  - LLMJudge:
+      output_mode: prompted
+      model: openai-chat:gpt-6.1-sol
+      model_settings:
+        timeout: 60.0
+      rubric: |
+        Evaluate whether the recommendations align with the user's interests
+        based on the cast and crew they follow, the movies they've seen,
+        and the movies they've saved to their watchlist.
+
+        Require exactly three distinct movie titles. Recommendations should
+        fit the user's interests while allowing for discovery; they need not
+        all feature someone the user follows.
+
+        Fail if any recommendation is already in the user's seen or watchlist
+        movies, including an alternate spelling or title of the same movie.
+      include_input: true
+      assertion:
+        evaluation_name: suggestion_alignment
+        include_reason: true

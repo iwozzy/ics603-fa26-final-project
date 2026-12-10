@@ -10,10 +10,8 @@ from pydantic_ai.messages import ModelMessage, ModelResponse
 from pydantic_ai.models import ModelRequestParameters
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.settings import ModelSettings
-from pydantic_evals import CaseLifecycle
+from pydantic_evals import Case, CaseLifecycle
 from pydantic_evals.evaluators import EvaluatorContext
-
-from evals.inputs import ExtractionInput
 
 _cost_header: ContextVar[str | None] = ContextVar("gateway_cost_header", default=None)
 
@@ -58,12 +56,18 @@ class GatewayCostChatModel(OpenAIChatModel):
             _cost_header.reset(token)
 
 
-class GatewayCostLifecycle(CaseLifecycle[ExtractionInput, list[str], None]):
+class GatewayCostLifecycle[InputsT](CaseLifecycle[InputsT, list[str], None]):
+    def __init__(
+        self, case: Case[InputsT, list[str], None], *, metric_name: str = "cost"
+    ) -> None:
+        super().__init__(case)
+        self.metric_name = metric_name
+
     @override
     async def prepare_context(
-        self, ctx: EvaluatorContext[ExtractionInput, list[str], None]
-    ) -> EvaluatorContext[ExtractionInput, list[str], None]:
+        self, ctx: EvaluatorContext[InputsT, list[str], None]
+    ) -> EvaluatorContext[InputsT, list[str], None]:
         # Span extraction drops zero and depends on trace sampling. Replace its
         # cost with the run's usage, captured by the task independently of spans.
-        ctx.metrics["cost"] = ctx.attributes.pop("gateway_cost")
+        ctx.metrics[self.metric_name] = ctx.attributes.pop("gateway_cost")
         return ctx

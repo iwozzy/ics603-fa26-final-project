@@ -14,10 +14,14 @@ pytest.importorskip(
 from evals import harness
 from evals.evaluators import TitleRecall
 from evals.inputs import ImageInput
+from evals.movie_title_text_extraction import TASK as EXTRACTION_TASK
+from evals.movie_title_text_extraction import ExtractionDataset
 
 
 def test_native_fixture_matches_reference() -> None:
-    dataset = harness.load_dataset("movie_search_notes_mix")
+    dataset = EXTRACTION_TASK.load_dataset(
+        "movie_search_notes_mix", dataset_dir=harness._DATASET_DIR
+    )
     reference = (
         Path(__file__).resolve().parents[3]
         / "evals/datasets/movie-title-text-extraction"
@@ -46,7 +50,12 @@ def test_dataset_loading_ignores_cwd(
     name: str, first_case: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    assert harness.load_dataset(name).cases[0].name == first_case
+    assert (
+        EXTRACTION_TASK.load_dataset(name, dataset_dir=harness._DATASET_DIR)
+        .cases[0]
+        .name
+        == first_case
+    )
 
 
 @pytest.mark.parametrize(
@@ -69,7 +78,7 @@ def test_invalid_dataset_rejected(
         json.dumps({"cases": cases, "evaluators": ["TitleRecall"]})
     )
     with pytest.raises(ValueError):
-        harness.load_dataset("invalid")
+        EXTRACTION_TASK.load_dataset("invalid", dataset_dir=harness._DATASET_DIR)
 
 
 @pytest.mark.parametrize(
@@ -77,15 +86,15 @@ def test_invalid_dataset_rejected(
 )
 def test_invalid_name_never_reads(name: str, monkeypatch: pytest.MonkeyPatch) -> None:
     reader = Mock(side_effect=AssertionError("unexpected read"))
-    monkeypatch.setattr(harness.ExtractionDataset, "from_file", reader)
+    monkeypatch.setattr(ExtractionDataset, "from_file", reader)
     with pytest.raises(ValueError):
-        harness.load_dataset(name)
+        EXTRACTION_TASK.load_dataset(name, dataset_dir=harness._DATASET_DIR)
     reader.assert_not_called()
 
 
 def test_unknown_name() -> None:
     with pytest.raises(FileNotFoundError):
-        harness.load_dataset("does_not_exist")
+        EXTRACTION_TASK.load_dataset("does_not_exist", dataset_dir=harness._DATASET_DIR)
 
 
 def test_dataset_symlink_escape(
@@ -96,9 +105,9 @@ def test_dataset_symlink_escape(
     (directory / "escape.yaml").symlink_to(tmp_path / "outside.yaml")
     monkeypatch.setattr(harness, "_DATASET_DIR", directory)
     reader = Mock(side_effect=AssertionError("unexpected read"))
-    monkeypatch.setattr(harness.ExtractionDataset, "from_file", reader)
+    monkeypatch.setattr(ExtractionDataset, "from_file", reader)
     with pytest.raises(ValueError):
-        harness.load_dataset("escape")
+        EXTRACTION_TASK.load_dataset("escape", dataset_dir=harness._DATASET_DIR)
     reader.assert_not_called()
 
 
@@ -137,7 +146,7 @@ def test_dataset_requires_exactly_one_recall_per_case(
         )
     )
     with pytest.raises(ValueError, match="TitleRecall"):
-        harness.load_dataset("unscored")
+        EXTRACTION_TASK.load_dataset("unscored", dataset_dir=harness._DATASET_DIR)
 
 
 def test_case_level_recall_is_valid(
@@ -159,7 +168,7 @@ def test_case_level_recall_is_valid(
             }
         )
     )
-    dataset = harness.load_dataset("scored")
+    dataset = EXTRACTION_TASK.load_dataset("scored", dataset_dir=harness._DATASET_DIR)
     assert isinstance(dataset.cases[0].evaluators[0], TitleRecall)
 
 
@@ -188,7 +197,7 @@ def test_image_dataset_loads_without_mutating_input(
     )
     monkeypatch.setattr(harness, "_DATASET_DIR", tmp_path)
     monkeypatch.chdir(tmp_path.parent)
-    dataset = harness.load_dataset("mixed")
+    dataset = EXTRACTION_TASK.load_dataset("mixed", dataset_dir=harness._DATASET_DIR)
     assert dataset.cases[0].inputs == ImageInput(image="photo.png")
     assert dataset.cases[1].inputs == " Parasite\n"
 
@@ -213,11 +222,13 @@ def test_native_dataset_rejects_malformed_image_inputs(
     )
     monkeypatch.setattr(harness, "_DATASET_DIR", tmp_path)
     with pytest.raises(ValueError):
-        harness.load_dataset("invalid")
+        EXTRACTION_TASK.load_dataset("invalid", dataset_dir=harness._DATASET_DIR)
 
 
 def test_photo_fixture_matches_reference() -> None:
-    dataset = harness.load_dataset("movies_search_photos_mix")
+    dataset = EXTRACTION_TASK.load_dataset(
+        "movies_search_photos_mix", dataset_dir=harness._DATASET_DIR
+    )
     assert len(dataset.cases) == 10
     case = dataset.cases[0]
     assert case.name == "search-photo-1-dvd-synthetic"

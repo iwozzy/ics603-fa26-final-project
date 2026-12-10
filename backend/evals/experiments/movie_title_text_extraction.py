@@ -3,7 +3,7 @@
 import asyncio
 
 from evals.harness import Variant, reports_failed, run
-from evals.movie_title_text_extraction import BASELINE_INSTRUCTIONS
+from evals.movie_title_text_extraction import BASELINE_INSTRUCTIONS, TASK
 
 VARIANTS = [
     Variant(
@@ -39,6 +39,7 @@ async def main() -> int:
         repeat=3,
         max_concurrency=10,
         case_timeout=60.0,
+        task=TASK,
     )
     return int(reports_failed(reports))
 
