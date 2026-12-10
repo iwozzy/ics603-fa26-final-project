@@ -28,10 +28,10 @@ def vector(*leading: float) -> list[float]:
 
 E0 = vector(1.0)
 E1 = vector(0.0, 1.0)
-# Cosine with E0 is 3/10: every component and both norms are exact in float4, so
-# the similarity is 0.3 and sits on the inclusive threshold.
-AT_THRESHOLD = vector(3.0, 9.0, 3.0, 1.0)
-BELOW_THRESHOLD = vector(0.29, math.sqrt(1 - 0.29**2))
+# Cosine with E0 is 1/5: every component and both norms are exact in float4, so
+# the similarity is 0.2 and sits on the inclusive threshold.
+AT_THRESHOLD = vector(1.0, 4.0, 2.0, 2.0)
+BELOW_THRESHOLD = vector(0.19, math.sqrt(1 - 0.19**2))
 
 
 async def add_movie(
@@ -220,7 +220,7 @@ def test_unfiltered_statements_unchanged() -> None:
         assert (
             searched.replace(
                 "\n    AND movies.embedding IS NOT NULL"
-                "\n    AND 1 - (movies.embedding <=> :query_embedding) >= 0.3\n",
+                "\n    AND (movies.embedding <=> :query_embedding) <= 0.8\n",
                 "\n",
             )
             == statement.text

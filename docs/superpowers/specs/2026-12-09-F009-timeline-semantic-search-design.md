@@ -4,7 +4,7 @@ Date: 2026-12-09
 
 Status: Approved by the project owner on 2026-12-09. The owner chose approach 1, the 0.4 cosine threshold, `text-embedding-3-small` at 1536 dimensions through the Pydantic AI Embedder, a 100-entry LRU query cache, no usage charge, a 2048-movie cap per worker pass with no follow-up pass, and the worker's trigger, transaction and pool shape. Calls marked "design call" were made during design and are open to correction.
 
-Amended 2026-12-09 by the project owner after first use: the threshold is lowered to 0.3, and the worker pass and query lookup spans enclose their database and provider work (the embedder is instrumented with content off).
+Amended 2026-12-09 by the project owner after first use: the threshold is lowered to 0.2 (first 0.3) and compared as a cosine distance of at most 0.8, and the worker pass and query lookup spans enclose their database and provider work (the embedder is instrumented with content off).
 
 ## Intent
 

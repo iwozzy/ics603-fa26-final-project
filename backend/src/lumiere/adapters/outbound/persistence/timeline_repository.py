@@ -23,11 +23,14 @@ _ELIGIBLE = """
         WHERE credits.movie_id = movies.id AND follows.profile_id = :profile_id
     )
 """
-SIMILARITY_THRESHOLD = 0.3
+SIMILARITY_THRESHOLD = 0.2
+# Cosine similarity >= threshold, compared as pgvector's own distance so a movie
+# exactly on the threshold is not lost to a second float subtraction.
+MAX_COSINE_DISTANCE = 1 - SIMILARITY_THRESHOLD
 # Appended to every eligibility check, so the scans and the opposite probes
 # both see only matching movies. No vector index: results are date ordered.
 _MATCHES = f"""    AND movies.embedding IS NOT NULL
-    AND 1 - (movies.embedding <=> :query_embedding) >= {SIMILARITY_THRESHOLD}
+    AND (movies.embedding <=> :query_embedding) <= {MAX_COSINE_DISTANCE}
 """
 _MOVIE_KEY = "(release_date, id)"
 _POSITION = "(:position_date, :position_id)"
