@@ -59,3 +59,52 @@ async def test_queue_caps_distinct_outstanding_including_open_transactions() -> 
     assert hydrator.in_flight == hydrator.outstanding == 0
     assert not env.store.active and not env.admission.charged_contexts
     assert not hydrator.enqueue(identity(1025), guest)
+
+
+async def test_on_finished_called_after_success_failure_and_cancellation() -> None:
+    guest = GuestContext(uuid4(), "synthetic-ip")
+    finished: list[int] = []
+    env = setup()
+    hydrator = FilmographyHydrator(
+        env.hydrate,
+        shutdown_timeout=0.05,
+        on_finished=lambda: finished.append(hydrator.in_flight),
+    )
+    hydrator.start()
+    try:
+        assert hydrator.enqueue(identity(1), guest)
+        await asyncio.wait_for(hydrator.drain(), 1)
+        assert finished == [0]
+
+        env.catalog.errors.append(HydrationFailed("provider_response"))
+        assert hydrator.enqueue(identity(2), guest)
+        await asyncio.wait_for(hydrator.drain(), 1)
+        assert finished == [0, 0]
+
+        env.store.allow_read.clear()
+        assert hydrator.enqueue(identity(3), guest)
+        await asyncio.wait_for(env.store.reading.wait(), 1)
+    finally:
+        await hydrator.close()
+    assert finished == [0, 0, 0]
+
+
+async def test_on_finished_error_does_not_break_queue() -> None:
+    guest = GuestContext(uuid4(), "synthetic-ip")
+    calls: list[None] = []
+
+    def explode() -> None:
+        calls.append(None)
+        raise RuntimeError("trigger failed")
+
+    env = setup()
+    hydrator = FilmographyHydrator(env.hydrate, max_concurrent=1, on_finished=explode)
+    hydrator.start()
+    try:
+        for number in (1, 2):
+            assert hydrator.enqueue(identity(number), guest)
+        await asyncio.wait_for(hydrator.drain(), 1)
+        assert len(calls) == 2
+        assert hydrator.in_flight == hydrator.outstanding == 0
+    finally:
+        await hydrator.close()
