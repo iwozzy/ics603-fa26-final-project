@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import {
   embeddingAxes, embeddingCounts, enter, filmography, follow, hydrated, movies, nav, posters, prepare,
-  region, searchable, settledLayout, timelinePath, topOf, wheel, type Movie,
+  region, searchable, settledLayout, staysAt, timelinePath, topOf, visibleAnchor, wheel, type Movie,
 } from '../support/timeline.ts';
 
 test.use({ bypassCSP: true });
@@ -71,6 +71,41 @@ test('search filters the timeline, scrolls to the top and pages without re-embed
   await expect(headings(page).filter({ hasText: oldest.title })).toHaveCount(1);
   await onlyMatches(page);
   expect((await embeddingCounts(page)).embeddingsTotal - before).toBe(0);
+});
+
+test('clear returns to the pre-search position; a tab return inside a search keeps its place in the results', async ({ page }) => {
+  const person = 2207;
+  const films = storyline(64000, 50, 2);
+  await posters(page);
+  await prepare(page, { [person]: filmography(person, films) }, embeddingAxes(AXES));
+  await follow(page, person);
+  await hydrated(page, 1, 50, false);
+  await searchable(page, QUERY, 25);
+
+  await enter(page);
+  await wheel(page, 900);
+  await settledLayout(page);
+  const before = await visibleAnchor(page);
+
+  await search(page, QUERY);
+  await onlyMatches(page);
+  expect(await region(page).evaluate(node => node.scrollTop)).toBe(0);
+  await wheel(page, 300);
+  await settledLayout(page);
+  const inResults = await visibleAnchor(page);
+
+  await nav(page, 'Search').click();
+  const returning = timelineResponse(page, params => params.get('q') === QUERY && params.get('anchor_id') === String(inResults.id));
+  await nav(page, 'Timeline').click();
+  expect((await returning).status()).toBe(200);
+  await staysAt(page, inResults.id, inResults.y);
+  await expect(field(page)).toHaveValue(QUERY);
+
+  const unfiltered = timelineResponse(page, params => !params.has('q') && params.get('anchor_id') === String(before.id));
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  expect((await unfiltered).status()).toBe(200);
+  await staysAt(page, before.id, before.y);
+  await expect(headings(page).filter({ hasText: /^Other / }).first()).toBeVisible();
 });
 
 test('clear restores the unfiltered timeline; a search survives tab switches but not reload; a failed embedding is blank', async ({ page }) => {
