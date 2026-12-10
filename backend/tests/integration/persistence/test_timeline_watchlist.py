@@ -54,12 +54,17 @@ async def watchlist_only(
 async def followed(
     uow: PostgresTimelineUnitOfWork, tmdb_id: int, release_date: date
 ) -> int:
-    movie = MovieRow(tmdb_id=tmdb_id, title=f"Movie {tmdb_id}", release_date=release_date)
+    movie = MovieRow(
+        tmdb_id=tmdb_id, title=f"Movie {tmdb_id}", release_date=release_date
+    )
     uow.session.add(movie)
     await uow.session.flush()
     uow.session.add(
         CreditRow(
-            tmdb_id=f"cast-{tmdb_id}", movie_id=movie.id, person_id=1, credit_type="cast"
+            tmdb_id=f"cast-{tmdb_id}",
+            movie_id=movie.id,
+            person_id=1,
+            credit_type="cast",
         )
     )
     await uow.session.flush()
@@ -70,7 +75,10 @@ async def save(
     uow: PostgresTimelineUnitOfWork, profile_id: UUID, *movie_ids: int
 ) -> None:
     uow.session.add_all(
-        [WatchlistRow(profile_id=profile_id, movie_id=movie_id) for movie_id in movie_ids]
+        [
+            WatchlistRow(profile_id=profile_id, movie_id=movie_id)
+            for movie_id in movie_ids
+        ]
     )
     await uow.session.flush()
 
