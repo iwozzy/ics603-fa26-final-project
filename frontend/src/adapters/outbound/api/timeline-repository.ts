@@ -17,6 +17,7 @@ function timelineUrl(query: TimelineQuery): string {
     params.anchor_date = query.anchor.releaseDate;
     params.anchor_id = query.anchor.id;
   }
+  if (query.q !== undefined) params.q = query.q;
   const search = new URLSearchParams();
   for (const [name, value] of Object.entries(params)) {
     if (value !== undefined && value !== null) search.set(name, String(value));

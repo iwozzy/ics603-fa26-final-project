@@ -9,16 +9,18 @@ from uuid import UUID
 from lumiere.domain.errors import TimelineFailed
 from lumiere.domain.timeline import TimelineCursor, valid_movie_id
 
-_VERSION = 1
+_VERSION = 2
 _MAX_TOKEN_BYTES = 1024
 _ALPHABET = re.compile(r"[A-Za-z0-9_-]+")
 _BOUNDARY_FIELDS = {"v", "kind", "date", "scope"}
 _ROW_FIELDS = _BOUNDARY_FIELDS | {"id"}
 
 
-def _scope(profile_id: UUID) -> str:
+def _scope(profile_id: UUID, query: str | None) -> str:
+    # "No query" is an explicit marker byte, so it never collides with any text.
+    query_part = b"\x00" if query is None else b"\x01" + query.encode("utf-8")
     return hashlib.sha256(
-        f"lumiere:timeline:v{_VERSION}:".encode("ascii") + profile_id.bytes
+        f"lumiere:timeline:v{_VERSION}:".encode("ascii") + profile_id.bytes + query_part
     ).hexdigest()
 
 
@@ -67,14 +69,16 @@ def _parse_date(value: object) -> date:
 
 
 class Base64TimelineCursorCodec:
-    def encode(self, cursor: TimelineCursor, profile_id: UUID) -> str:
+    def encode(
+        self, cursor: TimelineCursor, profile_id: UUID, query: str | None
+    ) -> str:
         if type(cursor.release_date) is not date:
             raise TimelineFailed("invalid_cursor")
         fields: dict[str, object] = {
             "v": _VERSION,
             "kind": cursor.kind,
             "date": cursor.release_date.isoformat(),
-            "scope": _scope(profile_id),
+            "scope": _scope(profile_id, query),
         }
         if cursor.kind == "row" and valid_movie_id(cursor.id):
             fields["id"] = cursor.id
@@ -82,13 +86,13 @@ class Base64TimelineCursorCodec:
             raise TimelineFailed("invalid_cursor")
         return _base64url(json.dumps(fields, separators=(",", ":")).encode("utf-8"))
 
-    def decode(self, token: str, profile_id: UUID) -> TimelineCursor:
+    def decode(self, token: str, profile_id: UUID, query: str | None) -> TimelineCursor:
         fields = _decode_fields(token)
         version = fields.get("v")
         if (
             type(version) is not int
             or version != _VERSION
-            or fields.get("scope") != _scope(profile_id)
+            or fields.get("scope") != _scope(profile_id, query)
         ):
             raise TimelineFailed("invalid_cursor")
         kind = fields.get("kind")

@@ -51,3 +51,11 @@ export function useThemedStyles<T>(createStyles: (colors: ThemeColors) => T): T 
   const colors = useTheme();
   return useMemo(() => createStyles(colors), [colors, createStyles]);
 }
+
+/** A hex colour at zero alpha: fading from it changes only opacity, never the hue. */
+export function clearOf(hex: string): string {
+  const digits = hex.replace('#', '');
+  const full = digits.length === 3 ? [...digits].map(digit => digit + digit).join('') : digits;
+  const [r, g, b] = [0, 2, 4].map(start => parseInt(full.slice(start, start + 2), 16));
+  return `rgba(${r}, ${g}, ${b}, 0)`;
+}

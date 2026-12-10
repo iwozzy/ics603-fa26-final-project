@@ -27,8 +27,8 @@ export function filmography(id: number, films: Movie[], delayMs = 0) {
   return { body: { id, name: 'Fixture person ' + id, movie_credits: { cast, crew } }, delayMs };
 }
 
-export async function prepare(page: Page, fixtures: Record<number, ReturnType<typeof filmography>>) {
-  expect((await page.request.post(fixtureUrl + '/__control', { data: { scenarios: { Tom: { personIds: Object.keys(fixtures).map(Number) } }, filmographies: fixtures } })).ok()).toBe(true);
+export async function prepare(page: Page, fixtures: Record<number, ReturnType<typeof filmography>>, control: object = {}) {
+  expect((await page.request.post(fixtureUrl + '/__control', { data: { scenarios: { Tom: { personIds: Object.keys(fixtures).map(Number) } }, filmographies: fixtures, ...control } })).ok()).toBe(true);
   expect((await page.request.post('/api/v1/guest-session')).ok()).toBe(true);
   expect((await page.request.get('/api/v1/people/search?query=Tom')).ok()).toBe(true);
 }
@@ -133,4 +133,21 @@ export async function posters(page: Page, hold?: Promise<void>) {
 export async function wheel(page: Page, dy: number) {
   await region(page).hover();
   await page.mouse.wheel(0, dy);
+}
+
+/** Scripted vectors: every input containing a key gets that key's one-hot axis. */
+export function embeddingAxes(axes: Record<string, number>, failOn: string[] = []) {
+  return { embeddings: { axes, failOn } };
+}
+
+export async function embeddingCounts(page: Page): Promise<{ embeddingsTotal: number; embeddingsLastInputCount: number }> {
+  return (await page.request.get(fixtureUrl + '/__counts')).json();
+}
+
+/** Waits until the background worker has embedded every expected match for the query. */
+export async function searchable(page: Page, q: string, matches: number) {
+  await expect.poll(async () => {
+    const response = await page.request.get(timelinePath + '?' + new URLSearchParams({ limit: '100', q }));
+    return response.status() === 200 ? ((await response.json()) as InitialPage).items.length : -1;
+  }).toBe(matches);
 }

@@ -265,3 +265,59 @@ async def test_enqueue_failure_does_not_mask_a_following_failure(
     with pytest.raises(FollowingFailed, match="missing_person"):
         await FollowPerson(store, queue).execute(identity(999), context)
     assert not store.commits
+
+
+async def test_on_committed_runs_once_after_the_follow_commits(
+    store: MemoryFollowing, context: GuestContext, queue: RecordingFilmographyQueue
+) -> None:
+    commits_seen: list[int] = []
+    follow = FollowPerson(
+        store, queue, on_committed=lambda: commits_seen.append(store.commits)
+    )
+    await follow.execute(identity(), context)
+    await follow.execute(identity(), context)
+    assert commits_seen == [1, 2]
+
+
+@pytest.mark.parametrize(
+    ("provider_id", "fails_with"),
+    [(999, "missing_person"), (4, "follow_limit")],
+)
+async def test_on_committed_is_skipped_when_the_follow_rolls_back(
+    store: MemoryFollowing,
+    context: GuestContext,
+    queue: RecordingFilmographyQueue,
+    provider_id: int,
+    fails_with: str,
+) -> None:
+    for i in (4139, 2, 3):
+        await FollowPerson(store, queue).execute(identity(i), context)
+    committed: list[None] = []
+    follow = FollowPerson(store, queue, on_committed=lambda: committed.append(None))
+    with pytest.raises(FollowingFailed, match=fails_with):
+        await follow.execute(identity(provider_id), context)
+    assert committed == []
+
+
+async def test_on_committed_is_skipped_when_the_commit_fails(
+    store: MemoryFollowing, context: GuestContext, queue: RecordingFilmographyQueue
+) -> None:
+    store.commit_error = RuntimeError("storage")
+    committed: list[None] = []
+    follow = FollowPerson(store, queue, on_committed=lambda: committed.append(None))
+    with pytest.raises(RuntimeError, match="storage"):
+        await follow.execute(identity(), context)
+    assert committed == []
+
+
+async def test_on_committed_error_does_not_fail_the_follow(
+    store: MemoryFollowing, context: GuestContext, queue: RecordingFilmographyQueue
+) -> None:
+    def explode() -> None:
+        raise RuntimeError("synthetic listener error")
+
+    snapshot = await FollowPerson(store, queue, on_committed=explode).execute(
+        identity(), context
+    )
+    assert [person.provider_id for person in snapshot.people] == [4139]
+    assert store.commits == 1

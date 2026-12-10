@@ -26,6 +26,7 @@ TIMELINE_FAILURE_CATEGORIES = {
     "invalid_cursor",
     "invalid_movie_id",
     "storage",
+    "provider",
 }
 
 

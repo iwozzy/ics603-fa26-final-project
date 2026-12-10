@@ -1,6 +1,7 @@
 from datetime import date, datetime
 from uuid import UUID
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -17,6 +18,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from lumiere.domain.embeddings import EMBEDDING_DIMENSIONS
 
 
 class Base(DeclarativeBase):
@@ -110,6 +113,9 @@ class MovieRow(Base):
     release_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     tmdb_last_credits_hydration: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
+    )
+    embedding: Mapped[list[float] | None] = mapped_column(
+        Vector(EMBEDDING_DIMENSIONS), nullable=True
     )
 
     __table_args__ = (

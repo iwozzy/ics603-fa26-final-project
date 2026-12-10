@@ -17,6 +17,9 @@ from lumiere.adapters.outbound.persistence.following_unit_of_work import (
 from lumiere.adapters.outbound.persistence.movies_unit_of_work import (
     PostgresMoviesUnitOfWork,
 )
+from lumiere.adapters.outbound.persistence.overview_embedding_unit_of_work import (
+    PostgresOverviewEmbeddingUnitOfWork,
+)
 from lumiere.adapters.outbound.persistence.people_unit_of_work import (
     PostgresPeopleUnitOfWork,
 )
@@ -117,3 +120,10 @@ def profile_uows(
     uows: Callable[[], PostgresAccessUnitOfWork],
 ) -> Callable[[], PostgresProfileUnitOfWork]:
     return lambda: PostgresProfileUnitOfWork(uows().factory)
+
+
+@pytest.fixture
+def overview_uows(
+    uows: Callable[[], PostgresAccessUnitOfWork],
+) -> Callable[[], PostgresOverviewEmbeddingUnitOfWork]:
+    return lambda: PostgresOverviewEmbeddingUnitOfWork(uows().factory)

@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from lumiere.application.ports.filmography import FilmographyQueue
 from lumiere.application.ports.following import FollowingUnitOfWorkFactory
 from lumiere.domain.access import GuestContext
@@ -10,10 +12,17 @@ GUEST_FOLLOW_LIMIT = 3
 
 class FollowPerson:
     def __init__(
-        self, factory: FollowingUnitOfWorkFactory, hydration: FilmographyQueue
+        self,
+        factory: FollowingUnitOfWorkFactory,
+        hydration: FilmographyQueue,
+        *,
+        on_committed: Callable[[], None] | None = None,
     ) -> None:
         self.factory = factory
         self.hydration = hydration
+        # Hydration is enqueued before this commit, so it can finish first: a
+        # listener here sees the membership that makes its movies visible.
+        self._on_committed = on_committed
 
     async def execute(
         self, identity: PersonIdentity, context: GuestContext
@@ -39,7 +48,15 @@ class FollowPerson:
             if len(snapshot.people) > GUEST_FOLLOW_LIMIT:
                 raise FollowingFailed("follow_limit")
             await uow.commit()
-            return snapshot
+        self._committed()
+        return snapshot
+
+    def _committed(self) -> None:
+        if self._on_committed is not None:
+            try:
+                self._on_committed()
+            except Exception:  # noqa: BLE001, S110 — following is independent of its listeners
+                pass
 
 
 class ListFollowing:

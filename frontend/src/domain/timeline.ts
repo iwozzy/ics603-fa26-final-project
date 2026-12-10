@@ -15,10 +15,11 @@ export interface TimelineAnchor extends TimelinePosition {
   offset: number;
 }
 
+// `q` is the submitted storyline search; omitted for the unfiltered timeline.
 export type TimelineQuery =
-  | { mode: 'initial'; limit?: number }
-  | { mode: 'page'; direction: 'older' | 'newer'; cursor: string; limit?: number }
-  | { mode: 'anchor'; anchor: TimelinePosition; limit?: number };
+  | { mode: 'initial'; limit?: number; q?: string }
+  | { mode: 'page'; direction: 'older' | 'newer'; cursor: string; limit?: number; q?: string }
+  | { mode: 'anchor'; anchor: TimelinePosition; limit?: number; q?: string };
 
 export interface TimelinePage {
   items: readonly MovieSummary[];

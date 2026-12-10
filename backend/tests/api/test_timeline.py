@@ -167,6 +167,42 @@ async def test_invalid_query_has_empty_500_without_timeline_read(
     assert api.catalog.queries == [] and api.admission.admissions == 0
 
 
+async def test_q_is_passed_through_and_blank_q_is_500_invalid_request(
+    api: Api,
+) -> None:
+    requests: list[TimelineRequest] = []
+
+    class RecordingTimeline:
+        async def execute(
+            self, request: TimelineRequest, context: GuestContext
+        ) -> TimelinePage:
+            requests.append(request)
+            return TimelinePage((), None, None, AS_OF, None)
+
+    services = replace(api.services, list_timeline=RecordingTimeline())
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=create_app(services)),
+        base_url="https://app.test",
+    ) as client:
+        await client.post("/api/v1/guest-session")
+        query = "città & #1 + 100% 🎬"
+        response = await client.get(
+            PATH, params={"q": query, "anchor_date": "2022-08-03", "anchor_id": 123}
+        )
+        assert response.status_code == 200
+    assert requests == [
+        TimelineRequest(q=query, anchor_date=date(2022, 8, 3), anchor_id=123)
+    ]
+
+    await api.client.post("/api/v1/guest-session")
+    assert (await api.client.get(PATH, params={"q": "alien"})).status_code == 200
+    [(_, selection)] = api.timeline.reads
+    assert selection.query_embedding is not None
+    for blank in ("", "   ", "a" * 501):
+        assert_failure(await api.client.get(PATH, params={"q": blank}))
+    assert len(api.timeline.reads) == 1
+
+
 async def test_missing_guest_has_empty_500_without_query_or_provider_work(
     api: Api,
 ) -> None:

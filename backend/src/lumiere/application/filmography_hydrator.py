@@ -19,6 +19,7 @@ class FilmographyHydrator:
         max_concurrent: int = 10,
         shutdown_timeout: float = 5,
         report: Callable[[HydrationEvent], None] | None = None,
+        on_finished: Callable[[], None] | None = None,
     ) -> None:
         if min(max_pending, max_concurrent, shutdown_timeout) <= 0:
             raise ValueError("hydration queue bounds must be positive")
@@ -27,6 +28,7 @@ class FilmographyHydrator:
         self._max_concurrent = max_concurrent
         self._shutdown_timeout = shutdown_timeout
         self._report = report
+        self._on_finished = on_finished
         self._queue: asyncio.Queue[tuple[PersonIdentity, GuestContext]] = asyncio.Queue(
             max_pending
         )
@@ -87,6 +89,14 @@ class FilmographyHydrator:
                 self._identities.remove(identity)
                 self._queue.task_done()
                 self._emit(outcome, duration_ms=int((monotonic() - started) * 1000))
+                self._finished()
+
+    def _finished(self) -> None:
+        if self._on_finished is not None:
+            try:
+                self._on_finished()
+            except Exception:  # noqa: BLE001, S110 — the queue is independent of its listeners
+                pass
 
     def _emit(self, kind: HydrationEventKind, *, duration_ms: int = 0) -> None:
         if self._report is not None:

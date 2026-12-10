@@ -37,7 +37,7 @@ from tests.fakes.search import (
     FakePeopleQueue,
     sample_person,
 )
-from tests.fakes.timeline import StubTimeline
+from tests.fakes.timeline import FakeQueryEmbedder, StubTimeline
 from tests.fakes.watchlist import MemoryWatchlist
 
 
@@ -110,7 +110,9 @@ async def api() -> AsyncIterator[Api]:
         list_following=ListFollowing(following),
         follow_person=FollowPerson(following, RecordingFilmographyQueue()),
         unfollow_person=UnfollowPerson(following),
-        list_timeline=ListTimeline(timeline, Base64TimelineCursorCodec()),
+        list_timeline=ListTimeline(
+            timeline, Base64TimelineCursorCodec(), FakeQueryEmbedder()
+        ),
         save_movie=SaveMovie(watchlist),
         remove_movie=RemoveMovie(watchlist),
         set_movie_seen=SetMovieSeen(watchlist),

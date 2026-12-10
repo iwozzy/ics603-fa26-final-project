@@ -12,6 +12,8 @@ import httpx
 import logfire
 from fastapi import FastAPI
 from pydantic_ai import Agent
+from pydantic_ai.embeddings import Embedder
+from pydantic_ai.models.instrumented import InstrumentationSettings
 from sqlalchemy import Connection, Engine, event
 from sqlalchemy.engine import ExceptionContext, ExecutionContext
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -24,6 +26,7 @@ from lumiere.application.ports.following import (
     ListFollowingPort,
     UnfollowPersonPort,
 )
+from lumiere.application.ports.overview_embeddings import EmbeddingPassObservation
 from lumiere.application.ports.people import PeopleWriteEvent
 from lumiere.application.ports.persistence import WriteEvent, WriteObservation
 from lumiere.application.ports.profile import GetProfilePort
@@ -38,6 +41,7 @@ from lumiere.application.ports.watchlist import (
     SaveMoviePort,
     SetMovieSeenPort,
 )
+from lumiere.application.query_embeddings import QueryEmbeddingObservation
 from lumiere.application.use_cases.hydrate_filmography import HydrateFilmography
 from lumiere.domain.access import GuestContext
 from lumiere.domain.errors import (
@@ -75,6 +79,11 @@ _ALLOWED = {
     "upload_ms",
     "image_bytes",
     "image_format",
+    "query_present",
+    "cache_hit",
+    "outcome",
+    "pending",
+    "embedded",
 }
 _CATEGORIES = {
     "invalid_query",
@@ -140,6 +149,7 @@ def configure_observability(enabled: bool) -> None:
     global _enabled
     _enabled = False
     Agent.instrument_all(False)
+    Embedder.instrument_all(False)
     if enabled:
         try:
             _enabled = _configure_export()
@@ -149,8 +159,16 @@ def configure_observability(enabled: bool) -> None:
                     include_binary_content=False,
                     include_model_request_parameters=False,
                 )
+                # Logfire instruments agents only. Embedding spans carry the
+                # model, input count and usage, never query or overview text.
+                Embedder.instrument_all(
+                    InstrumentationSettings(
+                        include_content=False, include_binary_content=False
+                    )
+                )
         except Exception:  # noqa: BLE001 — diagnostics cannot block the application
             Agent.instrument_all(False)
+            Embedder.instrument_all(False)
 
 
 @contextmanager
@@ -469,6 +487,7 @@ class ObservedListTimeline:
         self, request: TimelineRequest, context: GuestContext
     ) -> TimelinePage:
         with safe_span("timeline.list") as attributes:
+            attributes["query_present"] = request.q is not None
             try:
                 return await self.inner.execute(request, context)
             except TimelineFailed as error:
@@ -613,6 +632,36 @@ class ObservedGetProfile:
             except TimeoutError:
                 attributes["failure_category"] = "deadline"
                 raise
+
+
+@contextmanager
+def observe_query_embedding(observation: QueryEmbeddingObservation) -> Iterator[None]:
+    with safe_span("timeline.query_embedding") as attributes:
+        try:
+            yield
+        finally:
+            attributes.update(
+                cache_hit=observation.hit, duration_ms=observation.duration_ms
+            )
+
+
+_EMBEDDING_PASS_OUTCOMES = {"succeeded", "empty", "failed", "cancelled"}
+
+
+@contextmanager
+def observe_embedding_pass(observation: EmbeddingPassObservation) -> Iterator[None]:
+    with safe_span("embeddings.pass") as attributes:
+        try:
+            yield
+        finally:
+            attributes.update(
+                outcome=observation.outcome
+                if observation.outcome in _EMBEDDING_PASS_OUTCOMES
+                else "internal",
+                pending=observation.pending,
+                embedded=observation.embedded,
+                duration_ms=observation.duration_ms,
+            )
 
 
 def record_hydration(event: HydrationEvent) -> None:

@@ -61,6 +61,11 @@ def test_openapi_timeline_contract(api: Api) -> None:
         "direction",
         "anchor_date",
         "anchor_id",
+        "q",
+    }
+    assert {schema["type"] for schema in parameters["q"]["anyOf"]} == {
+        "string",
+        "null",
     }
     assert parameters["limit"]["default"] == 20
     assert parameters["limit"]["minimum"] == 1

@@ -1,7 +1,7 @@
 name: lumiere-test
 services:
   postgres:
-    image: postgres:18-alpine
+    image: pgvector/pgvector:pg18
     environment:
       POSTGRES_USER: lumiere_test
       POSTGRES_DB: lumiere_test
@@ -41,6 +41,7 @@ services:
       LUMIERE_TMDB_BASE_URL: http://tmdb:9000
       LUMIERE_AI_LLM_MODEL: openai-chat:fixture-model
       LUMIERE_AI_LLM_PHOTO_MODEL: openai-chat:fixture-photo-model
+      LUMIERE_AI_EMBEDDING_MODEL: fixture-embedding-model
       LUMIERE_AI_GATEWAY_BASE_URL: http://tmdb:9000/v1
       LUMIERE_AI_GATEWAY_API_KEY: synthetic-test-only
       LUMIERE_SEARCH_CACHE_MAX_AGE_SECONDS: ${LUMIERE_TEST_SEARCH_CACHE_MAX_AGE_SECONDS:-300}

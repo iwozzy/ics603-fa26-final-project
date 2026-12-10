@@ -18,6 +18,10 @@ class ListTimelinePort(Protocol):
     ) -> TimelinePage: ...
 
 
+class QueryEmbedderPort(Protocol):
+    async def embed(self, query: str) -> tuple[float, ...]: ...
+
+
 class TimelineRepository(Protocol):
     async def read(
         self, profile_id: UUID, selection: TimelineSelection
@@ -43,5 +47,9 @@ class TimelineUnitOfWorkFactory(Protocol):
 
 
 class TimelineCursorCodec(Protocol):
-    def encode(self, cursor: TimelineCursor, profile_id: UUID) -> str: ...
-    def decode(self, token: str, profile_id: UUID) -> TimelineCursor: ...
+    def encode(
+        self, cursor: TimelineCursor, profile_id: UUID, query: str | None
+    ) -> str: ...
+    def decode(
+        self, token: str, profile_id: UUID, query: str | None
+    ) -> TimelineCursor: ...
