@@ -243,7 +243,7 @@ async def test_future_only_initial_keeps_newer_cursor(
     assert page.items == () and page.older_cursor is None
     assert page.newer_cursor is not None and page.as_of is not None
     assert Base64TimelineCursorCodec().decode(
-        page.newer_cursor, owner.profile_id
+        page.newer_cursor, owner.profile_id, None
     ) == TimelineCursor("future_boundary", page.as_of)
 
     newer = await read(
@@ -277,7 +277,7 @@ async def test_future_boundary_request_uses_the_original_date_after_midnight(
 
     # Today's transaction simulates consuming a cursor from an initial response yesterday.
     cursor = Base64TimelineCursorCodec().encode(
-        TimelineCursor("future_boundary", yesterday), owner.profile_id
+        TimelineCursor("future_boundary", yesterday), owner.profile_id, None
     )
     page = await read(
         timeline_uows, owner, TimelineRequest(cursor=cursor, direction="newer")

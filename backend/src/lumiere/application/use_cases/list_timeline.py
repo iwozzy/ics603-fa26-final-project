@@ -39,17 +39,19 @@ class ListTimeline:
         if window.has_older and window.items:
             oldest = window.items[-1]
             older_cursor = self.cursors.encode(
-                TimelineCursor("row", oldest.release_date, oldest.id), profile_id
+                TimelineCursor("row", oldest.release_date, oldest.id), profile_id, None
             )
         if window.has_newer:
             if selection.mode == "initial" and window.as_of is not None:
                 newer_cursor = self.cursors.encode(
-                    TimelineCursor("future_boundary", window.as_of), profile_id
+                    TimelineCursor("future_boundary", window.as_of), profile_id, None
                 )
             elif window.items:
                 newest = window.items[0]
                 newer_cursor = self.cursors.encode(
-                    TimelineCursor("row", newest.release_date, newest.id), profile_id
+                    TimelineCursor("row", newest.release_date, newest.id),
+                    profile_id,
+                    None,
                 )
         return TimelinePage(
             window.items, older_cursor, newer_cursor, window.as_of, window.anchor_index
@@ -91,7 +93,7 @@ class ListTimeline:
         limit: int,
         profile_id: UUID,
     ) -> TimelineSelection:
-        cursor = self.cursors.decode(token, profile_id)
+        cursor = self.cursors.decode(token, profile_id, None)
         if cursor.kind == "future_boundary":
             if direction != "newer":
                 raise TimelineFailed("invalid_cursor")

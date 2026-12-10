@@ -39,19 +39,19 @@ async def test_initial_uses_resolved_profile_and_emits_cursor_for_each_available
     assert page.items == MOVIES
     assert page.as_of == PRESENT and page.anchor_index is None
     assert page.older_cursor and page.newer_cursor
-    assert cursors.decode(page.older_cursor, CONTEXT.profile_id) == TimelineCursor(
-        "row", date(2024, 1, 1), 3
-    )
-    assert cursors.decode(page.newer_cursor, CONTEXT.profile_id) == TimelineCursor(
-        "future_boundary", PRESENT
-    )
+    assert cursors.decode(
+        page.older_cursor, CONTEXT.profile_id, None
+    ) == TimelineCursor("row", date(2024, 1, 1), 3)
+    assert cursors.decode(
+        page.newer_cursor, CONTEXT.profile_id, None
+    ) == TimelineCursor("future_boundary", PRESENT)
 
 
 @pytest.mark.parametrize("direction", ["older", "newer"])
 async def test_row_cursor_uses_its_encoded_position(direction: str) -> None:
     store = StubTimeline(TimelineWindow(MOVIES, True, True, None, None))
     cursors = Base64TimelineCursorCodec()
-    token = cursors.encode(TimelineCursor("row", PRESENT, 11), CONTEXT.profile_id)
+    token = cursors.encode(TimelineCursor("row", PRESENT, 11), CONTEXT.profile_id, None)
 
     page = await ListTimeline(store, cursors).execute(
         TimelineRequest(
@@ -66,19 +66,19 @@ async def test_row_cursor_uses_its_encoded_position(direction: str) -> None:
     ]
     assert page.as_of is None and page.anchor_index is None
     assert page.older_cursor and page.newer_cursor
-    assert cursors.decode(page.older_cursor, CONTEXT.profile_id) == TimelineCursor(
-        "row", date(2024, 1, 1), 3
-    )
-    assert cursors.decode(page.newer_cursor, CONTEXT.profile_id) == TimelineCursor(
-        "row", date(2025, 1, 1), 9
-    )
+    assert cursors.decode(
+        page.older_cursor, CONTEXT.profile_id, None
+    ) == TimelineCursor("row", date(2024, 1, 1), 3)
+    assert cursors.decode(
+        page.newer_cursor, CONTEXT.profile_id, None
+    ) == TimelineCursor("row", date(2025, 1, 1), 9)
 
 
 async def test_future_boundary_uses_encoded_date_even_when_result_is_empty() -> None:
     store = StubTimeline(TimelineWindow((), False, False, None, None))
     cursors = Base64TimelineCursorCodec()
     token = cursors.encode(
-        TimelineCursor("future_boundary", PRESENT), CONTEXT.profile_id
+        TimelineCursor("future_boundary", PRESENT), CONTEXT.profile_id, None
     )
 
     page = await ListTimeline(store, cursors).execute(
@@ -153,7 +153,7 @@ async def test_future_boundary_rejects_older_direction() -> None:
     store = StubTimeline(TimelineWindow((), False, False, None, None))
     cursors = Base64TimelineCursorCodec()
     token = cursors.encode(
-        TimelineCursor("future_boundary", PRESENT), CONTEXT.profile_id
+        TimelineCursor("future_boundary", PRESENT), CONTEXT.profile_id, None
     )
 
     with pytest.raises(TimelineFailed, match="invalid_cursor"):
