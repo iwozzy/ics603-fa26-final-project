@@ -5,8 +5,12 @@ interface Scenario { delayMs?: number; empty?: boolean; status?: number; prefix?
 interface MovieScenario { delayMs?: number; empty?: boolean; status?: number; prefix?: string; results?: object[] }
 interface Filmography { body?: object; status?: number; delayMs?: number; retryAfter?: string }
 interface LlmScenario { delayMs?: number; status?: number; titles?: string[] }
+// Each input gets a one-hot vector: the axis of the first key it contains, else a fixed
+// axis orthogonal to every scripted one. An input containing a failOn key fails the request.
+interface EmbeddingScenario { axes?: Record<string, number>; failOn?: string[] }
 interface Control {
   llm?: LlmScenario;
+  embeddings?: EmbeddingScenario;
   scenarios?: Record<string, Scenario>;
   movieScenarios?: Record<string, MovieScenario>;
   filmographies?: Record<string, Filmography>;
@@ -42,6 +46,7 @@ function emptyCounts() {
     movieTotal: 0, movieCompleted: 0, moviesByQuery: {} as Record<string, number>,
     total: 0, completed: 0, byQuery: {} as Record<string, number>,
     filmographyTotal: 0, filmographyCompleted: 0, byPerson: {} as Record<string, number>,
+    embeddingsTotal: 0, embeddingsLastInputCount: 0,
   };
 }
 let control: Control = {};
@@ -80,6 +85,31 @@ createServer(async (request, response) => {
       id: 'fixture', object: 'chat.completion', created: 0, model: body.model ?? 'fixture-model',
       choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify({ response: scenario.titles ?? noteTitles }) } }],
       usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+    }));
+    return;
+  }
+  if (request.method === 'POST' && url.pathname === '/v1/embeddings') {
+    let raw = '';
+    for await (const chunk of request) raw += String(chunk);
+    const body = JSON.parse(raw || '{}') as { model?: string; input?: string | string[]; dimensions?: number };
+    const inputs = typeof body.input === 'string' ? [body.input] : body.input ?? [];
+    const scenario = currentControl.embeddings ?? {};
+    current.embeddingsTotal++;
+    current.embeddingsLastInputCount = inputs.length;
+    if (inputs.some(input => scenario.failOn?.some(key => input.includes(key)))) {
+      response.statusCode = 500;
+      response.end(JSON.stringify({ error: { message: 'fixture failure', type: 'server_error' } }));
+      return;
+    }
+    const dimensions = body.dimensions ?? 1536;
+    const axisFor = (input: string) => Object.entries(scenario.axes ?? {}).find(([key]) => input.includes(key))?.[1] ?? dimensions - 1;
+    response.end(JSON.stringify({
+      object: 'list', model: body.model ?? 'fixture-embedding-model', usage: { prompt_tokens: 0, total_tokens: 0 },
+      data: inputs.map((input, index) => {
+        const embedding = new Array<number>(dimensions).fill(0);
+        embedding[axisFor(input)] = 1;
+        return { object: 'embedding', index, embedding };
+      }),
     }));
     return;
   }
