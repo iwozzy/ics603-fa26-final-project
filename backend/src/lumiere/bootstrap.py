@@ -295,7 +295,7 @@ def build_container(settings: Settings) -> AppContainer:
             Base64TimelineCursorCodec(),
             CachedQueryEmbedder(text_embedder, observe=observe_query_embedding),
         ),
-        save_movie=SaveMovie(watchlist_uows),
+        save_movie=SaveMovie(watchlist_uows, on_committed=embedding_worker.request),
         remove_movie=RemoveMovie(watchlist_uows),
         set_movie_seen=SetMovieSeen(watchlist_uows),
         get_profile=GetProfile(profile_uows),

@@ -53,7 +53,7 @@ Both endpoints follow the same rules as `DELETE /api/v1/following`:
 - No provider call, usage charge, catalog write, or hydration.
 - Neither endpoint takes the profile lock. Removing a movie cannot exceed the cap, and setting seen never inserts.
 
-`POST /api/v1/watchlist` keeps the F005 behavior exactly: seen is sticky (`seen = watchlist.seen OR excluded.seen`) and is still the only call Search makes.
+`POST /api/v1/watchlist` keeps the F005 behavior exactly: seen is sticky (`seen = watchlist.seen OR excluded.seen`) and is still the only call Search makes. Since F010, a committed save also requests an overview-embedding pass (`SaveMovie(on_committed=…)`), so the saved movie can be found by storyline search on the Timeline, where watchlist movies now appear. A listener error never fails the save.
 
 ### Watchlist order
 

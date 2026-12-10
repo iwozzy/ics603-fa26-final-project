@@ -29,6 +29,7 @@ class MemoryWatchlist:
         self.operations: list[str] = []
         self.commits = 0
         self.rollbacks = 0
+        self.commit_error: Exception | None = None
         self.sequence = 0
 
     def __call__(self) -> "MemoryWatchlistTransaction":
@@ -57,6 +58,8 @@ class MemoryWatchlistTransaction:
 
     async def commit(self) -> None:
         self.store.operations.append("commit")
+        if self.store.commit_error:
+            raise self.store.commit_error
         self.store.memberships = dict(self.memberships)
         self.store.commits += 1
         self.committed = True
