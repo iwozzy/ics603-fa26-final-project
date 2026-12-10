@@ -55,7 +55,7 @@ def build_text_embedder(
     embedder = Embedder(
         embedding_model,
         settings=EmbeddingSettings(dimensions=EMBEDDING_DIMENSIONS),
-        # Spans must never carry query or overview text.
-        instrument=False,
+        # Instrumented only as configure_observability sets for all embedders,
+        # which never records query or overview text.
     )
     return PydanticAITextEmbedder(embedder, client)

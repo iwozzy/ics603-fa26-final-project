@@ -1,5 +1,6 @@
 import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import AbstractContextManager, contextmanager
 from types import TracebackType
 from typing import Self
 
@@ -10,7 +11,7 @@ from lumiere.adapters.outbound.clients.embeddings import (
 from lumiere.application.overview_embedding_worker import OverviewEmbeddingWorker
 from lumiere.application.ports.embeddings import Embedding
 from lumiere.application.ports.overview_embeddings import (
-    EmbeddingPassEvent,
+    EmbeddingPassObservation,
     OverviewEmbeddingRepository,
     PendingOverview,
 )
@@ -81,10 +82,30 @@ class BlockingEmbedder:
         raise AssertionError("unreachable")
 
 
+def recording[O](
+    observations: list[O], log: list[str] | None = None
+) -> Callable[[O], AbstractContextManager[None]]:
+    """An observer keeping each observation once its work has finished."""
+
+    @contextmanager
+    def observe(observation: O) -> Iterator[None]:
+        if log is not None:
+            log.append("observe")
+        try:
+            yield
+        finally:
+            if log is not None:
+                log.append("observed")
+            observations.append(observation)
+
+    return observe
+
+
 def idle_embedding_worker(
-    report: Callable[[EmbeddingPassEvent], None] | None = None,
+    observe: Callable[[EmbeddingPassObservation], AbstractContextManager[None]]
+    | None = None,
 ) -> OverviewEmbeddingWorker:
     """A worker with nothing to embed: every pass is empty."""
     return OverviewEmbeddingWorker(
-        MemoryOverviewEmbeddings(), BlockingEmbedder(), report=report
+        MemoryOverviewEmbeddings(), BlockingEmbedder(), observe=observe
     )

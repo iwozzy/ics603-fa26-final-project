@@ -1,17 +1,24 @@
+import asyncio
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date
+from types import ModuleType
+from typing import override
 from uuid import uuid4
 
 import httpx
+import httpx2
 import logfire
 import pytest
+from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from starlette.types import Receive, Scope, Send
 
 from lumiere.adapters.inbound.http.deps import HttpServices
+from lumiere.adapters.outbound.clients.embeddings import build_text_embedder
 from lumiere.adapters.outbound.clients.tmdb_people.client import TMDBPeopleCatalog
+from lumiere.application.ports.embeddings import Embedding, TextEmbedder
 from lumiere.application.use_cases.following import (
     FollowPerson,
     ListFollowing,
@@ -995,7 +1002,7 @@ async def test_timeline_search_spans_record_query_presence_cache_and_provider(
     telemetry.configure_observability(True)
     store = StubTimeline(TimelineWindow((), False, False, date(2026, 1, 2), None))
     model = ScriptedEmbedder()
-    cached = CachedQueryEmbedder(model, report=telemetry.record_query_embedding)
+    cached = CachedQueryEmbedder(model, observe=telemetry.observe_query_embedding)
     searching = telemetry.ObservedListTimeline(
         ListTimeline(store, Base64TimelineCursorCodec(), cached)
     )
@@ -1033,7 +1040,8 @@ async def test_timeline_search_spans_record_query_presence_cache_and_provider(
             for span in spans
             if span.name == "timeline.query_embedding"
         ]
-        assert [item.get("cache_hit") for item in embedding] == [False, True]
+        # A failed miss is observed too, so provider failures are visible.
+        assert [item.get("cache_hit") for item in embedding] == [False, True, False]
         assert all(isinstance(item.get("duration_ms"), int) for item in embedding)
         serialized = json.dumps([dict(span.attributes or {}) for span in spans])
         assert "SENTINEL" not in serialized
@@ -1045,7 +1053,9 @@ def test_embedding_pass_span_records_only_counts_outcome_and_duration(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import lumiere.observability as telemetry
-    from lumiere.application.ports.overview_embeddings import EmbeddingPassEvent
+    from lumiere.application.ports.overview_embeddings import (
+        EmbeddingPassObservation,
+    )
 
     exporter = InMemorySpanExporter()
     logfire.configure(
@@ -1057,8 +1067,13 @@ def test_embedding_pass_span_records_only_counts_outcome_and_duration(
     monkeypatch.setattr(telemetry, "_configure_export", lambda: True)
     telemetry.configure_observability(True)
     try:
-        telemetry.record_embedding_pass(EmbeddingPassEvent("succeeded", 3, 2, 17))
-        telemetry.record_embedding_pass(EmbeddingPassEvent("failed", 5, 0, 30001))
+        for observation in (
+            EmbeddingPassObservation("succeeded", 3, 2, 17),
+            EmbeddingPassObservation("failed", 5, 0, 30001),
+            EmbeddingPassObservation("cancelled", 0, 0, 4),
+        ):
+            with telemetry.observe_embedding_pass(observation):
+                pass
         spans = [
             dict(span.attributes or {})
             for span in exporter.get_finished_spans()
@@ -1075,6 +1090,181 @@ def test_embedding_pass_span_records_only_counts_outcome_and_duration(
         assert ours == [
             {"outcome": "succeeded", "pending": 3, "embedded": 2, "duration_ms": 17},
             {"outcome": "failed", "pending": 5, "embedded": 0, "duration_ms": 30001},
+            {"outcome": "cancelled", "pending": 0, "embedded": 0, "duration_ms": 4},
         ]
+    finally:
+        telemetry.configure_observability(False)
+
+
+EMBEDDING_MODEL = "fixture-embedding-model"
+
+
+def fixture_text_embedder(failing: Callable[[], bool] = lambda: False) -> TextEmbedder:
+    """The real adapter over a mock gateway: one 1536-dimension vector per input."""
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if failing():
+            return httpx2.Response(500, json={"error": {"message": "unavailable"}})
+        inputs = json.loads(request.content)["input"]
+        count = 1 if isinstance(inputs, str) else len(inputs)
+        return httpx2.Response(
+            200,
+            json={
+                "object": "list",
+                "data": [
+                    {"object": "embedding", "index": index, "embedding": [1.0] * 1536}
+                    for index in range(count)
+                ],
+                "model": EMBEDDING_MODEL,
+                "usage": {"prompt_tokens": 1, "total_tokens": 1},
+            },
+        )
+
+    return build_text_embedder(
+        EMBEDDING_MODEL,
+        "http://gw.test/v1",
+        "synthetic",
+        http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(handler)),
+    )
+
+
+def span_id(span: ReadableSpan) -> int | None:
+    return span.context.span_id if span.context is not None else None
+
+
+def configure_exporter(
+    monkeypatch: pytest.MonkeyPatch, telemetry: ModuleType
+) -> InMemorySpanExporter:
+    exporter = InMemorySpanExporter()
+    logfire.configure(
+        send_to_logfire=False,
+        console=False,
+        inspect_arguments=False,
+        additional_span_processors=[SimpleSpanProcessor(exporter)],
+    )
+    monkeypatch.setattr(telemetry, "_configure_export", lambda: True)
+    telemetry.configure_observability(True)
+    return exporter
+
+
+async def test_embedding_pass_span_encloses_its_queries_and_provider_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import lumiere.observability as telemetry
+    from lumiere.application.overview_embedding_worker import OverviewEmbeddingWorker
+    from lumiere.application.ports.overview_embeddings import PendingOverview
+    from tests.fakes.embeddings import MemoryOverviewEmbeddings
+
+    class QueriedOverviews(MemoryOverviewEmbeddings):
+        """Each repository call opens a database span, as instrument_database does."""
+
+        @override
+        async def pending(
+            self, limit: int, character_budget: int
+        ) -> list[PendingOverview]:
+            with telemetry.safe_span("database.query"):
+                return await super().pending(limit, character_budget)
+
+        @override
+        async def store(self, embeddings: Sequence[tuple[int, Embedding]]) -> int:
+            with telemetry.safe_span("database.query"):
+                return await super().store(embeddings)
+
+    exporter = configure_exporter(monkeypatch, telemetry)
+    worker = OverviewEmbeddingWorker(
+        QueriedOverviews(
+            [PendingOverview(1, "SENTINEL_OVERVIEW one"), PendingOverview(2, "two")]
+        ),
+        fixture_text_embedder(),
+        observe=telemetry.observe_embedding_pass,
+    )
+    worker.start()
+    try:
+        worker.request()
+        async with asyncio.timeout(2):
+            while not any(
+                span.name == "embeddings.pass" for span in exporter.get_finished_spans()
+            ):
+                await asyncio.sleep(0.01)
+        spans = exporter.get_finished_spans()
+        [root] = [span for span in spans if span.name == "embeddings.pass"]
+        assert root.parent is None
+        assert (root.attributes or {}).get("embedded") == 2
+        children = [
+            span.name
+            for span in spans
+            if span.parent is not None and span.parent.span_id == span_id(root)
+        ]
+        assert children == [
+            "database.query",
+            f"embeddings {EMBEDDING_MODEL}",
+            "database.query",
+        ]
+        [call] = [span for span in spans if span.name.startswith("embeddings ")]
+        assert (call.attributes or {}).get("inputs_count") == 2
+        serialized = json.dumps([dict(span.attributes or {}) for span in spans])
+        assert "SENTINEL" not in serialized
+    finally:
+        await worker.close()
+        telemetry.configure_observability(False)
+
+
+async def test_query_embedding_span_encloses_the_provider_call_on_a_miss(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import lumiere.observability as telemetry
+    from lumiere.adapters.inbound.http.timeline_cursor import (
+        Base64TimelineCursorCodec,
+    )
+    from lumiere.application.query_embeddings import CachedQueryEmbedder
+    from lumiere.application.use_cases.list_timeline import ListTimeline
+    from lumiere.domain.timeline import TimelineWindow
+    from tests.fakes.timeline import StubTimeline
+
+    exporter = configure_exporter(monkeypatch, telemetry)
+    store = StubTimeline(TimelineWindow((), False, False, date(2026, 1, 2), None))
+    searching = telemetry.ObservedListTimeline(
+        ListTimeline(
+            store,
+            Base64TimelineCursorCodec(),
+            CachedQueryEmbedder(
+                fixture_text_embedder(), observe=telemetry.observe_query_embedding
+            ),
+        )
+    )
+    context = GuestContext(uuid4(), "SENTINEL_IP")
+    try:
+        await searching.execute(TimelineRequest(q="SENTINEL_QUERY"), context)
+        await searching.execute(TimelineRequest(q="SENTINEL_QUERY"), context)
+        spans = exporter.get_finished_spans()
+        by_id = {span_id(span): span for span in spans}
+
+        def ancestry(name: str) -> list[list[str]]:
+            chains: list[list[str]] = []
+            for span in spans:
+                if span.name != name:
+                    continue
+                chain: list[str] = []
+                current: ReadableSpan | None = span
+                while current is not None:
+                    chain.append(current.name)
+                    parent = current.parent
+                    current = by_id.get(parent.span_id) if parent else None
+                chains.append(chain)
+            return chains
+
+        assert ancestry(f"embeddings {EMBEDDING_MODEL}") == [
+            [
+                f"embeddings {EMBEDDING_MODEL}",
+                "timeline.query_embedding",
+                "timeline.list",
+            ]
+        ]
+        assert ancestry("timeline.query_embedding") == [
+            ["timeline.query_embedding", "timeline.list"],
+            ["timeline.query_embedding", "timeline.list"],
+        ]
+        serialized = json.dumps([dict(span.attributes or {}) for span in spans])
+        assert "SENTINEL" not in serialized
     finally:
         telemetry.configure_observability(False)

@@ -1,12 +1,15 @@
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from typing import override
 
 import pytest
 
 from lumiere.application.ports.embeddings import Embedding
 from lumiere.application.query_embeddings import (
     CachedQueryEmbedder,
-    QueryEmbeddingEvent,
+    QueryEmbeddingObservation,
 )
+from tests.fakes.embeddings import recording
 
 
 class CountingEmbedder:
@@ -61,18 +64,46 @@ async def test_key_is_exact_text() -> None:
     assert model.queries == ["Alien", "alien"]
 
 
-async def test_report_receives_hit_and_miss() -> None:
-    events: list[QueryEmbeddingEvent] = []
+async def test_observation_encloses_each_lookup_and_records_hit_or_miss() -> None:
+    events: list[QueryEmbeddingObservation] = []
+    log: list[str] = []
 
-    def report(event: QueryEmbeddingEvent) -> None:
-        events.append(event)
-        raise RuntimeError("telemetry down")
+    class LoggedEmbedder(CountingEmbedder):
+        @override
+        async def embed_query(self, text: str) -> Embedding:
+            log.append("embed_query")
+            return await super().embed_query(text)
 
-    cache = CachedQueryEmbedder(CountingEmbedder(), report=report)
+    cache = CachedQueryEmbedder(LoggedEmbedder(), observe=recording(events, log))
     assert await cache.embed("alien") == (1.0, 0.0)
     assert await cache.embed("alien") == (1.0, 0.0)
+    assert log == ["observe", "embed_query", "observed", "observe", "observed"]
     assert [event.hit for event in events] == [False, True]
     assert all(event.duration_ms >= 0 for event in events)
+
+
+@pytest.mark.parametrize("failing", ["enter", "exit"])
+async def test_observer_errors_do_not_break_search(failing: str) -> None:
+    @contextmanager
+    def explode(observation: QueryEmbeddingObservation) -> Iterator[None]:
+        if failing == "enter":
+            raise RuntimeError("telemetry down")
+        yield
+        raise RuntimeError("telemetry down")
+
+    cache = CachedQueryEmbedder(CountingEmbedder(), observe=explode)
+    assert await cache.embed("alien") == (1.0, 0.0)
+    assert await cache.embed("alien") == (1.0, 0.0)
+
+
+async def test_provider_failure_is_observed_as_a_miss_and_still_raised() -> None:
+    events: list[QueryEmbeddingObservation] = []
+    cache = CachedQueryEmbedder(
+        CountingEmbedder(fail_first=True), observe=recording(events)
+    )
+    with pytest.raises(RuntimeError, match="provider down"):
+        await cache.embed("alien")
+    assert [event.hit for event in events] == [False]
 
 
 @pytest.mark.parametrize("max_entries", [0, -1])

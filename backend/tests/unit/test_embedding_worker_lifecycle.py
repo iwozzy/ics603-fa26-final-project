@@ -12,7 +12,7 @@ from lumiere.adapters.outbound.persistence.overview_embedding_unit_of_work impor
 )
 from lumiere.application.overview_embedding_worker import OverviewEmbeddingWorker
 from lumiere.application.ports.overview_embeddings import (
-    EmbeddingPassEvent,
+    EmbeddingPassObservation,
     PendingOverview,
 )
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
@@ -22,6 +22,7 @@ from tests.fakes.embeddings import (
     BlockingEmbedder,
     MemoryOverviewEmbeddings,
     idle_embedding_worker,
+    recording,
 )
 from tests.unit.test_accounting_lifecycle import (
     POLICY,
@@ -48,11 +49,11 @@ def runtime_settings() -> Settings:
 
 
 async def test_startup_triggers_one_pass() -> None:
-    events: list[EmbeddingPassEvent] = []
+    events: list[EmbeddingPassObservation] = []
     access = ControlledAccess()
     admission = UsageAdmissionService(access, POLICY)
     container = make_container(
-        access, admission, EngineProbe(access), idle_embedding_worker(events.append)
+        access, admission, EngineProbe(access), idle_embedding_worker(recording(events))
     )
     try:
         await container.startup()

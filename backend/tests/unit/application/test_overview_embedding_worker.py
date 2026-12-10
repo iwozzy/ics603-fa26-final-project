@@ -1,5 +1,6 @@
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from types import TracebackType
 from typing import Self
 
@@ -8,10 +9,11 @@ import pytest
 from lumiere.application.overview_embedding_worker import OverviewEmbeddingWorker
 from lumiere.application.ports.embeddings import Embedding
 from lumiere.application.ports.overview_embeddings import (
-    EmbeddingPassEvent,
+    EmbeddingPassObservation,
     OverviewEmbeddingRepository,
     PendingOverview,
 )
+from tests.fakes.embeddings import recording
 
 VECTOR = (0.5, 0.5)
 
@@ -99,19 +101,16 @@ class Harness:
             else [PendingOverview(1, "First overview"), PendingOverview(4, "Second")],
         )
         self.embedder = GatedEmbedder(self.log)
-        self.events: list[EmbeddingPassEvent] = []
+        self.events: list[EmbeddingPassObservation] = []
         self.worker = OverviewEmbeddingWorker(
             lambda: FakeUnitOfWork(self.overviews),
             self.embedder,
             embed_timeout=embed_timeout,
             transaction_timeout=1,
-            report=self.record,
+            observe=recording(self.events),
         )
 
-    def record(self, event: EmbeddingPassEvent) -> None:
-        self.events.append(event)
-
-    async def passes(self, count: int) -> list[EmbeddingPassEvent]:
+    async def passes(self, count: int) -> list[EmbeddingPassObservation]:
         async def reached() -> None:
             while len(self.events) < count:
                 await asyncio.sleep(0)
@@ -256,6 +255,7 @@ async def test_close_cancels_pass_and_later_request_is_noop() -> None:
     await asyncio.wait_for(harness.embedder.started.wait(), 1)
     await asyncio.wait_for(harness.worker.close(), 1)
     assert "store" not in harness.log and "commit" not in harness.log
+    assert [event.outcome for event in harness.events] == ["cancelled"]
     harness.worker.request()
     harness.embedder.gate.set()
     await asyncio.sleep(0.05)
@@ -263,19 +263,26 @@ async def test_close_cancels_pass_and_later_request_is_noop() -> None:
     await harness.worker.close()
 
 
-async def test_report_errors_do_not_break_loop() -> None:
+@pytest.mark.parametrize("failing", ["enter", "exit"])
+async def test_observer_errors_do_not_break_loop(failing: str) -> None:
     harness = Harness()
-    calls: list[EmbeddingPassEvent] = []
+    calls: list[EmbeddingPassObservation] = []
 
-    def explode(event: EmbeddingPassEvent) -> None:
-        calls.append(event)
-        harness.events.append(event)
+    @contextmanager
+    def explode(observation: EmbeddingPassObservation) -> Iterator[None]:
+        if failing == "enter":
+            calls.append(observation)
+            harness.events.append(observation)
+            raise RuntimeError("telemetry down")
+        yield
+        calls.append(observation)
+        harness.events.append(observation)
         raise RuntimeError("telemetry down")
 
     harness.worker = OverviewEmbeddingWorker(
         lambda: FakeUnitOfWork(harness.overviews),
         harness.embedder,
-        report=explode,
+        observe=explode,
     )
     harness.worker.start()
     try:
@@ -283,6 +290,28 @@ async def test_report_errors_do_not_break_loop() -> None:
         await harness.passes(1)
         harness.worker.request()
         await harness.passes(2)
-        assert [event.outcome for event in calls] == ["succeeded", "succeeded"]
+        assert len(harness.overviews.stored) == 2
+        if failing == "exit":
+            assert [event.outcome for event in calls] == ["succeeded", "succeeded"]
+    finally:
+        await harness.worker.close()
+
+
+async def test_observation_encloses_the_whole_pass() -> None:
+    harness = Harness()
+    harness.worker = OverviewEmbeddingWorker(
+        lambda: FakeUnitOfWork(harness.overviews),
+        harness.embedder,
+        observe=recording(harness.events, harness.log),
+    )
+    harness.worker.start()
+    try:
+        harness.worker.request()
+        [event] = await harness.passes(1)
+        assert harness.log[0] == "observe"
+        assert harness.log[-1] == "observed"
+        assert event.outcome == "succeeded"
+        assert (event.pending, event.embedded) == (2, 2)
+        assert event.duration_ms >= 0
     finally:
         await harness.worker.close()

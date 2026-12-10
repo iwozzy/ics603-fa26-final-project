@@ -73,15 +73,15 @@ from lumiere.observability import (
     ObservedTransport,
     configure_observability,
     instrument_database,
+    observe_embedding_pass,
     observe_movies_write,
     observe_people_write,
+    observe_query_embedding,
     observe_services,
     record_catalog_counts,
-    record_embedding_pass,
     record_hydration,
     record_movies_write,
     record_people_write,
-    record_query_embedding,
 )
 
 
@@ -247,7 +247,7 @@ def build_container(settings: Settings) -> AppContainer:
     embedding_worker = OverviewEmbeddingWorker(
         partial(PostgresOverviewEmbeddingUnitOfWork, embeddings_pool.sessions),
         text_embedder,
-        report=record_embedding_pass,
+        observe=observe_embedding_pass,
     )
     hydrator = FilmographyHydrator(
         hydrate, report=record_hydration, on_finished=embedding_worker.request
@@ -291,7 +291,7 @@ def build_container(settings: Settings) -> AppContainer:
         list_timeline=ListTimeline(
             timeline_uows,
             Base64TimelineCursorCodec(),
-            CachedQueryEmbedder(text_embedder, report=record_query_embedding),
+            CachedQueryEmbedder(text_embedder, observe=observe_query_embedding),
         ),
         save_movie=SaveMovie(watchlist_uows),
         remove_movie=RemoveMovie(watchlist_uows),

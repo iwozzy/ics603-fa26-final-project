@@ -34,7 +34,7 @@ A fresh visit loads the past window. Upward wheel, key or touch input can open t
 
 ```sql
 AND movies.embedding IS NOT NULL
-AND 1 - (movies.embedding <=> :query_embedding) >= 0.4
+AND 1 - (movies.embedding <=> :query_embedding) >= 0.3
 ```
 
 The unfiltered statements are byte-for-byte the same as before. There is no vector index: results are ordered by date, not by distance.
@@ -47,6 +47,6 @@ The unfiltered statements are byte-for-byte the same as before. There is no vect
 
 **Cursors.** Cursor version 2 scopes each cursor to the guest and the query: `sha256("lumiere:timeline:v2:" + profile_id.bytes + (0x00 | 0x01 + utf8(q)))`. A cursor used with a different query, or with or without one when issued the other way, is an `invalid_cursor`. Cursors never contain the query, and v1 cursors are rejected.
 
-**Telemetry.** `timeline.list` records `query_present`. `timeline.query_embedding` records `cache_hit` and `duration_ms`. `embeddings.pass` records `outcome`, `pending`, `embedded` and `duration_ms`. Query and overview text never appear in spans, logs, errors or cursors, and the Pydantic AI embedder is built with instrumentation off.
+**Telemetry.** `timeline.list` records `query_present`. `timeline.query_embedding` encloses each query lookup and records `cache_hit` and `duration_ms`; on a miss the provider call is its child. `embeddings.pass` encloses a whole worker pass, so its two `database.query` spans and its provider call are its children, and records `outcome` (`succeeded`, `empty`, `failed` or `cancelled`), `pending`, `embedded` and `duration_ms`. The provider call is Pydantic AI's native `embeddings <model>` span (model, input count, token usage), turned on by `configure_observability` for every embedder with content off. Query and overview text never appear in spans, logs, errors or cursors.
 
 **Client.** A search field sits at the top right of the Timeline screen ("Search for movies by story line", 500-character limit). Enter or the lens button submits; IME composition does not. While a search loads, the button shows a spinner and is disabled. The × button empties the field, and emptying the field clears the search. `TimelineStore` holds `draft`, `activeQuery` and `searching`. A submit cancels in-flight reads, loads an `initial` page with `q`, and scrolls to the top when it lands. Paging and the anchored tab-return refresh carry `q`. A failed search or clear-back load blanks the rows. A failed tab return or page load keeps them. The search survives tab switches and is dropped on reload or when the guest changes.

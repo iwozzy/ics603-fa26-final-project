@@ -1,4 +1,5 @@
 from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from types import TracebackType
 from typing import Literal, Protocol, Self
@@ -43,9 +44,16 @@ class OverviewEmbeddingUnitOfWork(Protocol):
 type OverviewEmbeddingUnitOfWorkFactory = Callable[[], OverviewEmbeddingUnitOfWork]
 
 
-@dataclass(frozen=True)
-class EmbeddingPassEvent:
-    outcome: Literal["succeeded", "empty", "failed"]
-    pending: int
-    embedded: int
-    duration_ms: int
+@dataclass
+class EmbeddingPassObservation:
+    """Filled in while a pass runs; final when the pass's observation exits."""
+
+    outcome: Literal["succeeded", "empty", "failed", "cancelled"] = "failed"
+    pending: int = 0
+    embedded: int = 0
+    duration_ms: int = 0
+
+
+type ObserveEmbeddingPass = Callable[
+    [EmbeddingPassObservation], AbstractContextManager[None]
+]

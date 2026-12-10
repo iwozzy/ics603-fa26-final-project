@@ -1,20 +1,18 @@
 """Background worker that embeds the overviews of timeline-visible movies."""
 
 import asyncio
-from collections.abc import Callable
 from time import monotonic
-from typing import Literal
 
+from lumiere.application.observation import observed
 from lumiere.application.ports.embeddings import TextEmbedder
 from lumiere.application.ports.overview_embeddings import (
     MAX_OVERVIEW_CHARACTERS_PER_PASS,
     MAX_OVERVIEWS_PER_PASS,
-    EmbeddingPassEvent,
+    EmbeddingPassObservation,
+    ObserveEmbeddingPass,
     OverviewEmbeddingUnitOfWorkFactory,
 )
 from lumiere.domain.errors import EmbeddingFailed
-
-type Outcome = Literal["succeeded", "empty", "failed"]
 
 
 class OverviewEmbeddingWorker:
@@ -32,13 +30,13 @@ class OverviewEmbeddingWorker:
         *,
         embed_timeout: float = 30,
         transaction_timeout: float = 5,
-        report: Callable[[EmbeddingPassEvent], None] | None = None,
+        observe: ObserveEmbeddingPass | None = None,
     ) -> None:
         self.factory = factory
         self._embedder = embedder
         self._embed_timeout = embed_timeout
         self._transaction_timeout = transaction_timeout
-        self._report = report
+        self._observe = observe
         self._requested = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._closed = False
@@ -66,16 +64,22 @@ class OverviewEmbeddingWorker:
             await self._pass()
 
     async def _pass(self) -> None:
+        # The observation encloses the pass, so its queries and provider call
+        # are traced as its children.
+        observation = EmbeddingPassObservation()
         started = monotonic()
-        pending = embedded = 0
-        outcome: Outcome
-        try:
-            pending, embedded = await self._embed_pending()
-            outcome = "succeeded" if pending else "empty"
-        except Exception:  # noqa: BLE001 — one failed pass cannot stop the loop
-            outcome = "failed"
-        # A cancelled pass (shutdown) propagates without a report.
-        self._emit(outcome, pending, embedded, started)
+        with observed(self._observe, observation):
+            try:
+                pending, embedded = await self._embed_pending()
+                observation.pending, observation.embedded = pending, embedded
+                observation.outcome = "succeeded" if pending else "empty"
+            except asyncio.CancelledError:
+                observation.outcome = "cancelled"
+                raise
+            except Exception:  # noqa: BLE001 — one failed pass cannot stop the loop
+                observation.outcome = "failed"
+            finally:
+                observation.duration_ms = int((monotonic() - started) * 1000)
 
     async def _embed_pending(self) -> tuple[int, int]:
         async with asyncio.timeout(self._transaction_timeout):
@@ -101,21 +105,3 @@ class OverviewEmbeddingWorker:
                 )
                 await uow.commit()
         return len(rows), embedded
-
-    def _emit(
-        self,
-        outcome: Outcome,
-        pending: int,
-        embedded: int,
-        started: float,
-    ) -> None:
-        if self._report is None:
-            return
-        try:
-            self._report(
-                EmbeddingPassEvent(
-                    outcome, pending, embedded, int((monotonic() - started) * 1000)
-                )
-            )
-        except Exception:  # noqa: BLE001, S110 — the loop is independent of telemetry
-            pass

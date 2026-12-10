@@ -4,6 +4,8 @@ Date: 2026-12-09
 
 Status: Approved by the project owner on 2026-12-09. The owner chose approach 1, the 0.4 cosine threshold, `text-embedding-3-small` at 1536 dimensions through the Pydantic AI Embedder, a 100-entry LRU query cache, no usage charge, a 2048-movie cap per worker pass with no follow-up pass, and the worker's trigger, transaction and pool shape. Calls marked "design call" were made during design and are open to correction.
 
+Amended 2026-12-09 by the project owner after first use: the threshold is lowered to 0.3, and the worker pass and query lookup spans enclose their database and provider work (the embedder is instrumented with content off).
+
 ## Intent
 
 Let a user find movies in their own timeline by describing the storyline, for example "a pilot trains a team for one last mission", instead of remembering a title ([search wireframe](../../samples/wireframes/F009-timeline-semantic-search-wireframe.png), [results wireframe](../../samples/wireframes/F009-timeline-semantic-search-results-wireframe.png)). The query filters the existing timeline down to movies whose `movies.overview` is semantically close to it. Everything else about the timeline stays the same: chronological order, starting at today, and paging in both directions.
