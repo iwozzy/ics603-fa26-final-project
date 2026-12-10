@@ -1,5 +1,5 @@
 import asyncio
-from typing import override
+from typing import cast, override
 
 import pytest
 from pydantic import SecretStr
@@ -15,9 +15,11 @@ from lumiere.application.ports.overview_embeddings import (
     EmbeddingPassObservation,
     PendingOverview,
 )
+from lumiere.application.use_cases.following import FollowPerson
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
 from lumiere.config import Settings
 from lumiere.domain.access import UsagePolicy
+from lumiere.observability import ObservedFollowPerson
 from tests.fakes.embeddings import (
     BlockingEmbedder,
     MemoryOverviewEmbeddings,
@@ -74,6 +76,16 @@ async def test_hydration_completion_requests_pass() -> None:
             container.filmography_hydrator._on_finished
             == container.embedding_worker.request
         )
+    finally:
+        await container.close()
+
+
+async def test_follow_commit_requests_pass() -> None:
+    container = bootstrap.build_container(runtime_settings())
+    try:
+        observed = cast(ObservedFollowPerson, container.services.follow_person)
+        follow = cast(FollowPerson, observed.inner)
+        assert follow._on_committed == container.embedding_worker.request
     finally:
         await container.close()
 

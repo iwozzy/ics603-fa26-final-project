@@ -286,7 +286,9 @@ def build_container(settings: Settings) -> AppContainer:
             title_extractor, admission, clock, movie_catalog, dispatch, movies_writer
         ),
         list_following=ListFollowing(following_uows),
-        follow_person=FollowPerson(following_uows, hydrator),
+        follow_person=FollowPerson(
+            following_uows, hydrator, on_committed=embedding_worker.request
+        ),
         unfollow_person=UnfollowPerson(following_uows),
         list_timeline=ListTimeline(
             timeline_uows,
