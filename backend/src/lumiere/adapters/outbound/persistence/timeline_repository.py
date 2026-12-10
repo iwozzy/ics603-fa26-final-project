@@ -23,7 +23,7 @@ _ELIGIBLE = """
         WHERE credits.movie_id = movies.id AND follows.profile_id = :profile_id
     )
 """
-SIMILARITY_THRESHOLD = 0.2
+SIMILARITY_THRESHOLD = 0.25
 # Cosine similarity >= threshold, compared as pgvector's own distance so a movie
 # exactly on the threshold is not lost to a second float subtraction.
 MAX_COSINE_DISTANCE = 1 - SIMILARITY_THRESHOLD

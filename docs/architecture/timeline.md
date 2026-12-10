@@ -34,10 +34,10 @@ A fresh visit loads the past window. Upward wheel, key or touch input can open t
 
 ```sql
 AND movies.embedding IS NOT NULL
-AND (movies.embedding <=> :query_embedding) <= 0.8
+AND (movies.embedding <=> :query_embedding) <= 0.75
 ```
 
-That is cosine similarity of at least 0.2 (`SIMILARITY_THRESHOLD`), compared as pgvector's own distance so a movie exactly on the threshold isn't lost to float rounding.
+That is cosine similarity of at least 0.25 (`SIMILARITY_THRESHOLD`), compared as pgvector's own distance so a movie exactly on the threshold isn't lost to float rounding.
 
 The unfiltered statements are byte-for-byte the same as before. There is no vector index: results are ordered by date, not by distance.
 
