@@ -95,6 +95,7 @@ async def read(
     request: TimelineRequest = INITIAL,
     *,
     explain: str | None = None,
+    plans: list[str] | None = None,
 ) -> TimelinePage:
     statements: list[tuple[str, dict[str, object]]] = []
 
@@ -126,10 +127,10 @@ async def read(
             plan = await connection.exec_driver_sql(
                 f"EXPLAIN (ANALYZE, BUFFERS) {statement}", params
             )
-            print(
-                f"Timeline plan for {explain}\n"
-                + "\n".join(str(line) for line in plan.scalars())
-            )
+            lines = "\n".join(str(line) for line in plan.scalars())
+            print(f"Timeline plan for {explain}\n{lines}")
+            if plans is not None:
+                plans.append(lines)
     return page
 
 
@@ -417,12 +418,19 @@ async def test_representative_sparse_and_overlapping_query_plans(
             SELECT 'director-' || id, id, 2, 'crew' FROM movies WHERE tmdb_id % 300 = 0
         """)
         )
-        await uow.session.execute(text("ANALYZE movies, credits, follows"))
+        await uow.session.execute(
+            text("""
+            INSERT INTO watchlist (profile_id, movie_id)
+            SELECT :profile_id, id FROM movies WHERE tmdb_id % 5000 = 7
+        """),
+            {"profile_id": owner.profile_id},
+        )
+        await uow.session.execute(text("ANALYZE movies, credits, follows, watchlist"))
         index_names = (
             await uow.session.execute(
                 text("""
             SELECT indexname FROM pg_indexes
-            WHERE tablename IN ('movies', 'credits', 'follows')
+            WHERE tablename IN ('movies', 'credits', 'follows', 'watchlist')
         """)
             )
         ).scalars()
@@ -431,10 +439,14 @@ async def test_representative_sparse_and_overlapping_query_plans(
             "ix_credits_person_id_movie_id",
             "ix_credits_movie_id_person_id",
             "follows_pkey",
+            "watchlist_pkey",
         }
         await uow.commit()
 
-    initial = await read(timeline_uows, owner, explain="initial")
+    # Each eligibility probe stays a per-movie index lookup: no hashed subplan
+    # and no full scan of credits, whose size is the whole shared catalog.
+    plans: list[str] = []
+    initial = await read(timeline_uows, owner, explain="initial", plans=plans)
     assert len(initial.items) == len(set(ids(initial))) == 20
     assert initial.older_cursor and initial.newer_cursor
     older = await read(
@@ -442,6 +454,7 @@ async def test_representative_sparse_and_overlapping_query_plans(
         owner,
         TimelineRequest(cursor=initial.older_cursor, direction="older"),
         explain="older",
+        plans=plans,
     )
     assert (
         older.newer_cursor
@@ -452,6 +465,7 @@ async def test_representative_sparse_and_overlapping_query_plans(
         owner,
         TimelineRequest(cursor=older.newer_cursor, direction="newer"),
         explain="newer",
+        plans=plans,
     )
     assert ids(newer) == ids(initial)
     future = await read(
@@ -459,6 +473,7 @@ async def test_representative_sparse_and_overlapping_query_plans(
         owner,
         TimelineRequest(cursor=initial.newer_cursor, direction="newer"),
         explain="future boundary",
+        plans=plans,
     )
     assert initial.as_of and all(
         item.release_date > initial.as_of for item in future.items
@@ -470,9 +485,15 @@ async def test_representative_sparse_and_overlapping_query_plans(
         owner,
         TimelineRequest(anchor_date=oldest.release_date, anchor_id=oldest.id),
         explain="anchored",
+        plans=plans,
     )
     assert len(anchored.items) == len(set(ids(anchored))) == 40
     assert anchored.anchor_index == 20 and anchored.items[20].id == oldest.id
+
+    assert len(plans) == 5
+    for plan in plans:
+        assert "hashed SubPlan" not in plan
+        assert "Seq Scan on credits" not in plan
 
 
 async def test_undated_followed_movie_never_enters_windows_or_flags(
