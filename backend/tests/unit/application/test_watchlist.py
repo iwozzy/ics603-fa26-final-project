@@ -231,3 +231,53 @@ async def test_invalid_identity_or_seen_rejected(
         with pytest.raises(WatchlistFailed, match="invalid_identity"):
             await RemoveMovie(store).execute(movie, context)
     assert store.operations == []
+
+
+async def test_on_committed_runs_once_after_each_save_commits(
+    store: MemoryWatchlist, context: GuestContext
+) -> None:
+    commits_seen: list[int] = []
+    save = SaveMovie(store, on_committed=lambda: commits_seen.append(store.commits))
+    await save.execute(identity(1), False, context)
+    await save.execute(identity(1), True, context)
+    assert commits_seen == [1, 2]
+
+
+@pytest.mark.parametrize(
+    ("provider_id", "fails_with"),
+    [(999, "missing_movie"), (11, "watchlist_limit")],
+)
+async def test_on_committed_is_skipped_when_the_save_rolls_back(
+    store: MemoryWatchlist, context: GuestContext, provider_id: int, fails_with: str
+) -> None:
+    for i in range(1, GUEST_WATCHLIST_LIMIT + 1):
+        await SaveMovie(store).execute(identity(i), False, context)
+    committed: list[None] = []
+    save = SaveMovie(store, on_committed=lambda: committed.append(None))
+    with pytest.raises(WatchlistFailed, match=fails_with):
+        await save.execute(identity(provider_id), False, context)
+    assert committed == []
+
+
+async def test_on_committed_is_skipped_when_the_commit_fails(
+    store: MemoryWatchlist, context: GuestContext
+) -> None:
+    store.commit_error = RuntimeError("storage")
+    committed: list[None] = []
+    save = SaveMovie(store, on_committed=lambda: committed.append(None))
+    with pytest.raises(RuntimeError, match="storage"):
+        await save.execute(identity(), False, context)
+    assert committed == []
+
+
+async def test_on_committed_error_does_not_fail_the_save(
+    store: MemoryWatchlist, context: GuestContext
+) -> None:
+    def explode() -> None:
+        raise RuntimeError("synthetic listener error")
+
+    snapshot = await SaveMovie(store, on_committed=explode).execute(
+        identity(), False, context
+    )
+    assert ids(snapshot) == [(1, False)]
+    assert store.commits == 1

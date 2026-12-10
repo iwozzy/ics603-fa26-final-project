@@ -1,6 +1,6 @@
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from sqlalchemy import event, text
 
@@ -10,6 +10,7 @@ from lumiere.adapters.outbound.persistence.models import (
     GuestProfileRow,
     MovieRow,
     PersonRow,
+    WatchlistRow,
 )
 from lumiere.adapters.outbound.persistence.overview_embedding_unit_of_work import (
     PostgresOverviewEmbeddingUnitOfWork,
@@ -29,7 +30,7 @@ E0 = vector(1.0)
 E1 = vector(0.0, 1.0)
 
 
-async def seed_people(uow: PostgresOverviewEmbeddingUnitOfWork) -> None:
+async def seed_people(uow: PostgresOverviewEmbeddingUnitOfWork) -> tuple[UUID, UUID]:
     first, second = uuid4(), uuid4()
     uow.session.add_all(
         [
@@ -48,6 +49,7 @@ async def seed_people(uow: PostgresOverviewEmbeddingUnitOfWork) -> None:
         ]
     )
     await uow.session.flush()
+    return first, second
 
 
 async def add_movie(
@@ -116,6 +118,33 @@ async def test_pending_selects_only_timeline_eligible_unembedded_movies(
     assert pending == [
         PendingOverview(shared, "Shared story"),
         PendingOverview(second, "Second followed story"),
+    ]
+
+
+async def test_pending_includes_any_guests_watchlist_movies(
+    overview_uows: OverviewUows,
+) -> None:
+    async with overview_uows() as uow:
+        first, second = await seed_people(uow)
+        saved = await add_movie(uow, 1, "Saved story", people=())
+        await add_movie(uow, 2, "Unsaved story", people=())
+        undated = await add_movie(uow, 3, "Undated saved", people=(), release_date=None)
+        blank = await add_movie(uow, 4, None, people=())
+        both = await add_movie(uow, 5, "Followed and saved", people=(1,))
+        uow.session.add_all(
+            [
+                WatchlistRow(profile_id=second, movie_id=movie_id)
+                for movie_id in (saved, undated, blank)
+            ]
+            + [WatchlistRow(profile_id=first, movie_id=both)]
+        )
+        await uow.commit()
+
+    async with overview_uows() as uow:
+        pending = await uow.overviews.pending(2048, 600_000)
+    assert pending == [
+        PendingOverview(saved, "Saved story"),
+        PendingOverview(both, "Followed and saved"),
     ]
 
 

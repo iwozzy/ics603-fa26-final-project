@@ -17,9 +17,10 @@ from lumiere.application.ports.overview_embeddings import (
 )
 from lumiere.application.use_cases.following import FollowPerson
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
+from lumiere.application.use_cases.watchlist import SaveMovie
 from lumiere.config import Settings
 from lumiere.domain.access import UsagePolicy
-from lumiere.observability import ObservedFollowPerson
+from lumiere.observability import ObservedFollowPerson, ObservedSaveMovie
 from tests.fakes.embeddings import (
     BlockingEmbedder,
     MemoryOverviewEmbeddings,
@@ -86,6 +87,16 @@ async def test_follow_commit_requests_pass() -> None:
         observed = cast(ObservedFollowPerson, container.services.follow_person)
         follow = cast(FollowPerson, observed.inner)
         assert follow._on_committed == container.embedding_worker.request
+    finally:
+        await container.close()
+
+
+async def test_save_movie_commit_requests_pass() -> None:
+    container = bootstrap.build_container(runtime_settings())
+    try:
+        observed = cast(ObservedSaveMovie, container.services.save_movie)
+        save = cast(SaveMovie, observed.inner)
+        assert save._on_committed == container.embedding_worker.request
     finally:
         await container.close()
 

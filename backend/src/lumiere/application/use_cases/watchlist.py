@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from lumiere.application.ports.watchlist import WatchlistUnitOfWorkFactory
 from lumiere.domain.access import GuestContext
 from lumiere.domain.errors import WatchlistFailed
@@ -16,8 +18,15 @@ def valid_identity(identity: MovieIdentity) -> bool:
 
 
 class SaveMovie:
-    def __init__(self, factory: WatchlistUnitOfWorkFactory) -> None:
+    def __init__(
+        self,
+        factory: WatchlistUnitOfWorkFactory,
+        *,
+        on_committed: Callable[[], None] | None = None,
+    ) -> None:
         self.factory = factory
+        # A saved movie joins the guest's timeline: a listener here can embed it.
+        self._on_committed = on_committed
 
     async def execute(
         self, identity: MovieIdentity, seen: bool, context: GuestContext
@@ -36,7 +45,15 @@ class SaveMovie:
             if len(snapshot.movies) > GUEST_WATCHLIST_LIMIT:
                 raise WatchlistFailed("watchlist_limit")
             await uow.commit()
-            return snapshot
+        self._committed()
+        return snapshot
+
+    def _committed(self) -> None:
+        if self._on_committed is not None:
+            try:
+                self._on_committed()
+            except Exception:  # noqa: BLE001, S110 — saving is independent of its listeners
+                pass
 
 
 class RemoveMovie:

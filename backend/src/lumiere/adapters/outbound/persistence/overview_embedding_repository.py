@@ -10,9 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lumiere.application.ports.embeddings import Embedding
 from lumiere.application.ports.overview_embeddings import PendingOverview
 
-# Timeline eligibility (a followed person's credit and a release date), a
-# non-blank overview and no vector yet. The running total in id order keeps
-# the first row and stops before the request's character budget is exceeded.
+# Timeline eligibility (a release date and either a followed person's credit
+# or any guest's watchlist entry), a non-blank overview and no vector yet. The
+# running total in id order keeps the first row and stops before the request's
+# character budget is exceeded.
 _PENDING = text("""
     SELECT id, overview
     FROM (
@@ -25,11 +26,14 @@ _PENDING = text("""
         WHERE movies.embedding IS NULL
           AND movies.release_date IS NOT NULL
           AND movies.overview ~ '[^[:space:]]'
-          AND EXISTS (
-              SELECT 1
-              FROM credits
-              JOIN follows ON follows.person_id = credits.person_id
-              WHERE credits.movie_id = movies.id
+          AND (
+              EXISTS (
+                  SELECT 1
+                  FROM credits
+                  JOIN follows ON follows.person_id = credits.person_id
+                  WHERE credits.movie_id = movies.id
+              )
+              OR EXISTS (SELECT 1 FROM watchlist WHERE watchlist.movie_id = movies.id)
           )
     ) AS eligible
     WHERE position = 1 OR running_total <= :budget
