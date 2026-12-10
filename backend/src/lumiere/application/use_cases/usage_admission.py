@@ -2,6 +2,7 @@ import asyncio
 import logging
 from collections import Counter
 from datetime import UTC, datetime
+from math import isfinite
 from uuid import uuid4
 
 from lumiere.application.minute_limits import MinuteLimiter, minute_window
@@ -58,13 +59,22 @@ class UsageAdmissionService:
         *,
         max_pending: int = 1_024,
         batch_size: int = 64,
+        startup_timeout: float = 30,
         flush_timeout: float = 5,
         retry_delay: float = 1,
         shutdown_timeout: float = 5,
         minute_limiter: MinuteLimiter | None = None,
     ) -> None:
         if (
-            min(max_pending, batch_size, flush_timeout, retry_delay, shutdown_timeout)
+            not isfinite(startup_timeout)
+            or min(
+                max_pending,
+                batch_size,
+                startup_timeout,
+                flush_timeout,
+                retry_delay,
+                shutdown_timeout,
+            )
             <= 0
         ):
             raise ValueError("accounting bounds must be positive")
@@ -72,6 +82,7 @@ class UsageAdmissionService:
         self.policy = policy
         self.max_pending = max_pending
         self.batch_size = batch_size
+        self.startup_timeout = startup_timeout
         self.flush_timeout = flush_timeout
         self.retry_delay = retry_delay
         self.shutdown_timeout = shutdown_timeout
@@ -93,13 +104,27 @@ class UsageAdmissionService:
         if self._worker is not None or self._closed:
             raise RuntimeError("accounting already started or closed")
         day = now.astimezone(UTC).date().isoformat()
-        async with asyncio.timeout(self.flush_timeout):
-            async with self.uow_factory() as uow:
-                counts = await uow.usage.load_counts(day)
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        try:
+            async with asyncio.timeout(self.startup_timeout):
+                async with self.uow_factory() as uow:
+                    counts = await uow.usage.load_counts(day)
+        except TimeoutError:
+            logging.getLogger(__name__).warning(
+                "Usage counter startup timed out after %.3f seconds "
+                "(startup timeout: %g seconds)",
+                loop.time() - started,
+                self.startup_timeout,
+            )
+            raise
         self._confirmed = counts
         self._day = day
         self._worker = asyncio.create_task(self._run_writer(), name="usage-accounting")
         self._accepting = True
+        logging.getLogger(__name__).info(
+            "Usage counter startup completed in %.3f seconds", loop.time() - started
+        )
 
     def check_ready(self) -> None:
         if (

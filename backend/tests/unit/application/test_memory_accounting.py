@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -275,6 +276,97 @@ async def test_startup_storage_failure_does_not_enable_searches() -> None:
     with pytest.raises(SearchFailed, match="storage"):
         await service.admit_and_charge(CONTEXT, NOW)
     await service.close()
+
+
+async def test_cold_start_can_exceed_flush_deadline_and_preserves_quotas(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    access = ControlledAccess()
+    access.counts[TOTAL] = 1
+    access.allow_load.clear()
+    service = UsageAdmissionService(
+        access, replace(POLICY, global_provider_total=1), flush_timeout=0.01
+    )
+    caplog.set_level(logging.INFO, logger=UsageAdmissionService.__module__)
+    startup = asyncio.create_task(service.start(NOW))
+    try:
+        await asyncio.wait_for(access.load_entered.wait(), 1)
+        with pytest.raises(SearchFailed, match="storage"):
+            service.check_ready()
+        # Hold the database beyond the write deadline, within the startup budget.
+        await asyncio.sleep(0.03)
+        access.allow_load.set()
+        await asyncio.wait_for(startup, 1)
+        service.check_ready()
+        with pytest.raises(SearchFailed, match="quota"):
+            await service.admit_and_charge(CONTEXT, NOW)
+        assert access.counts == {TOTAL: 1}
+        assert any(
+            record.levelno == logging.INFO
+            and "startup" in record.message.lower()
+            and "seconds" in record.message
+            for record in caplog.records
+        )
+    finally:
+        access.allow_load.set()
+        await asyncio.gather(startup, return_exceptions=True)
+        await service.close()
+
+
+async def test_startup_timeout_releases_storage_and_keeps_admission_closed(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    access = ControlledAccess()
+    access.allow_load.clear()
+    service = UsageAdmissionService(access, POLICY, startup_timeout=0.01)
+    try:
+        with pytest.raises(TimeoutError):
+            await service.start(NOW)
+        assert not access.active
+        with pytest.raises(SearchFailed, match="storage"):
+            await service.admit_and_charge(CONTEXT, NOW)
+        assert access.counts == {}
+        assert any(
+            record.levelno == logging.WARNING
+            and "startup" in record.message.lower()
+            and "timed out" in record.message
+            and "0.01" in record.message
+            for record in caplog.records
+        )
+    finally:
+        await service.close()
+
+
+async def test_startup_cancellation_releases_storage_without_enabling_admission(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    access = ControlledAccess()
+    access.allow_load.clear()
+    service = UsageAdmissionService(access, POLICY)
+    startup = asyncio.create_task(service.start(NOW))
+    try:
+        await asyncio.wait_for(access.load_entered.wait(), 1)
+        startup.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await startup
+        assert not access.active
+        with pytest.raises(SearchFailed, match="storage"):
+            service.check_ready()
+        assert not caplog.records
+    finally:
+        startup.cancel()
+        await asyncio.gather(startup, return_exceptions=True)
+        await service.close()
+
+
+@pytest.mark.parametrize("startup_timeout", [0, -1, float("nan"), float("inf")])
+def test_unbounded_or_nonpositive_startup_timeout_is_rejected(
+    startup_timeout: float,
+) -> None:
+    with pytest.raises(ValueError, match="positive"):
+        UsageAdmissionService(
+            ControlledAccess(), POLICY, startup_timeout=startup_timeout
+        )
 
 
 async def test_flush_timeout_retries_without_losing_charge() -> None:
