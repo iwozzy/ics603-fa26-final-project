@@ -161,6 +161,8 @@ export class TimelineStore {
     const active = this.state.activeQuery !== null;
     this.publish({ draft: '', activeQuery: null, searching: false });
     if (!active) return;
+    // A replacement left pending by movement during a tab return would supersede the clear-back read.
+    if (this.scrollReplacement === 'pending') this.scrollReplacement = 'used';
     const anchor = this.preSearchAnchor;
     this.preSearchAnchor = null;
     // No restoration while loading: the saved movie may also be among the search rows still on screen.

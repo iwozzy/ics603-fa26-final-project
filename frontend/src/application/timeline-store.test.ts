@@ -641,6 +641,26 @@ describe('storyline search', () => {
     expect(repository.calls.at(-1)).toBe(call);
   });
 
+  test('a_pending_scroll_settle_from_tab_return_does_not_abort_clear_back', async () => {
+    const { store, repository } = await searched('alien', saved);
+    store.leave(alienAnchor);
+    void store.enter();
+    const returnCall = repository.calls.at(-1)!;
+    // Movement during the tab-return read supersedes it and leaves one replacement pending for the settle.
+    store.rememberAnchor(alienAnchor, true);
+    expect(returnCall.signal.aborted).toBe(true);
+    const clearing = store.clear();
+    const clearCall = repository.calls.at(-1)!;
+    await store.settleScroll();
+    expect(clearCall.signal.aborted).toBe(false);
+    expect(repository.calls.at(-1)).toBe(clearCall);
+    clearCall.resolve(unfilteredAroundSaved());
+    await clearing;
+    await store.settleScroll();
+    expect(repository.calls.at(-1)).toBe(clearCall);
+    expect(store.getSnapshot().anchor).toEqual(saved);
+  });
+
   test.each([null, saved])('failed_clear_back_load_blanks_rows (from %p)', async from => {
     const { store, repository } = await searched('alien', from);
     const clearing = store.clear();
