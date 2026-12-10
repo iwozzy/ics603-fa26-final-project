@@ -9,6 +9,7 @@ from lumiere.application.overview_embedding_worker import OverviewEmbeddingWorke
 from lumiere.application.ports.embeddings import Embedding
 from lumiere.application.ports.overview_embeddings import (
     EmbeddingPassEvent,
+    OverviewEmbeddingRepository,
     PendingOverview,
 )
 
@@ -39,10 +40,11 @@ class FakeOverviews:
 
 class FakeUnitOfWork:
     def __init__(self, overviews: FakeOverviews) -> None:
-        self.overviews = overviews
+        self.overviews: OverviewEmbeddingRepository = overviews
+        self.log = overviews.log
 
     async def __aenter__(self) -> Self:
-        self.overviews.log.append("open")
+        self.log.append("open")
         return self
 
     async def __aexit__(
@@ -51,13 +53,13 @@ class FakeUnitOfWork:
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> None:
-        self.overviews.log.append("close")
+        self.log.append("close")
 
     async def commit(self) -> None:
-        self.overviews.log.append("commit")
+        self.log.append("commit")
 
     async def rollback(self) -> None:
-        self.overviews.log.append("rollback")
+        self.log.append("rollback")
 
 
 class GatedEmbedder:
