@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
 import { TimelineList, type TimelineListHandle } from './TimelineList';
+import { TimelineSearchField } from './TimelineSearchField';
 import { useTimeline } from './useTimeline';
 
 export default function TimelineScreen() {
@@ -22,8 +24,15 @@ export default function TimelineScreen() {
   const active = useCallback(() => entry.current === visibleEntry && guest === sessions.identityGeneration,
     [guest, sessions, visibleEntry]);
   if (!visibleEntry) return null;
-  return <TimelineList ref={viewport} key={guest} state={state} active={active}
-    onAnchor={(anchor, userMoved) => { if (active()) store.rememberAnchor(anchor, userMoved); }}
-    onLoad={direction => { if (active()) void store.load(direction); }}
-    onScrollSettled={() => { if (active()) void store.settleScroll(); }} />;
+  return <View style={styles.screen}>
+    <TimelineSearchField draft={state.draft} searching={state.searching}
+      onChange={value => store.setDraft(value)} onSubmit={() => { void store.submit(); }}
+      onClear={() => { void store.clear(); }} />
+    <TimelineList ref={viewport} key={guest} state={state} active={active}
+      onAnchor={(anchor, userMoved) => { if (active()) store.rememberAnchor(anchor, userMoved); }}
+      onLoad={direction => { if (active()) void store.load(direction); }}
+      onScrollSettled={() => { if (active()) void store.settleScroll(); }} />
+  </View>;
 }
+
+const styles = StyleSheet.create({ screen: { flex: 1, minHeight: 0 } });

@@ -1,6 +1,6 @@
-import { act, fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import type { ComponentRef } from 'react';
-import { FlatList, type View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { FlatList, TextInput, type View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import * as viewportModule from './useTimelineViewport';
 import { renderTimeline } from '../../../test-utils/renderTimeline';
 import * as listModule from './TimelineList';
@@ -23,9 +23,12 @@ test.each(['loading', 'error', 'empty'])('%s leaves the timeline content blank',
   const { repository } = await renderTimeline();
   if (phase === 'error') await act(() => repository.calls[0].reject(new Error('offline')));
   if (phase === 'empty') await act(() => repository.calls[0].resolve({ ...page, items: [] }));
-  expect(screen.queryByRole('progressbar')).toBeNull();
-  expect(screen.queryByRole('button')).toBeNull();
-  expect(screen.queryByText(/./)).toBeNull();
+  // The search field sits above the list; the timeline region itself stays blank.
+  const timeline = within(screen.getByTestId('timeline-gestures'));
+  expect(timeline.queryByRole('progressbar')).toBeNull();
+  expect(timeline.queryByRole('button')).toBeNull();
+  expect(timeline.queryByText(/./)).toBeNull();
+  expect(screen.queryByTestId('timeline-search-spinner', { includeHiddenElements: true })).toBeNull();
 });
 
 test.each([{ items: [] }, { items: [movie] }])('mount callbacks are passive and a top drag pages once for %j', async ({ items }) => {
@@ -243,4 +246,99 @@ test('real movement into a virtualized gap cancels the old refresh and settles a
       { mode: 'anchor', anchor: { id: next.id, releaseDate: next.releaseDate } },
     ]);
   } finally { jest.useRealTimers(); }
+});
+
+describe('storyline search field', () => {
+  const found = { id: 21, title: 'Found movie', releaseDate: '1979-05-25', overview: null, posterImageUrl: null };
+
+  async function ready() {
+    const rendered = await renderTimeline();
+    await act(() => rendered.repository.calls[0].resolve(page));
+    return rendered;
+  }
+
+  test('renders_field_with_placeholder_and_labels', async () => {
+    await ready();
+    const input = screen.getByLabelText('Search timeline');
+    expect(input.props.placeholder).toBe('Search for movies by story line');
+    expect(input.props.maxLength).toBe(500);
+    expect(input.props.returnKeyType).toBe('search');
+    expect(screen.getByRole('button', { name: 'Search' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+  });
+
+  test('enter_and_button_submit_but_ime_composition_does_not', async () => {
+    const { repository } = await ready();
+    const input = screen.getByLabelText('Search timeline');
+    await fireEvent.changeText(input, 'alien');
+    for (const nativeEvent of [{ isComposing: true }, { keyCode: 229 }]) await fireEvent(input, 'submitEditing', { nativeEvent });
+    expect(repository.calls).toHaveLength(1);
+    await fireEvent(input, 'submitEditing', { nativeEvent: {} });
+    expect(repository.calls.at(-1)!.query).toEqual({ mode: 'initial', q: 'alien' });
+    await act(() => repository.calls.at(-1)!.resolve({ ...page, items: [found] }));
+    await fireEvent.changeText(input, 'pilot');
+    await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
+    expect(repository.calls.at(-1)!.query).toEqual({ mode: 'initial', q: 'pilot' });
+    expect(repository.calls).toHaveLength(3);
+  });
+
+  test('button_shows_spinner_and_is_disabled_only_while_searching', async () => {
+    const { repository } = await ready();
+    const button = () => screen.getByRole('button', { name: 'Search' });
+    expect(button()).not.toBeDisabled();
+    expect(screen.queryByTestId('timeline-search-spinner', { includeHiddenElements: true })).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('Search timeline'), 'alien');
+    await fireEvent.press(button());
+    expect(button()).toBeDisabled();
+    expect(screen.getByTestId('timeline-search-spinner', { includeHiddenElements: true })).toBeTruthy();
+    await act(() => repository.calls.at(-1)!.resolve({ ...page, items: [found] }));
+    expect(button()).not.toBeDisabled();
+    expect(screen.queryByTestId('timeline-search-spinner', { includeHiddenElements: true })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Clear search' }));
+    expect(repository.calls.at(-1)!.query).toEqual({ mode: 'initial' });
+    expect(button()).not.toBeDisabled();
+    expect(screen.queryByTestId('timeline-search-spinner', { includeHiddenElements: true })).toBeNull();
+  });
+
+  test('clear_button_visible_only_with_text_and_clears_and_refocuses', async () => {
+    const { repository, store } = await ready();
+    const input = screen.getByLabelText('Search timeline');
+    await fireEvent.changeText(input, 'alien');
+    await fireEvent(input, 'submitEditing', { nativeEvent: {} });
+    await act(() => repository.calls.at(-1)!.resolve({ ...page, items: [found] }));
+    const focus = jest.spyOn(TextInput.prototype, 'focus');
+    await fireEvent.press(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.getByLabelText('Search timeline').props.value).toBe('');
+    expect(store.getSnapshot().activeQuery).toBeNull();
+    expect(repository.calls.at(-1)!.query).toEqual({ mode: 'initial' });
+    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+    expect(focus).toHaveBeenCalled();
+  });
+
+  test('typing_does_not_request', async () => {
+    const { repository } = await ready();
+    await fireEvent.changeText(screen.getByLabelText('Search timeline'), 'a pilot trains a team');
+    expect(repository.calls).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Clear search' })).toBeTruthy();
+  });
+
+  test('results_scroll_list_to_top', async () => {
+    const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset');
+    const { repository } = await ready();
+    scrollToOffset.mockClear();
+    const input = screen.getByLabelText('Search timeline');
+    await fireEvent.changeText(input, 'alien');
+    await fireEvent(input, 'submitEditing', { nativeEvent: {} });
+    expect(scrollToOffset).not.toHaveBeenCalled();
+    await act(() => repository.calls.at(-1)!.resolve({ ...page, items: [found], olderCursor: 'older' }));
+    expect(scrollToOffset).toHaveBeenCalledWith({ offset: 0, animated: false });
+    scrollToOffset.mockClear();
+    const list = screen.getByTestId('timeline-gestures');
+    await fireEvent(list, 'touchStart', { nativeEvent: { pageY: 80 } });
+    await fireEvent(list, 'touchMove', { nativeEvent: { pageY: 40 } });
+    const paging = repository.calls.at(-1)!;
+    expect(paging.query).toEqual({ mode: 'page', direction: 'older', cursor: 'older', q: 'alien' });
+    await act(() => paging.resolve({ ...page, items: [{ ...found, id: 22, releaseDate: '1970-01-01' }], newerCursor: null }));
+    expect(scrollToOffset).not.toHaveBeenCalledWith({ offset: 0, animated: false });
+  });
 });

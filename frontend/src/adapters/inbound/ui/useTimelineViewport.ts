@@ -21,6 +21,7 @@ export function useTimelineViewport(items: readonly MovieSummary[], restoration:
   const commandedY = useRef<number | null>(null);
   const measuredNode = useRef<RowNode | undefined>(undefined);
   const indexSeek = useRef<'seeking' | 'aligned' | null>(null);
+  const toppedRevision = useRef<number | null>(null);
   const [footerHeight, setFooterHeight] = useState(0);
   const setRow = useCallback((id: number, node: RowNode | null) => {
     if (node) rows.current.set(id, node);
@@ -85,6 +86,11 @@ export function useTimelineViewport(items: readonly MovieSummary[], restoration:
     indexSeek.current = null;
     if (!target.current) {
       commandedY.current = null;
+      // A restoration without an anchor (a search or clear) starts at the top, once per revision.
+      if (restoration && toppedRevision.current !== restoration.revision && active()) {
+        toppedRevision.current = restoration.revision;
+        listRef.current?.scrollToOffset({ offset: 0, animated: false });
+      }
       return;
     }
     // A retained-window correction may deliver its scroll event after refresh replaces the data.
