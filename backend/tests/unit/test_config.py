@@ -179,3 +179,17 @@ def test_static_dir_without_index_is_rejected(
     monkeypatch.setenv("LUMIERE_STATIC_DIR", str(tmp_path))
     with pytest.raises(ValidationError):
         Settings()
+
+
+@pytest.mark.usefixtures("configured_environment")
+def test_embedding_model_is_required_and_nonblank(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("LUMIERE_AI_EMBEDDING_MODEL", raising=False)
+    with pytest.raises(ValidationError):
+        Settings()
+    monkeypatch.setenv("LUMIERE_AI_EMBEDDING_MODEL", "  ")
+    with pytest.raises(ValidationError):
+        Settings()
+    monkeypatch.setenv("LUMIERE_AI_EMBEDDING_MODEL", "text-embedding-3-small")
+    assert Settings().ai_embedding_model == "text-embedding-3-small"
