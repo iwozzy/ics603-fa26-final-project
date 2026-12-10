@@ -1,6 +1,7 @@
 import asyncio
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 
 import httpx
 from sqlalchemy import text
@@ -29,6 +30,9 @@ from lumiere.adapters.outbound.persistence.following_unit_of_work import (
 from lumiere.adapters.outbound.persistence.movies_unit_of_work import (
     PostgresMoviesUnitOfWork,
 )
+from lumiere.adapters.outbound.persistence.overview_embedding_unit_of_work import (
+    PostgresOverviewEmbeddingUnitOfWork,
+)
 from lumiere.adapters.outbound.persistence.people_unit_of_work import (
     PostgresPeopleUnitOfWork,
 )
@@ -45,6 +49,7 @@ from lumiere.adapters.outbound.persistence.watchlist_unit_of_work import (
 )
 from lumiere.application.filmography_hydrator import FilmographyHydrator
 from lumiere.application.movies_writer import MoviesWriter
+from lumiere.application.overview_embedding_worker import OverviewEmbeddingWorker
 from lumiere.application.people_writer import PeopleWriter
 from lumiere.application.provider_dispatch import ProviderDispatch
 from lumiere.application.query_embeddings import CachedQueryEmbedder
@@ -72,6 +77,7 @@ from lumiere.observability import (
     observe_people_write,
     observe_services,
     record_catalog_counts,
+    record_embedding_pass,
     record_hydration,
     record_movies_write,
     record_people_write,
@@ -101,6 +107,7 @@ class AppContainer:
     movies_writer: MoviesWriter
     title_extractor: PydanticAIMovieTitleExtractor
     text_embedder: PydanticAITextEmbedder
+    embedding_worker: OverviewEmbeddingWorker
     _closing: asyncio.Task[None] | None = field(default=None, init=False, repr=False)
 
     async def startup(self) -> None:
@@ -108,6 +115,8 @@ class AppContainer:
         self.people_writer.start()
         self.movies_writer.start()
         self.filmography_hydrator.start()
+        self.embedding_worker.start()
+        self.embedding_worker.request()
 
     async def close(self) -> None:
         if self._closing is None:
@@ -130,6 +139,7 @@ class AppContainer:
             self.admission.close(),
             self.people_writer.close(),
             self.movies_writer.close(),
+            self.embedding_worker.close(),
             return_exceptions=True,
         )
         errors.extend(result for result in results if isinstance(result, BaseException))
@@ -161,10 +171,14 @@ def build_container(settings: Settings) -> AppContainer:
     people_pool = pools.register("people_writer", database_url)
     hydration_pool = pools.register("movie_hydration", database_url)
     movies_pool = pools.register("movie_writer", database_url)
+    embeddings_pool = pools.register(
+        "embeddings_worker", database_url, pool_size=1, max_overflow=0
+    )
     instrument_database(application.engine.sync_engine)
     instrument_database(people_pool.engine.sync_engine)
     instrument_database(hydration_pool.engine.sync_engine)
     instrument_database(movies_pool.engine.sync_engine)
+    instrument_database(embeddings_pool.engine.sync_engine)
     client = httpx.AsyncClient(
         base_url=settings.tmdb_base_url,
         headers={
@@ -225,7 +239,19 @@ def build_container(settings: Settings) -> AppContainer:
         TMDBFilmographyCatalog(client, clock, on_throttle=dispatch.observe_throttle)
     )
     hydrate = ObservedHydrateFilmography(filmography_uows, catalog, dispatch, clock)
-    hydrator = FilmographyHydrator(hydrate, report=record_hydration)
+    text_embedder = build_text_embedder(
+        settings.ai_embedding_model,
+        settings.ai_gateway_base_url,
+        settings.ai_gateway_api_key.get_secret_value(),
+    )
+    embedding_worker = OverviewEmbeddingWorker(
+        partial(PostgresOverviewEmbeddingUnitOfWork, embeddings_pool.sessions),
+        text_embedder,
+        report=record_embedding_pass,
+    )
+    hydrator = FilmographyHydrator(
+        hydrate, report=record_hydration, on_finished=embedding_worker.request
+    )
     search = SearchPeople(
         TMDBPeopleCatalog(
             client,
@@ -245,11 +271,6 @@ def build_container(settings: Settings) -> AppContainer:
     title_extractor = build_movie_title_extractor(
         settings.ai_llm_model,
         settings.ai_llm_photo_model,
-        settings.ai_gateway_base_url,
-        settings.ai_gateway_api_key.get_secret_value(),
-    )
-    text_embedder = build_text_embedder(
-        settings.ai_embedding_model,
         settings.ai_gateway_base_url,
         settings.ai_gateway_api_key.get_secret_value(),
     )
@@ -287,4 +308,5 @@ def build_container(settings: Settings) -> AppContainer:
         movies_writer,
         title_extractor,
         text_embedder,
+        embedding_worker,
     )

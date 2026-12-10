@@ -1039,3 +1039,42 @@ async def test_timeline_search_spans_record_query_presence_cache_and_provider(
         assert "SENTINEL" not in serialized
     finally:
         telemetry.configure_observability(False)
+
+
+def test_embedding_pass_span_records_only_counts_outcome_and_duration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import lumiere.observability as telemetry
+    from lumiere.application.ports.overview_embeddings import EmbeddingPassEvent
+
+    exporter = InMemorySpanExporter()
+    logfire.configure(
+        send_to_logfire=False,
+        console=False,
+        inspect_arguments=False,
+        additional_span_processors=[SimpleSpanProcessor(exporter)],
+    )
+    monkeypatch.setattr(telemetry, "_configure_export", lambda: True)
+    telemetry.configure_observability(True)
+    try:
+        telemetry.record_embedding_pass(EmbeddingPassEvent("succeeded", 3, 2, 17))
+        telemetry.record_embedding_pass(EmbeddingPassEvent("failed", 5, 0, 30001))
+        spans = [
+            dict(span.attributes or {})
+            for span in exporter.get_finished_spans()
+            if span.name == "embeddings.pass"
+        ]
+        ours = [
+            {
+                key: value
+                for key, value in span.items()
+                if not key.startswith(("logfire.", "code."))
+            }
+            for span in spans
+        ]
+        assert ours == [
+            {"outcome": "succeeded", "pending": 3, "embedded": 2, "duration_ms": 17},
+            {"outcome": "failed", "pending": 5, "embedded": 0, "duration_ms": 30001},
+        ]
+    finally:
+        telemetry.configure_observability(False)

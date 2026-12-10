@@ -25,7 +25,7 @@ from lumiere.bootstrap import AppContainer
 from lumiere.domain.access import GuestContext, UsagePolicy
 from lumiere.domain.errors import SearchFailed
 from tests.fakes.accounting import ControlledAccess
-from tests.fakes.embeddings import synthetic_text_embedder
+from tests.fakes.embeddings import idle_embedding_worker, synthetic_text_embedder
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import controlled_hydrator
@@ -110,6 +110,7 @@ def container_for(
         movies_writer,
         synthetic_title_extractor(),
         synthetic_text_embedder(),
+        idle_embedding_worker(),
     ), pools
 
 
@@ -316,6 +317,7 @@ async def test_runtime_assigns_distinct_named_factories_and_instruments_all(
             people.engine.sync_engine,
             hydration.engine.sync_engine,
             movies.engine.sync_engine,
+            container.pools.get("embeddings_worker").engine.sync_engine,
         ]
         observed_follow = container.services.follow_person
         assert isinstance(observed_follow, ObservedFollowPerson)

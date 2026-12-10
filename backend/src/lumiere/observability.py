@@ -24,6 +24,7 @@ from lumiere.application.ports.following import (
     ListFollowingPort,
     UnfollowPersonPort,
 )
+from lumiere.application.ports.overview_embeddings import EmbeddingPassEvent
 from lumiere.application.ports.people import PeopleWriteEvent
 from lumiere.application.ports.persistence import WriteEvent, WriteObservation
 from lumiere.application.ports.profile import GetProfilePort
@@ -78,6 +79,9 @@ _ALLOWED = {
     "image_format",
     "query_present",
     "cache_hit",
+    "outcome",
+    "pending",
+    "embedded",
 }
 _CATEGORIES = {
     "invalid_query",
@@ -622,6 +626,21 @@ class ObservedGetProfile:
 def record_query_embedding(event: QueryEmbeddingEvent) -> None:
     with safe_span("timeline.query_embedding") as attributes:
         attributes.update(cache_hit=event.hit, duration_ms=event.duration_ms)
+
+
+_EMBEDDING_PASS_OUTCOMES = {"succeeded", "empty", "failed"}
+
+
+def record_embedding_pass(event: EmbeddingPassEvent) -> None:
+    with safe_span("embeddings.pass") as attributes:
+        attributes.update(
+            outcome=event.outcome
+            if event.outcome in _EMBEDDING_PASS_OUTCOMES
+            else "internal",
+            pending=event.pending,
+            embedded=event.embedded,
+            duration_ms=event.duration_ms,
+        )
 
 
 def record_hydration(event: HydrationEvent) -> None:

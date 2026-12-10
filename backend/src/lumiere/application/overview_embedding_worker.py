@@ -34,7 +34,7 @@ class OverviewEmbeddingWorker:
         transaction_timeout: float = 5,
         report: Callable[[EmbeddingPassEvent], None] | None = None,
     ) -> None:
-        self._factory = factory
+        self.factory = factory
         self._embedder = embedder
         self._embed_timeout = embed_timeout
         self._transaction_timeout = transaction_timeout
@@ -79,7 +79,7 @@ class OverviewEmbeddingWorker:
 
     async def _embed_pending(self) -> tuple[int, int]:
         async with asyncio.timeout(self._transaction_timeout):
-            async with self._factory() as uow:
+            async with self.factory() as uow:
                 rows = await uow.overviews.pending(
                     MAX_OVERVIEWS_PER_PASS, MAX_OVERVIEW_CHARACTERS_PER_PASS
                 )
@@ -92,7 +92,7 @@ class OverviewEmbeddingWorker:
         if len(vectors) != len(rows):
             raise EmbeddingFailed("count_mismatch")
         async with asyncio.timeout(self._transaction_timeout):
-            async with self._factory() as uow:
+            async with self.factory() as uow:
                 embedded = await uow.overviews.store(
                     [
                         (row.movie_id, vector)
