@@ -23,7 +23,7 @@ _ELIGIBLE = """
         WHERE credits.movie_id = movies.id AND follows.profile_id = :profile_id
     )
 """
-SIMILARITY_THRESHOLD = 0.4
+SIMILARITY_THRESHOLD = 0.3
 # Appended to every eligibility check, so the scans and the opposite probes
 # both see only matching movies. No vector index: results are date ordered.
 _MATCHES = f"""    AND movies.embedding IS NOT NULL
