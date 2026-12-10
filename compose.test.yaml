@@ -1,7 +1,7 @@
 name: lumiere-test
 services:
   postgres:
-    image: postgres:18-alpine
+    image: pgvector/pgvector:pg18
     environment:
       POSTGRES_USER: lumiere_test
       POSTGRES_DB: lumiere_test

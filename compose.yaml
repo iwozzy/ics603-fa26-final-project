@@ -60,7 +60,7 @@ services:
         condition: service_healthy
   postgres:
     profiles: [local-db]
-    image: postgres:18-alpine
+    image: pgvector/pgvector:pg18
     environment:
       POSTGRES_USER: lumiere_local
       POSTGRES_DB: lumiere_local
