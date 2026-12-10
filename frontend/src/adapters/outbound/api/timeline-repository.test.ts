@@ -173,3 +173,40 @@ test('enforces the eight-second deadline even when fetch ignores abort', async (
     jest.useRealTimers();
   }
 });
+
+async function requestedParams(query: TimelineQuery): Promise<URLSearchParams> {
+  const { fetcher, repository } = makeRepository();
+  fetcher.mockResolvedValueOnce(bootstrap()).mockResolvedValueOnce(pageResponse(cursorPage));
+  await repository.list(query, signal());
+  const [input] = fetcher.mock.calls[1];
+  return new URL(String(input), 'https://example.test').searchParams;
+}
+
+test('sends_q_with_initial_page_and_anchor_modes', async () => {
+  const anchor = { releaseDate: '2022-08-03', id: 7 };
+  expect(Object.fromEntries(await requestedParams({ mode: 'initial', q: 'alien' }))).toEqual({ q: 'alien' });
+  expect(
+    Object.fromEntries(await requestedParams({ mode: 'page', direction: 'older', cursor: 'c', q: 'alien' })),
+  ).toEqual({ cursor: 'c', direction: 'older', q: 'alien' });
+  expect(Object.fromEntries(await requestedParams({ mode: 'anchor', anchor, limit: 100, q: 'alien' }))).toEqual({
+    anchor_date: '2022-08-03',
+    anchor_id: '7',
+    limit: '100',
+    q: 'alien',
+  });
+});
+
+test('omits_q_when_undefined', async () => {
+  expect((await requestedParams({ mode: 'initial' })).has('q')).toBe(false);
+  expect((await requestedParams({ mode: 'page', direction: 'newer', cursor: 'c' })).has('q')).toBe(false);
+  expect((await requestedParams({ mode: 'anchor', anchor: { releaseDate: '2022-08-03', id: 7 } })).has('q')).toBe(
+    false,
+  );
+});
+
+test('encodes_url_special_and_non_ascii_q', async () => {
+  const q = 'città & #1 + 100% 🎬';
+  const params = await requestedParams({ mode: 'initial', q });
+  expect(params.get('q')).toBe(q);
+  expect([...params.keys()]).toEqual(['q']);
+});
