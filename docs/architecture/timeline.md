@@ -18,9 +18,13 @@ Accounting starts before hydration accepts work. Shutdown closes intake and allo
 
 ## Reading a guest's neighborhood
 
-The FastAPI route resolves the guest and passes a domain request to the timeline use case. The PostgreSQL adapter returns a window in one SQL statement, including UTC calendar date and availability. An eligibility probe joins credits to the guest's follows for each candidate movie. Overlapping people and roles yield one movie. Results sort by descending release date and numeric local movie ID, which crosses the API as a positive JavaScript-safe integer.
+The FastAPI route resolves the guest and passes a domain request to the timeline use case. The PostgreSQL adapter returns a window in one SQL statement, including UTC calendar date and availability. An eligibility probe admits each candidate movie that has a credit for someone the guest follows, or a row in the guest's watchlist (F010). Overlapping people, roles and a watchlist entry yield one movie. Results sort by descending release date and numeric local movie ID, which crosses the API as a positive JavaScript-safe integer.
 
 The initial page starts at UTC today, inclusive. A future-boundary cursor can exist even with zero initial movies. Directional reads seek strictly past the cursor and include up to one page in descending display order. An anchored read includes the anchor on its older side and returns up to one page per side. The default page size is 20 and the accepted range is 1 through 100. Initial and anchored responses carry `as_of`. Directional responses leave it null. Cursors are unsigned, versioned base64url JSON, limited to 1 KiB of encoded input. The codec checks the field set, date, ID, kind and guest scope. The query independently enforces ownership against current follows. The endpoint uses `no-store`, empty 500 failures and a seven-second server deadline. The client has an eight-second transport deadline.
+
+## Watchlist movies (F010)
+
+A guest's watchlist movies join the timeline next to their followed people's movies, following the same display rules: ordered by release date and ID, starting at UTC today, paged and filtered by storyline exactly like the rest. Nothing marks them as watchlist movies, and seen status has no effect. The eligibility predicate gains one `OR EXISTS` probe on `watchlist (profile_id, movie_id)`, its primary key. Every read mode, opposite probe and the storyline filter go through that predicate, so the HTTP contract, the cursors and the client are unchanged. Undated watchlist movies stay off the timeline, because the release-date rule still applies. Removing a movie from the watchlist takes it off the timeline unless a followed person's credit keeps it there. [F010 design](../superpowers/specs/2026-12-10-F010-watchlist-movies-in-timeline-design.md)
 
 ## Retaining the visible movie
 

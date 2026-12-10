@@ -15,12 +15,20 @@ from lumiere.domain.timeline import (
     TimelineWindow,
 )
 
+# A dated movie credited to a followed person or on the guest's watchlist.
 _ELIGIBLE = """
-    movies.release_date IS NOT NULL AND EXISTS (
-        SELECT 1
-        FROM credits
-        JOIN follows ON follows.person_id = credits.person_id
-        WHERE credits.movie_id = movies.id AND follows.profile_id = :profile_id
+    movies.release_date IS NOT NULL AND (
+        EXISTS (
+            SELECT 1
+            FROM credits
+            JOIN follows ON follows.person_id = credits.person_id
+            WHERE credits.movie_id = movies.id AND follows.profile_id = :profile_id
+        )
+        OR EXISTS (
+            SELECT 1
+            FROM watchlist
+            WHERE watchlist.movie_id = movies.id AND watchlist.profile_id = :profile_id
+        )
     )
 """
 SIMILARITY_THRESHOLD = 0.25
