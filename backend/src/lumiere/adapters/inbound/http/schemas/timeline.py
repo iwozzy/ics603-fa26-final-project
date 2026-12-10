@@ -14,6 +14,7 @@ class TimelineQuery(BaseModel):
     direction: TimelineDirection | None = None
     anchor_date: date | None = None
     anchor_id: Annotated[int, Field(ge=1, le=MAX_MOVIE_ID)] | None = None
+    q: str | None = None
 
     @field_validator("limit", "anchor_id", mode="before")
     @classmethod
@@ -36,6 +37,7 @@ class TimelineQuery(BaseModel):
             direction=self.direction,
             anchor_date=self.anchor_date,
             anchor_id=self.anchor_id,
+            q=self.q,
         )
 
 

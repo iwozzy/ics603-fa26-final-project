@@ -25,6 +25,7 @@ from lumiere.bootstrap import AppContainer
 from lumiere.domain.access import GuestContext, UsagePolicy
 from lumiere.domain.errors import SearchFailed
 from tests.fakes.accounting import ControlledAccess
+from tests.fakes.embeddings import synthetic_text_embedder
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import controlled_hydrator
@@ -108,6 +109,7 @@ def container_for(
         hydration,
         movies_writer,
         synthetic_title_extractor(),
+        synthetic_text_embedder(),
     ), pools
 
 

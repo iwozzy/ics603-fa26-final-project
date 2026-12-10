@@ -38,6 +38,7 @@ from lumiere.application.ports.watchlist import (
     SaveMoviePort,
     SetMovieSeenPort,
 )
+from lumiere.application.query_embeddings import QueryEmbeddingEvent
 from lumiere.application.use_cases.hydrate_filmography import HydrateFilmography
 from lumiere.domain.access import GuestContext
 from lumiere.domain.errors import (
@@ -75,6 +76,8 @@ _ALLOWED = {
     "upload_ms",
     "image_bytes",
     "image_format",
+    "query_present",
+    "cache_hit",
 }
 _CATEGORIES = {
     "invalid_query",
@@ -469,6 +472,7 @@ class ObservedListTimeline:
         self, request: TimelineRequest, context: GuestContext
     ) -> TimelinePage:
         with safe_span("timeline.list") as attributes:
+            attributes["query_present"] = request.q is not None
             try:
                 return await self.inner.execute(request, context)
             except TimelineFailed as error:
@@ -613,6 +617,11 @@ class ObservedGetProfile:
             except TimeoutError:
                 attributes["failure_category"] = "deadline"
                 raise
+
+
+def record_query_embedding(event: QueryEmbeddingEvent) -> None:
+    with safe_span("timeline.query_embedding") as attributes:
+        attributes.update(cache_hit=event.hit, duration_ms=event.duration_ms)
 
 
 def record_hydration(event: HydrationEvent) -> None:

@@ -24,6 +24,7 @@ from lumiere.domain.timeline import (
     TimelineRequest,
     TimelineSelection,
 )
+from tests.fakes.timeline import NoEmbedder
 
 type TimelineUows = Callable[[], PostgresTimelineUnitOfWork]
 
@@ -114,9 +115,9 @@ async def read(
         engine = sync_connection.engine
         event.listen(engine, "before_cursor_execute", capture)
         try:
-            page = await ListTimeline(factory, Base64TimelineCursorCodec()).execute(
-                request, owner
-            )
+            page = await ListTimeline(
+                factory, Base64TimelineCursorCodec(), NoEmbedder()
+            ).execute(request, owner)
         finally:
             event.remove(engine, "before_cursor_execute", capture)
         assert len(statements) == 1

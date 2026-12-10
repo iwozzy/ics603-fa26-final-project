@@ -7,6 +7,10 @@ from sqlalchemy import text
 
 from lumiere.adapters.inbound.http.deps import HttpServices
 from lumiere.adapters.inbound.http.timeline_cursor import Base64TimelineCursorCodec
+from lumiere.adapters.outbound.clients.embeddings import (
+    PydanticAITextEmbedder,
+    build_text_embedder,
+)
 from lumiere.adapters.outbound.clients.llm_titles import (
     PydanticAIMovieTitleExtractor,
     build_movie_title_extractor,
@@ -43,6 +47,7 @@ from lumiere.application.filmography_hydrator import FilmographyHydrator
 from lumiere.application.movies_writer import MoviesWriter
 from lumiere.application.people_writer import PeopleWriter
 from lumiere.application.provider_dispatch import ProviderDispatch
+from lumiere.application.query_embeddings import CachedQueryEmbedder
 from lumiere.application.use_cases.following import (
     FollowPerson,
     ListFollowing,
@@ -70,6 +75,7 @@ from lumiere.observability import (
     record_hydration,
     record_movies_write,
     record_people_write,
+    record_query_embedding,
 )
 
 
@@ -94,6 +100,7 @@ class AppContainer:
     filmography_hydrator: FilmographyHydrator
     movies_writer: MoviesWriter
     title_extractor: PydanticAIMovieTitleExtractor
+    text_embedder: PydanticAITextEmbedder
     _closing: asyncio.Task[None] | None = field(default=None, init=False, repr=False)
 
     async def startup(self) -> None:
@@ -132,6 +139,10 @@ class AppContainer:
             errors.append(error)
         try:
             await self.title_extractor.aclose()
+        except BaseException as error:  # noqa: BLE001 — finish resource cleanup even on cancellation
+            errors.append(error)
+        try:
+            await self.text_embedder.aclose()
         except BaseException as error:  # noqa: BLE001 — finish resource cleanup even on cancellation
             errors.append(error)
         try:
@@ -237,6 +248,11 @@ def build_container(settings: Settings) -> AppContainer:
         settings.ai_gateway_base_url,
         settings.ai_gateway_api_key.get_secret_value(),
     )
+    text_embedder = build_text_embedder(
+        settings.ai_embedding_model,
+        settings.ai_gateway_base_url,
+        settings.ai_gateway_api_key.get_secret_value(),
+    )
     services = HttpServices(
         search,
         GuestIdentityService(uows, policy),
@@ -251,7 +267,11 @@ def build_container(settings: Settings) -> AppContainer:
         list_following=ListFollowing(following_uows),
         follow_person=FollowPerson(following_uows, hydrator),
         unfollow_person=UnfollowPerson(following_uows),
-        list_timeline=ListTimeline(timeline_uows, Base64TimelineCursorCodec()),
+        list_timeline=ListTimeline(
+            timeline_uows,
+            Base64TimelineCursorCodec(),
+            CachedQueryEmbedder(text_embedder, report=record_query_embedding),
+        ),
         save_movie=SaveMovie(watchlist_uows),
         remove_movie=RemoveMovie(watchlist_uows),
         set_movie_seen=SetMovieSeen(watchlist_uows),
@@ -266,4 +286,5 @@ def build_container(settings: Settings) -> AppContainer:
         hydrator,
         movies_writer,
         title_extractor,
+        text_embedder,
     )

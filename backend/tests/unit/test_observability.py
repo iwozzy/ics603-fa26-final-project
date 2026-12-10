@@ -1,4 +1,5 @@
 import json
+from collections.abc import Sequence
 from datetime import date
 from uuid import uuid4
 
@@ -955,3 +956,86 @@ def test_observe_services_wraps_note_search() -> None:
     observed = telemetry.observe_services(services).search_movie_extract
     assert isinstance(observed, telemetry.ObservedMovieExtractSearch)
     assert observed.inner is note_search
+
+
+async def test_timeline_search_spans_record_query_presence_cache_and_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import lumiere.observability as telemetry
+    from lumiere.adapters.inbound.http.timeline_cursor import (
+        Base64TimelineCursorCodec,
+    )
+    from lumiere.application.query_embeddings import CachedQueryEmbedder
+    from lumiere.application.use_cases.list_timeline import ListTimeline
+    from lumiere.domain.timeline import TimelineWindow
+    from tests.fakes.timeline import NoEmbedder, StubTimeline
+
+    class ScriptedEmbedder:
+        def __init__(self) -> None:
+            self.fail = False
+
+        async def embed_query(self, text: str) -> tuple[float, ...]:
+            if self.fail:
+                raise RuntimeError("SENTINEL_EXCEPTION")
+            return (1.0, 0.0)
+
+        async def embed_documents(
+            self, texts: Sequence[str]
+        ) -> list[tuple[float, ...]]:
+            raise AssertionError
+
+    exporter = InMemorySpanExporter()
+    logfire.configure(
+        send_to_logfire=False,
+        console=False,
+        inspect_arguments=False,
+        additional_span_processors=[SimpleSpanProcessor(exporter)],
+    )
+    monkeypatch.setattr(telemetry, "_configure_export", lambda: True)
+    telemetry.configure_observability(True)
+    store = StubTimeline(TimelineWindow((), False, False, date(2026, 1, 2), None))
+    model = ScriptedEmbedder()
+    cached = CachedQueryEmbedder(model, report=telemetry.record_query_embedding)
+    searching = telemetry.ObservedListTimeline(
+        ListTimeline(store, Base64TimelineCursorCodec(), cached)
+    )
+    plain = telemetry.ObservedListTimeline(
+        ListTimeline(store, Base64TimelineCursorCodec(), NoEmbedder())
+    )
+    context = GuestContext(uuid4(), "SENTINEL_IP")
+    try:
+        await searching.execute(TimelineRequest(q="SENTINEL_QUERY one"), context)
+        await searching.execute(TimelineRequest(q="SENTINEL_QUERY one"), context)
+        model.fail = True
+        with pytest.raises(TimelineFailed, match="provider"):
+            await searching.execute(TimelineRequest(q="SENTINEL_QUERY two"), context)
+        await plain.execute(TimelineRequest(), context)
+        spans = exporter.get_finished_spans()
+        timeline = [
+            dict(span.attributes or {})
+            for span in spans
+            if span.name == "timeline.list"
+        ]
+        assert [item.get("query_present") for item in timeline] == [
+            True,
+            True,
+            True,
+            False,
+        ]
+        assert [item.get("failure_category") for item in timeline] == [
+            None,
+            None,
+            "provider",
+            None,
+        ]
+        embedding = [
+            dict(span.attributes or {})
+            for span in spans
+            if span.name == "timeline.query_embedding"
+        ]
+        assert [item.get("cache_hit") for item in embedding] == [False, True]
+        assert all(isinstance(item.get("duration_ms"), int) for item in embedding)
+        serialized = json.dumps([dict(span.attributes or {}) for span in spans])
+        assert "SENTINEL" not in serialized
+    finally:
+        telemetry.configure_observability(False)

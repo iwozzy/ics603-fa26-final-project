@@ -35,6 +35,7 @@ from lumiere.domain.errors import SearchFailed
 from lumiere.domain.following import PersonIdentity
 from lumiere.domain.people import CatalogProvider
 from tests.fakes.accounting import ControlledAccess
+from tests.fakes.embeddings import synthetic_text_embedder
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import ControlledFilmography, ControlledHydrationClock
@@ -156,6 +157,7 @@ def runtime(monkeypatch: pytest.MonkeyPatch, *, attempt_timeout: float = 5) -> R
         hydrator,
         MoviesWriter(ControlledMoviesPersistence()),
         synthetic_title_extractor(),
+        synthetic_text_embedder(),
     )
     return Runtime(
         container, clock, store, access, requests, tuple(dispose.values()), following

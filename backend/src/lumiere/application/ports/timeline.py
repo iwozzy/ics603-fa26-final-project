@@ -18,6 +18,10 @@ class ListTimelinePort(Protocol):
     ) -> TimelinePage: ...
 
 
+class QueryEmbedderPort(Protocol):
+    async def embed(self, query: str) -> tuple[float, ...]: ...
+
+
 class TimelineRepository(Protocol):
     async def read(
         self, profile_id: UUID, selection: TimelineSelection

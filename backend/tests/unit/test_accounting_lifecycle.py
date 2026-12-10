@@ -26,6 +26,7 @@ from lumiere.domain.access import CounterKey, GuestContext, UsagePolicy
 from lumiere.domain.errors import SearchFailed
 from tests.fakes.access import MemoryUow
 from tests.fakes.accounting import ControlledAccess
+from tests.fakes.embeddings import synthetic_text_embedder
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import controlled_hydrator
@@ -98,6 +99,7 @@ def make_container(
         hydration,
         MoviesWriter(ControlledMoviesPersistence()),
         synthetic_title_extractor(),
+        synthetic_text_embedder(),
     )
 
 
