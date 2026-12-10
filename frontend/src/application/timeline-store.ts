@@ -38,9 +38,9 @@ export const initialTimelineState: TimelineViewState = {
 
 type Direction = 'older' | 'newer';
 
-/** A search or clear-back load replaces the rows from the top, and its failure blanks them. */
+/** A search or clear-back load replaces the rows; its failure blanks them and it ends `searching`. */
 interface RefreshOptions {
-  readonly resetToTop: boolean;
+  readonly replacing: boolean;
 }
 
 interface TimelineRead {
@@ -83,7 +83,9 @@ export class TimelineStore {
   private windowRevision = 0;
   private restorationRevision = 0;
   private scrollReplacement: 'none' | 'pending' | 'used' = 'none';
-  private refreshRead?: TimelineRead & { anchor: TimelineAnchor | null };
+  private refreshRead?: TimelineRead & { anchor: TimelineAnchor | null; replacing: boolean };
+  /** Where the unfiltered timeline was when a search started; kept apart from the live anchor tab return uses. */
+  private preSearchAnchor: TimelineAnchor | null = null;
   private pagingReads: Partial<Record<Direction, TimelineRead>> = {};
 
   constructor(private readonly list: ListTimeline, private readonly sessions: GuestSessionRepository) {
@@ -150,14 +152,19 @@ export class TimelineStore {
       return;
     }
     if (this.state.searching && this.state.activeQuery === query) return;
+    if (this.state.activeQuery === null) this.preSearchAnchor = this.state.anchor;
     this.publish({ activeQuery: query, searching: true });
-    await this.refresh(null, null, { resetToTop: true });
+    await this.refresh(null, null, { replacing: true });
   }
 
   async clear(): Promise<void> {
     const active = this.state.activeQuery !== null;
     this.publish({ draft: '', activeQuery: null, searching: false });
-    if (active) await this.refresh(null, null, { resetToTop: true });
+    if (!active) return;
+    const anchor = this.preSearchAnchor;
+    this.preSearchAnchor = null;
+    // No restoration while loading: the saved movie may also be among the search rows still on screen.
+    await this.refresh(anchor, null, { replacing: true });
   }
 
   rememberAnchor(measurement: TimelineAnchor | null, userMoved = false): void {
@@ -165,7 +172,8 @@ export class TimelineStore {
     const anchor = measurement && locateAnchor(this.state.items, measurement);
     // A measurement can arrive after the rows have been replaced or the guest has changed.
     if (measurement && !anchor) return;
-    if (userMoved && this.refreshRead?.anchor) {
+    // A clear-back read is the reader's own request to return, so movement doesn't supersede it.
+    if (userMoved && this.refreshRead?.anchor && !this.refreshRead.replacing) {
       this.cancelReads();
       if (this.scrollReplacement === 'none') this.scrollReplacement = 'pending';
       this.publish({ anchor, phase: 'ready', restoration: null });
@@ -228,10 +236,10 @@ export class TimelineStore {
   private async refresh(
     anchor: TimelineAnchor | null,
     restoration: TimelineViewState['restoration'],
-    { resetToTop }: RefreshOptions = { resetToTop: false },
+    { replacing }: RefreshOptions = { replacing: false },
   ): Promise<void> {
     this.cancelReads();
-    const read = { ...this.createRead(), anchor };
+    const read = { ...this.createRead(), anchor, replacing };
     this.refreshRead = read;
     const current = () => this.isCurrent(read) && this.refreshRead === read;
     this.publish({ phase: 'loading', restoration, fetchingOlder: false, fetchingNewer: false });
@@ -246,7 +254,7 @@ export class TimelineStore {
     } catch {
       if (current()) {
         this.refreshRead = undefined;
-        if (resetToTop) {
+        if (replacing) {
           // The rows on screen belong to a search that no longer applies.
           this.pages = [];
           this.publish({
@@ -270,8 +278,8 @@ export class TimelineStore {
       asOf: page.asOf,
       phase: 'ready',
       anchor: nextAnchor,
-      restoration: resetToTop || anchor ? this.nextRestoration(nextAnchor) : null,
-      ...(resetToTop ? { searching: false } : {}),
+      restoration: replacing || anchor ? this.nextRestoration(nextAnchor) : null,
+      ...(replacing ? { searching: false } : {}),
     });
   }
 
@@ -280,6 +288,7 @@ export class TimelineStore {
     this.identityGeneration = generation;
     this.pages = [];
     this.scrollReplacement = 'none';
+    this.preSearchAnchor = null;
     this.publish(initialTimelineState);
     if (this.visible && !this.refreshRead) void this.refresh(null, null);
   }

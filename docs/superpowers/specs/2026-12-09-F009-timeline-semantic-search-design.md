@@ -161,7 +161,7 @@ Follow the Search tab's field, button, spinner and clear-on-empty behavior, with
   - The unfiltered timeline's own failure behavior doesn't change.
 - **Paging:** `load(direction)` sends `activeQuery` with the cursor.
 - **Tab return:** the anchored refresh in `enter()` sends `activeQuery`, so the guest returns to their place inside the results.
-- **Clear:** emptying the field (as `setDraft('')` does on the Search tab) or pressing × cancels any read in progress, sets `activeQuery` to null, runs an unfiltered `initial` read and scrolls to the top. × also empties the field and returns focus to it. The clear-back load shows no spinner.
+- **Clear:** emptying the field (as `setDraft('')` does on the Search tab) or pressing × cancels any read in progress, sets `activeQuery` to null, runs an unfiltered read anchored on the position saved when the search started from the unfiltered timeline, and restores that movie and offset (top if none was saved; see `2026-12-09-F009-clear-restores-position-design.md`). × also empties the field and returns focus to it. The clear-back load shows no spinner.
 - **Editing without submitting:** changing the text to anything non-empty doesn't touch the results.
 - **Guest identity reset:** clears `draft` and `activeQuery` along with everything else.
 

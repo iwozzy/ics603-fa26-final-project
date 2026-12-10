@@ -448,8 +448,13 @@ describe('storyline search', () => {
   const searchPage = (items: readonly MovieSummary[] = [alienMovie]) =>
     page(items, { asOf: '2026-11-26', olderCursor: 'search-older', newerCursor: 'search-newer' });
 
-  async function searched(query = 'alien') {
+  const alienAnchor: TimelineAnchor = { releaseDate: alienMovie.releaseDate, id: alienMovie.id, offset: -12 };
+  const savedQuery = { mode: 'anchor', anchor: { releaseDate: '2022-08-03', id: 123 } };
+  const unfilteredAroundSaved = () => page([savedMovie, olderMovie], { asOf: '2026-11-27', anchorIndex: 0 });
+
+  async function searched(query = 'alien', from: TimelineAnchor | null = null) {
     const fixture = await ready();
+    if (from) fixture.store.rememberAnchor(from);
     fixture.store.setDraft(`  ${query} `);
     const submitting = fixture.store.submit();
     fixture.repository.calls.at(-1)!.resolve(searchPage());
@@ -536,7 +541,7 @@ describe('storyline search', () => {
     expect(store.getSnapshot()).toMatchObject({ draft: 'a', activeQuery: 'alien', items: [alienMovie] });
   });
 
-  test.each(['empty draft', 'clear'] as const)('empty_draft_or_clear_drops_query_and_loads_unfiltered_without_spinner (%s)', async how => {
+  test.each(['empty draft', 'clear'] as const)('empty_draft_or_clear_drops_query_and_loads_unfiltered_without_spinner_from_the_top_without_a_saved_position (%s)', async how => {
     const { store, repository } = await searched();
     const clearing = how === 'clear' ? store.clear() : (store.setDraft(''), Promise.resolve());
     expect(repository.calls.at(-1)!.query).toEqual({ mode: 'initial' });
@@ -551,8 +556,93 @@ describe('storyline search', () => {
     expect(state.restoration!.revision).toBeGreaterThan(before);
   });
 
-  test('failed_clear_back_load_blanks_rows', async () => {
-    const { store, repository } = await searched();
+  test.each(['empty draft', 'clear'] as const)('clear_restores_the_pre_search_position (%s)', async how => {
+    const { store, repository } = await searched('alien', saved);
+    const before = store.getSnapshot().restoration!.revision;
+    const clearing = how === 'clear' ? store.clear() : (store.setDraft(''), Promise.resolve());
+    expect(repository.calls.at(-1)!.query).toEqual(savedQuery);
+    expect(store.getSnapshot()).toMatchObject({ draft: '', activeQuery: null, searching: false, restoration: null });
+    repository.calls.at(-1)!.resolve(unfilteredAroundSaved());
+    await clearing;
+    await Promise.resolve();
+    const state = store.getSnapshot();
+    expect(state).toMatchObject({ items: [savedMovie, olderMovie], anchor: saved, phase: 'ready' });
+    expect(state.restoration).toEqual({ revision: expect.any(Number), anchor: saved });
+    expect(state.restoration!.revision).toBeGreaterThan(before);
+  });
+
+  test('a_second_search_keeps_the_first_pre_search_position', async () => {
+    const { store, repository } = await searched('alien', saved);
+    store.rememberAnchor(alienAnchor);
+    store.setDraft('alien queen');
+    const submitting = store.submit();
+    repository.calls.at(-1)!.resolve(searchPage([otherMovie]));
+    await submitting;
+    const clearing = store.clear();
+    expect(repository.calls.at(-1)!.query).toEqual(savedQuery);
+    repository.calls.at(-1)!.resolve(unfilteredAroundSaved());
+    await clearing;
+    expect(store.getSnapshot().anchor).toEqual(saved);
+  });
+
+  test('tab_return_inside_a_search_keeps_its_place_then_clear_restores_the_pre_search_position', async () => {
+    const { store, repository } = await searched('alien', saved);
+    store.rememberAnchor(alienAnchor);
+    store.leave(alienAnchor);
+    const returning = store.enter();
+    expect(repository.calls.at(-1)!.query).toEqual({
+      mode: 'anchor', anchor: { releaseDate: alienMovie.releaseDate, id: alienMovie.id }, q: 'alien',
+    });
+    repository.calls.at(-1)!.resolve(page([alienMovie], { anchorIndex: 0 }));
+    await returning;
+    expect(store.getSnapshot().restoration!.anchor).toEqual(alienAnchor);
+    const clearing = store.clear();
+    expect(repository.calls.at(-1)!.query).toEqual(savedQuery);
+    repository.calls.at(-1)!.resolve(unfilteredAroundSaved());
+    await clearing;
+    expect(store.getSnapshot().anchor).toEqual(saved);
+  });
+
+  test('clear_falls_back_when_the_pre_search_movie_is_gone', async () => {
+    const { store, repository } = await searched('alien', saved);
+    const clearing = store.clear();
+    repository.calls.at(-1)!.resolve(page([olderMovie], { anchorIndex: 0 }));
+    await clearing;
+    const fallback = { id: 34, releaseDate: '2001-09-26', offset: 0 };
+    expect(store.getSnapshot().anchor).toEqual(fallback);
+    expect(store.getSnapshot().restoration!.anchor).toEqual(fallback);
+  });
+
+  test('clear_after_a_failed_search_restores_the_pre_search_position', async () => {
+    const { store, repository } = await ready();
+    store.rememberAnchor(saved);
+    store.setDraft('alien');
+    const submitting = store.submit();
+    repository.calls.at(-1)!.reject(new Error('provider'));
+    await submitting;
+    expect(store.getSnapshot().items).toEqual([]);
+    const clearing = store.clear();
+    expect(repository.calls.at(-1)!.query).toEqual(savedQuery);
+    repository.calls.at(-1)!.resolve(unfilteredAroundSaved());
+    await clearing;
+    expect(store.getSnapshot().anchor).toEqual(saved);
+  });
+
+  test('movement_during_clear_back_does_not_abort_it', async () => {
+    const { store, repository } = await searched('alien', saved);
+    const clearing = store.clear();
+    const call = repository.calls.at(-1)!;
+    store.rememberAnchor(alienAnchor, true);
+    expect(call.signal.aborted).toBe(false);
+    call.resolve(unfilteredAroundSaved());
+    await clearing;
+    await store.settleScroll();
+    expect(store.getSnapshot().anchor).toEqual(saved);
+    expect(repository.calls.at(-1)).toBe(call);
+  });
+
+  test.each([null, saved])('failed_clear_back_load_blanks_rows (from %p)', async from => {
+    const { store, repository } = await searched('alien', from);
     const clearing = store.clear();
     repository.calls.at(-1)!.reject(new Error('storage'));
     await clearing;
