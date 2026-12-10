@@ -441,3 +441,217 @@ test('subscriptions_timers_and_following_changes_do_not_refresh_the_route', asyn
     jest.useRealTimers();
   }
 });
+
+describe('storyline search', () => {
+  const alienMovie = movie(901, '1979-05-25');
+  const otherMovie = movie(902, '1986-07-18');
+  const searchPage = (items: readonly MovieSummary[] = [alienMovie]) =>
+    page(items, { asOf: '2026-11-26', olderCursor: 'search-older', newerCursor: 'search-newer' });
+
+  async function searched(query = 'alien') {
+    const fixture = await ready();
+    fixture.store.setDraft(`  ${query} `);
+    const submitting = fixture.store.submit();
+    fixture.repository.calls.at(-1)!.resolve(searchPage());
+    await submitting;
+    return fixture;
+  }
+
+  test('submit_cancels_reads_and_loads_initial_with_trimmed_q_ignoring_anchor', async () => {
+    const { store, repository } = await ready();
+    store.rememberAnchor(saved);
+    const paging = store.load('older');
+    const pagingCall = repository.calls[1];
+    store.setDraft('  alien ');
+    const submitting = store.submit();
+    expect(pagingCall.signal.aborted).toBe(true);
+    pagingCall.reject(new Error('aborted'));
+    expect(repository.calls.at(-1)!.query).toEqual({ mode: 'initial', q: 'alien' });
+    expect(store.getSnapshot()).toMatchObject({
+      searching: true, activeQuery: 'alien', draft: '  alien ', items: [savedMovie, olderMovie],
+    });
+    repository.calls.at(-1)!.resolve(searchPage());
+    await Promise.all([submitting, paging]);
+    expect(store.getSnapshot().searching).toBe(false);
+  });
+
+  test('search_result_replaces_rows_and_scrolls_to_top', async () => {
+    const { store, repository } = await ready();
+    store.rememberAnchor(saved);
+    const before = store.getSnapshot().restoration?.revision ?? 0;
+    store.setDraft('alien');
+    const submitting = store.submit();
+    repository.calls.at(-1)!.resolve(searchPage([alienMovie, otherMovie]));
+    await submitting;
+    const state = store.getSnapshot();
+    expect(state).toMatchObject({
+      items: [otherMovie, alienMovie], olderCursor: 'search-older', newerCursor: 'search-newer',
+      phase: 'ready', anchor: null,
+    });
+    expect(state.restoration).toEqual({ revision: expect.any(Number), anchor: null });
+    expect(state.restoration!.revision).toBeGreaterThan(before);
+  });
+
+  test('failed_or_empty_search_blanks_rows_and_cursors', async () => {
+    const { store, repository } = await ready();
+    store.setDraft('alien');
+    let submitting = store.submit();
+    repository.calls.at(-1)!.reject(new Error('provider'));
+    await submitting;
+    expect(store.getSnapshot()).toMatchObject({
+      items: [], olderCursor: null, newerCursor: null, phase: 'failed', searching: false, activeQuery: 'alien',
+    });
+    await store.load('older');
+    expect(repository.calls).toHaveLength(2);
+
+    store.setDraft('nothing');
+    submitting = store.submit();
+    repository.calls.at(-1)!.resolve(page([], { asOf: '2026-11-26' }));
+    await submitting;
+    expect(store.getSnapshot()).toMatchObject({ items: [], olderCursor: null, newerCursor: null, phase: 'ready' });
+  });
+
+  test('paging_and_tab_return_carry_active_query', async () => {
+    const { store, repository } = await searched();
+    const older = store.load('older');
+    expect(repository.calls.at(-1)!.query).toEqual({ mode: 'page', direction: 'older', cursor: 'search-older', q: 'alien' });
+    repository.calls.at(-1)!.resolve(page([movie(903, '1970-01-01')]));
+    await older;
+    store.leave({ releaseDate: alienMovie.releaseDate, id: alienMovie.id, offset: 0 });
+    const returning = store.enter();
+    expect(repository.calls.at(-1)!.query).toEqual({
+      mode: 'anchor', anchor: { releaseDate: alienMovie.releaseDate, id: alienMovie.id }, q: 'alien',
+    });
+    repository.calls.at(-1)!.resolve(page([alienMovie], { anchorIndex: 0 }));
+    await returning;
+    expect(store.getSnapshot()).toMatchObject({ activeQuery: 'alien', items: [alienMovie] });
+  });
+
+  test('editing_without_submit_keeps_results', async () => {
+    const { store, repository } = await searched();
+    const calls = repository.calls.length;
+    store.setDraft('alien queen');
+    store.setDraft('a');
+    expect(repository.calls).toHaveLength(calls);
+    expect(store.getSnapshot()).toMatchObject({ draft: 'a', activeQuery: 'alien', items: [alienMovie] });
+  });
+
+  test.each(['empty draft', 'clear'] as const)('empty_draft_or_clear_drops_query_and_loads_unfiltered_without_spinner (%s)', async how => {
+    const { store, repository } = await searched();
+    const clearing = how === 'clear' ? store.clear() : (store.setDraft(''), Promise.resolve());
+    expect(repository.calls.at(-1)!.query).toEqual({ mode: 'initial' });
+    expect(store.getSnapshot()).toMatchObject({ draft: '', activeQuery: null, searching: false });
+    const before = store.getSnapshot().restoration?.revision ?? 0;
+    repository.calls.at(-1)!.resolve(initial());
+    await clearing;
+    await Promise.resolve();
+    const state = store.getSnapshot();
+    expect(state).toMatchObject({ items: [savedMovie, olderMovie], searching: false, phase: 'ready' });
+    expect(state.restoration).toEqual({ revision: expect.any(Number), anchor: null });
+    expect(state.restoration!.revision).toBeGreaterThan(before);
+  });
+
+  test('failed_clear_back_load_blanks_rows', async () => {
+    const { store, repository } = await searched();
+    const clearing = store.clear();
+    repository.calls.at(-1)!.reject(new Error('storage'));
+    await clearing;
+    expect(store.getSnapshot()).toMatchObject({
+      items: [], olderCursor: null, newerCursor: null, phase: 'failed', activeQuery: null,
+    });
+  });
+
+  test('failed_tab_return_or_paging_with_query_keeps_rows', async () => {
+    const { store, repository } = await searched();
+    const older = store.load('older');
+    repository.calls.at(-1)!.reject(new Error('storage'));
+    await older;
+    expect(store.getSnapshot()).toMatchObject({ items: [alienMovie], olderCursor: 'search-older' });
+    store.leave(null);
+    const returning = store.enter();
+    repository.calls.at(-1)!.reject(new Error('storage'));
+    await returning;
+    expect(store.getSnapshot()).toMatchObject({ items: [alienMovie], phase: 'failed', activeQuery: 'alien' });
+  });
+
+  test('whitespace_only_submit_is_clear', async () => {
+    const { store, repository } = await searched();
+    store.setDraft('   ');
+    const submitting = store.submit();
+    expect(repository.calls.at(-1)!.query).toEqual({ mode: 'initial' });
+    expect(store.getSnapshot()).toMatchObject({ draft: '', activeQuery: null, searching: false });
+    repository.calls.at(-1)!.resolve(initial());
+    await submitting;
+  });
+
+  test('resubmitting_same_query_reruns_but_duplicate_while_loading_is_ignored', async () => {
+    const { store, repository } = await searched();
+    const calls = repository.calls.length;
+    const rerun = store.submit();
+    expect(repository.calls).toHaveLength(calls + 1);
+    expect(repository.calls.at(-1)!.query).toEqual({ mode: 'initial', q: 'alien' });
+    const duplicate = store.submit();
+    store.setDraft('alien  ');
+    const trimmedDuplicate = store.submit();
+    expect(repository.calls).toHaveLength(calls + 1);
+    repository.calls.at(-1)!.resolve(searchPage());
+    await Promise.all([rerun, duplicate, trimmedDuplicate]);
+    expect(store.getSnapshot().searching).toBe(false);
+  });
+
+  test('late_earlier_search_response_is_ignored', async () => {
+    const { store, repository } = await ready();
+    store.setDraft('a');
+    const first = store.submit();
+    const firstCall = repository.calls.at(-1)!;
+    store.setDraft('b');
+    const second = store.submit();
+    const secondCall = repository.calls.at(-1)!;
+    expect(secondCall.query).toEqual({ mode: 'initial', q: 'b' });
+    secondCall.resolve(searchPage([otherMovie]));
+    await second;
+    expect(store.getSnapshot()).toMatchObject({ items: [otherMovie], searching: false, activeQuery: 'b' });
+    firstCall.resolve(searchPage([alienMovie]));
+    await first;
+    expect(store.getSnapshot()).toMatchObject({ items: [otherMovie], searching: false, activeQuery: 'b' });
+
+    store.setDraft('c');
+    const third = store.submit();
+    const thirdCall = repository.calls.at(-1)!;
+    store.setDraft('d');
+    const fourth = store.submit();
+    thirdCall.resolve(searchPage([alienMovie]));
+    await third;
+    expect(store.getSnapshot()).toMatchObject({ items: [otherMovie], searching: true, activeQuery: 'd' });
+    repository.calls.at(-1)!.resolve(searchPage([savedMovie]));
+    await fourth;
+    expect(store.getSnapshot()).toMatchObject({ items: [savedMovie], searching: false });
+  });
+
+  test('clear_while_search_loading_ignores_late_response', async () => {
+    const { store, repository } = await ready();
+    store.setDraft('alien');
+    const searching = store.submit();
+    const searchCall = repository.calls.at(-1)!;
+    const clearing = store.clear();
+    expect(searchCall.signal.aborted).toBe(true);
+    expect(store.getSnapshot().searching).toBe(false);
+    const clearCall = repository.calls.at(-1)!;
+    expect(clearCall.query).toEqual({ mode: 'initial' });
+    searchCall.resolve(searchPage());
+    await searching;
+    expect(store.getSnapshot()).toMatchObject({ searching: false, items: [savedMovie, olderMovie] });
+    clearCall.resolve(initial([newerMovie]));
+    await clearing;
+    expect(store.getSnapshot()).toMatchObject({ searching: false, items: [newerMovie], activeQuery: null });
+  });
+
+  test('guest_reset_clears_draft_and_query', async () => {
+    const { store, repository, sessions } = await searched();
+    store.start();
+    store.setDraft('draft text');
+    sessions.createGuest();
+    expect(store.getSnapshot()).toMatchObject({ draft: '', activeQuery: null, searching: false });
+    expect(repository.calls.at(-1)!.query).toEqual({ mode: 'initial' });
+  });
+});

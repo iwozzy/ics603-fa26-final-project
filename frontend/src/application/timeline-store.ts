@@ -11,7 +11,14 @@ export interface TimelineViewState {
   readonly phase: 'idle' | 'loading' | 'ready' | 'failed';
   readonly fetchingOlder: boolean;
   readonly fetchingNewer: boolean;
+  // A restoration with a null anchor and a new revision means "scroll to the top".
   readonly restoration: { readonly revision: number; readonly anchor: TimelineAnchor | null } | null;
+  /** The search field's text. */
+  readonly draft: string;
+  /** The submitted storyline search the rows are filtered by. */
+  readonly activeQuery: string | null;
+  /** A submitted search is loading; the clear-back load never sets it. */
+  readonly searching: boolean;
 }
 
 export const initialTimelineState: TimelineViewState = {
@@ -24,9 +31,17 @@ export const initialTimelineState: TimelineViewState = {
   fetchingOlder: false,
   fetchingNewer: false,
   restoration: null,
+  draft: '',
+  activeQuery: null,
+  searching: false,
 };
 
 type Direction = 'older' | 'newer';
+
+/** A search or clear-back load replaces the rows from the top, and its failure blanks them. */
+interface RefreshOptions {
+  readonly resetToTop: boolean;
+}
 
 interface TimelineRead {
   readonly controller: AbortController;
@@ -118,7 +133,31 @@ export class TimelineStore {
       fetchingOlder: false,
       fetchingNewer: false,
       restoration: null,
+      searching: false,
     });
+  }
+
+  setDraft(value: string): void {
+    this.publish({ draft: value });
+    // Emptying the field drops the search, as on the Search tab.
+    if (value === '' && this.state.activeQuery !== null) void this.clear();
+  }
+
+  async submit(): Promise<void> {
+    const query = this.state.draft.trim();
+    if (!query) {
+      await this.clear();
+      return;
+    }
+    if (this.state.searching && this.state.activeQuery === query) return;
+    this.publish({ activeQuery: query, searching: true });
+    await this.refresh(null, null, { resetToTop: true });
+  }
+
+  async clear(): Promise<void> {
+    const active = this.state.activeQuery !== null;
+    this.publish({ draft: '', activeQuery: null, searching: false });
+    if (active) await this.refresh(null, null, { resetToTop: true });
   }
 
   rememberAnchor(measurement: TimelineAnchor | null, userMoved = false): void {
@@ -161,7 +200,7 @@ export class TimelineStore {
 
     let page: TimelinePage;
     try {
-      page = await this.list.execute({ mode: 'page', direction, cursor }, read.controller.signal);
+      page = await this.list.execute({ mode: 'page', direction, cursor, ...this.searchQuery() }, read.controller.signal);
     } catch {
       if (current()) {
         delete this.pagingReads[direction];
@@ -181,7 +220,16 @@ export class TimelineStore {
     this.publish({ items, anchor, restoration, [edge]: page[edge], [fetching]: false });
   }
 
-  private async refresh(anchor: TimelineAnchor | null, restoration: TimelineViewState['restoration']): Promise<void> {
+  private searchQuery(): { q?: string } {
+    const q = this.state.activeQuery;
+    return q === null ? {} : { q };
+  }
+
+  private async refresh(
+    anchor: TimelineAnchor | null,
+    restoration: TimelineViewState['restoration'],
+    { resetToTop }: RefreshOptions = { resetToTop: false },
+  ): Promise<void> {
     this.cancelReads();
     const read = { ...this.createRead(), anchor };
     this.refreshRead = read;
@@ -192,13 +240,21 @@ export class TimelineStore {
     let page: TimelinePage;
     try {
       const query: TimelineQuery = anchor
-        ? { mode: 'anchor', anchor: { releaseDate: anchor.releaseDate, id: anchor.id } }
-        : { mode: 'initial' };
+        ? { mode: 'anchor', anchor: { releaseDate: anchor.releaseDate, id: anchor.id }, ...this.searchQuery() }
+        : { mode: 'initial', ...this.searchQuery() };
       page = await this.list.execute(query, read.controller.signal);
     } catch {
       if (current()) {
         this.refreshRead = undefined;
-        this.publish({ phase: 'failed' });
+        if (resetToTop) {
+          // The rows on screen belong to a search that no longer applies.
+          this.pages = [];
+          this.publish({
+            phase: 'failed', searching: false, items: [], olderCursor: null, newerCursor: null, anchor: null,
+          });
+        } else {
+          this.publish({ phase: 'failed' });
+        }
       }
       return;
     }
@@ -214,7 +270,8 @@ export class TimelineStore {
       asOf: page.asOf,
       phase: 'ready',
       anchor: nextAnchor,
-      restoration: anchor ? this.nextRestoration(nextAnchor) : null,
+      restoration: resetToTop || anchor ? this.nextRestoration(nextAnchor) : null,
+      ...(resetToTop ? { searching: false } : {}),
     });
   }
 
