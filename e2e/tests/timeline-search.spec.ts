@@ -122,3 +122,30 @@ test('clear restores the unfiltered timeline; a search survives tab switches but
   await expect(headings(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Search', exact: true }).filter({ visible: true })).toBeEnabled();
 });
+
+test('the narrow layout reveals the field from its icon, hides it on an outside click and keeps its text', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepare(page, {});
+  await enter(page);
+  const icon = page.getByRole('button', { name: 'Open search' });
+  const button = page.getByRole('button', { name: 'Search', exact: true });
+  await expect(icon).toBeVisible();
+  await expect(field(page)).toBeHidden();
+
+  await icon.click();
+  await expect(field(page)).toBeVisible();
+  await expect(field(page)).toBeFocused();
+  await expect.poll(async () => (await page.getByTestId('timeline-search-field').boundingBox())?.width).toBeGreaterThan(300);
+  await field(page).fill(QUERY);
+
+  await region(page).click();
+  await expect(field(page)).toBeHidden();
+  await expect(icon).toBeVisible();
+
+  await icon.click();
+  await expect(field(page)).toHaveValue(QUERY);
+  const searched = timelineResponse(page, params => params.get('q') === QUERY);
+  await button.click();
+  expect((await searched).status()).toBe(200);
+  await expect(field(page)).toBeVisible();
+});

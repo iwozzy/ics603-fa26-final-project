@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import type { ComponentRef } from 'react';
-import { FlatList, TextInput, type View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Dimensions, FlatList, StyleSheet, TextInput, type View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import * as viewportModule from './useTimelineViewport';
 import { renderTimeline } from '../../../test-utils/renderTimeline';
 import * as listModule from './TimelineList';
@@ -260,7 +260,7 @@ describe('storyline search field', () => {
   test('renders_field_with_placeholder_and_labels', async () => {
     await ready();
     const input = screen.getByLabelText('Search timeline');
-    expect(input.props.placeholder).toBe('Search for movies by story line');
+    expect(input.props.placeholder).toBe('Search for movies by storyline');
     expect(input.props.maxLength).toBe(500);
     expect(input.props.returnKeyType).toBe('search');
     expect(screen.getByRole('button', { name: 'Search' })).toBeTruthy();
@@ -340,6 +340,113 @@ describe('storyline search field', () => {
     expect(paging.query).toEqual({ mode: 'page', direction: 'older', cursor: 'older', q: 'alien' });
     await act(() => paging.resolve({ ...page, items: [{ ...found, id: 22, releaseDate: '1970-01-01' }], newerCursor: null }));
     expect(scrollToOffset).not.toHaveBeenCalledWith({ offset: 0, animated: false });
+  });
+  test('field_is_narrower_and_clear_button_has_no_background', async () => {
+    await ready();
+    expect(StyleSheet.flatten(screen.getByTestId('timeline-search-field').props.style).maxWidth).toBe(360);
+    await fireEvent.changeText(screen.getByLabelText('Search timeline'), 'alien');
+    const clear = StyleSheet.flatten(screen.getByRole('button', { name: 'Clear search' }).props.style);
+    expect(clear.backgroundColor).toBeUndefined();
+  });
+
+  test('wide_layout_never_collapses_the_field', async () => {
+    await ready();
+    expect(screen.queryByRole('button', { name: 'Open search' })).toBeNull();
+    const input = screen.getByLabelText('Search timeline');
+    await fireEvent(input, 'focus');
+    await fireEvent(input, 'blur');
+    await act(() => new Promise(resolve => setTimeout(resolve, 10)));
+    expect(screen.getByLabelText('Search timeline')).toBeTruthy();
+  });
+});
+
+describe('storyline search in the narrow layout', () => {
+  const window = Dimensions.get('window');
+  const screenSize = Dimensions.get('screen');
+  const found = { id: 21, title: 'Found movie', releaseDate: '1979-05-25', overview: null, posterImageUrl: null };
+  const settle = () => act(() => new Promise(resolve => setTimeout(resolve, 10)));
+
+  beforeEach(async () => {
+    await act(() => Dimensions.set({ window: { ...window, width: 390 }, screen: { ...screenSize, width: 390 } }));
+  });
+  afterEach(async () => {
+    await act(() => Dimensions.set({ window, screen: screenSize }));
+  });
+
+  async function ready() {
+    const rendered = await renderTimeline();
+    await act(() => rendered.repository.calls[0].resolve(page));
+    return rendered;
+  }
+
+  async function reveal() {
+    const focus = jest.spyOn(TextInput.prototype, 'focus');
+    await fireEvent.press(screen.getByRole('button', { name: 'Open search' }));
+    const input = screen.getByLabelText('Search timeline');
+    expect(focus).toHaveBeenCalled();
+    focus.mockRestore();
+    await fireEvent(input, 'focus');
+    return input;
+  }
+
+  test('starts_as_only_the_search_icon', async () => {
+    await ready();
+    expect(screen.getByRole('button', { name: 'Open search' })).toBeTruthy();
+    expect(screen.queryByLabelText('Search timeline')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Search' })).toBeNull();
+  });
+
+  test('icon_reveals_and_focuses_the_field_then_searches_once_revealed', async () => {
+    const { repository } = await ready();
+    const input = await reveal();
+    expect(repository.calls).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Open search' })).toBeNull();
+    await fireEvent.changeText(input, 'alien');
+    await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
+    expect(repository.calls.at(-1)!.query).toEqual({ mode: 'initial', q: 'alien' });
+  });
+
+  test('focus_leaving_the_field_hides_it_and_keeps_its_text', async () => {
+    const { repository } = await ready();
+    const input = await reveal();
+    await fireEvent.changeText(input, 'alien');
+    await fireEvent(input, 'blur');
+    await settle();
+    expect(screen.queryByLabelText('Search timeline')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open search' })).toBeTruthy();
+    expect(repository.calls).toHaveLength(1);
+    await reveal();
+    expect(screen.getByLabelText('Search timeline').props.value).toBe('alien');
+  });
+
+  test('focus_moving_within_the_field_keeps_it_revealed', async () => {
+    await ready();
+    const input = await reveal();
+    await fireEvent.changeText(input, 'alien');
+    await fireEvent(input, 'blur');
+    await fireEvent(screen.getByRole('button', { name: 'Clear search' }), 'focus');
+    await settle();
+    expect(screen.getByLabelText('Search timeline')).toBeTruthy();
+    await fireEvent(screen.getByRole('button', { name: 'Clear search' }), 'blur');
+    await fireEvent(screen.getByRole('button', { name: 'Search' }), 'focus');
+    await settle();
+    expect(screen.getByLabelText('Search timeline')).toBeTruthy();
+  });
+
+  test('a_hidden_field_keeps_its_search_and_the_icon_still_reveals_while_loading', async () => {
+    const { repository, store } = await ready();
+    const input = await reveal();
+    await fireEvent.changeText(input, 'alien');
+    await fireEvent(input, 'submitEditing', { nativeEvent: {} });
+    await fireEvent(input, 'blur');
+    await settle();
+    const icon = screen.getByRole('button', { name: 'Open search' });
+    expect(icon).not.toBeDisabled();
+    expect(screen.getByTestId('timeline-search-spinner', { includeHiddenElements: true })).toBeTruthy();
+    await act(() => repository.calls.at(-1)!.resolve({ ...page, items: [found] }));
+    expect(store.getSnapshot().activeQuery).toBe('alien');
+    await reveal();
+    expect(screen.getByLabelText('Search timeline').props.value).toBe('alien');
   });
 });
 

@@ -1,12 +1,12 @@
 import type { PropsWithChildren } from 'react';
 import { Link, usePathname } from 'expo-router';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { useNarrowLayout } from './layout';
 import { useThemedStyles, type ThemeColors } from './theme';
 export function AppShell({ children }: PropsWithChildren) {
   const styles = useThemedStyles(createStyles);
   const pathname = usePathname();
-  const { width } = useWindowDimensions();
-  const narrow = width < 600;
+  const narrow = useNarrowLayout();
   return <View style={[styles.shell, narrow && styles.narrow]}>
     <View style={[styles.sidebar, narrow && styles.topbar]}>
       <Text style={[styles.brand, narrow && styles.smallBrand]}>Lumière</Text>
