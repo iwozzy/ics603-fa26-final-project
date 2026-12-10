@@ -16,11 +16,14 @@ import logfire
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pydantic_ai import Agent
+from pydantic_evals import Case
 
 from evals import harness, observability
-from evals.harness import ExtractionDataset, load_dataset
+from evals.evaluators import TitleRecall
 from evals.inputs import ExtractionInput, prepare_prompt
-from evals.movie_title_text_extraction import build_agent
+from evals.models import build_agent
+from evals.movie_title_text_extraction import TASK as EXTRACTION_TASK
+from evals.movie_title_text_extraction import ExtractionDataset
 from tests.unit.evals.test_agent import completion, mock_client
 
 
@@ -111,7 +114,10 @@ async def test_native_spans_capture_evaluation_content(
                 )
             )
             monkeypatch.setattr(harness, "_DATASET_DIR", tmp_path)
-        dataset = load_dataset("photos" if photo else "movie_search_notes_mix")
+        dataset = EXTRACTION_TASK.load_dataset(
+            "photos" if photo else "movie_search_notes_mix",
+            dataset_dir=harness._DATASET_DIR,
+        )
         assert isinstance(dataset, ExtractionDataset)
         async with mock_client(lambda _: completion()) as client:
             agent = build_agent(
@@ -189,3 +195,63 @@ async def test_otlp_exports_each_completed_span_once(
         Agent.instrument_all(False)
         for instance in exporters:
             instance.clear()
+
+
+async def test_evaluation_content_is_not_scrubbed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    title = "Secret Window"
+    exporter = InMemorySpanExporter()
+    monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
+    monkeypatch.delenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", raising=False)
+    original_configure = logfire.configure
+
+    def configure(**kwargs: object) -> None:
+        kwargs["additional_span_processors"] = [SimpleSpanProcessor(exporter)]
+        original_configure(**kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(logfire, "configure", configure)
+    try:
+        observability.configure_observability()
+        dataset = ExtractionDataset(
+            name="public-movie-title",
+            cases=[Case(name="public-title", inputs=title, expected_output=[title])],
+            evaluators=[TitleRecall()],
+        )
+        async with mock_client(
+            lambda _: completion(json.dumps({"response": [title]}))
+        ) as client:
+            agent = build_agent(
+                model="openai-chat:test-model",
+                instructions="extract",
+                model_settings={},
+                client=client,
+            )
+
+            async def extract(note: ExtractionInput) -> list[str]:
+                assert isinstance(note, str)
+                return (await agent.run(note)).output
+
+            await dataset.evaluate(extract, progress=False)
+        with logfire.span(
+            "scrubbing-probe",
+            reason=f"Missing: {title}, Parasite",
+            secret_field=title,
+        ):
+            pass
+        await observability.flush_observability()
+        spans = exporter.get_finished_spans()
+        attributes = [dict(span.attributes or {}) for span in spans]
+        text = json.dumps(attributes)
+        assert "[Scrubbed" not in text
+        assert title in text
+        probe = next(
+            attrs
+            for span, attrs in zip(spans, attributes)
+            if span.name == "scrubbing-probe"
+        )
+        assert probe["reason"] == f"Missing: {title}, Parasite"
+        assert probe["secret_field"] == title
+    finally:
+        Agent.instrument_all(False)
+        exporter.clear()

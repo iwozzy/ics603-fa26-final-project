@@ -1,10 +1,22 @@
-"""Deterministic title recall without hidden title normalization."""
+"""Evaluation scoring and native evaluator configuration extensions."""
 
 from dataclasses import dataclass
 
 from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
+from pydantic_evals.evaluators import LLMJudge as NativeLLMJudge
 
 from evals.inputs import ExtractionInput
+from evals.models import OutputMode, validate_output_mode
+
+
+@dataclass(repr=False)
+class LLMJudge(NativeLLMJudge):
+    """Native judging with an output mode configurable in dataset YAML."""
+
+    output_mode: OutputMode = "tool"
+
+    def __post_init__(self) -> None:
+        validate_output_mode(self.output_mode)
 
 
 @dataclass

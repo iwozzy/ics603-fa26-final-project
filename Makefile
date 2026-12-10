@@ -2,13 +2,16 @@ UV ?= uv
 NPM ?= npm
 COMPOSE = docker compose --env-file /dev/null
 
+VENV := backend/.venv
+DOTENV := $(VENV)/bin/dotenv
+
 .PHONY: dev local test generate lint migrate test-integration test-e2e test-cache-expiry test-evals lint-evals run-eval
 
 dev:
 	$(COMPOSE) up --build
 
 local:
-	dotenv -f .env.local run -- docker compose -f compose.yaml -f compose.release.yaml build --push backend web
+	$(DOTENV) -f .env.local run -- docker compose -f compose.yaml -f compose.release.yaml build --push backend web
 
 test:
 	$(UV) --directory backend run pytest tests/unit tests/api tests/integration/clients -q

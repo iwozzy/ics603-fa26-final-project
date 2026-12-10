@@ -22,8 +22,8 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pydantic_ai import Agent
 
-from evals import harness
-from evals import movie_title_text_extraction as extraction
+from evals import harness, models
+from evals.movie_title_text_extraction import TASK as EXTRACTION_TASK
 from tests.unit.evals.test_agent import completion
 
 Handler = (
@@ -47,9 +47,9 @@ def gateway(monkeypatch: pytest.MonkeyPatch) -> Gateway:
         # Cover both SDK defaults and the explicit HTTP client used by our factory.
         monkeypatch.setattr(openai._base_client, "AsyncHttpxClientWrapper", http_client)
         monkeypatch.setattr(
-            extraction, "DefaultAsyncHttpxClient", http_client, raising=False
+            models, "DefaultAsyncHttpxClient", http_client, raising=False
         )
-        return extraction.create_client()
+        return models.create_client()
 
     return client
 
@@ -63,7 +63,7 @@ def response(header: str | None, model: str = "test-model") -> httpx.Response:
 
 
 def agent(client: AsyncOpenAI, model: str = "test-model") -> Agent[None, list[str]]:
-    return extraction.build_agent(
+    return models.build_agent(
         model=f"openai-chat:{model}",
         instructions="extract",
         model_settings={},
@@ -226,6 +226,7 @@ async def test_runner_reports_gateway_cost_in_spans_metrics_and_console(
             datasets=["synthetic"],
             repeat=2,
             max_concurrency=2,
+            task=EXTRACTION_TASK,
         )
         assert [
             [case.metrics.get("cost") for case in report.cases] for report in reports

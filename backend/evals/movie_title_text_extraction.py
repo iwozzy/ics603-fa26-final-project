@@ -1,20 +1,17 @@
-"""Typed extraction over OpenAI-compatible Chat Completions."""
+"""Movie-title extraction task policy and prompt preparation."""
 
-import os
-from copy import deepcopy
-from typing import Literal
+from pathlib import Path
 
-from openai import AsyncOpenAI, DefaultAsyncHttpxClient
-from openai.types.chat.completion_create_params import CompletionCreateParamsBase
-from pydantic_ai import Agent, PromptedOutput, ToolOutput
-from pydantic_ai.models.openai import OpenAIChatModel, OpenAIChatModelSettings
-from pydantic_ai.profiles.openai import OpenAIModelProfile
-from pydantic_ai.providers.openai import OpenAIProvider
-from pydantic_ai.settings import ModelSettings
+from pydantic_ai.messages import UserContent
+from pydantic_evals import Dataset
+from pydantic_evals.reporting import EvaluationReport
 
-from evals.costs import GatewayCostChatModel, capture_gateway_cost
+from evals.evaluators import TitleRecall
+from evals.inputs import ExtractionInput, ImageInput, prepare_prompt
+from evals.tasks import EvaluationTask
 
-OutputMode = Literal["prompted", "tool"]
+ExtractionDataset = Dataset[ExtractionInput, list[str], None]
+ExtractionReport = EvaluationReport[ExtractionInput, list[str], None]
 
 BASELINE_INSTRUCTIONS = """Extract only movie titles from the supplied note.
 Remove commentary and use conventional title spelling. Return one title per
@@ -22,82 +19,38 @@ movie, in first-occurrence order. Do not use catalog lookups or external tools.
 """
 
 
-def create_client() -> AsyncOpenAI:
-    return AsyncOpenAI(
-        base_url=os.environ.get("OPENAI_BASE_URL"),
-        max_retries=0,
-        http_client=DefaultAsyncHttpxClient(
-            event_hooks={"response": [capture_gateway_cost]}
-        ),
-    )
+def _validate_dataset(dataset: ExtractionDataset, directory: Path) -> None:
+    for case in dataset.cases:
+        if not isinstance(case.inputs, (str, ImageInput)):
+            raise ValueError("Case inputs must be text or an image object")  # noqa: TRY004 — fixture validation has one error contract
+        if isinstance(case.inputs, ImageInput):
+            prepare_prompt(case.inputs, dataset_dir=directory)
+        expected = case.expected_output
+        if (
+            not isinstance(expected, list)
+            or not expected
+            or not all(isinstance(title, str) for title in expected)
+        ):
+            raise ValueError("Expected output must be a nonempty list of strings")
+    if dataset.report_evaluators:
+        raise ValueError("Only TitleRecall case scoring is supported")
+    for case in dataset.cases:
+        evaluators = [*dataset.evaluators, *case.evaluators]
+        if len(evaluators) != 1 or not isinstance(evaluators[0], TitleRecall):
+            raise ValueError(
+                "Every case must receive exactly one TitleRecall and no other evaluators"
+            )
 
 
-def build_agent(
-    *,
-    model: str,
-    instructions: str,
-    model_settings: ModelSettings,
-    client: AsyncOpenAI,
-    output_mode: OutputMode = "prompted",
-) -> Agent[None, list[str]]:
-    validate_output_mode(output_mode)
-    validate_model_settings(model_settings)
-    prefix, separator, model_id = model.partition(":")
-    if prefix != "openai-chat" or not separator or not model_id.strip():
-        raise ValueError("Models must use openai-chat:<model-id>")
-    # An explicit profile prevents model-name inference from silently dropping
-    # unsupported settings or enabling optional JSON response-format constraints.
-    chat = GatewayCostChatModel(
-        model_id,
-        provider=OpenAIProvider(openai_client=client),
-        profile=OpenAIModelProfile(
-            supports_json_object_output=False, supports_json_schema_output=False
-        ),
-    )
-    return Agent(
-        chat,
-        output_type=(
-            ToolOutput(list[str])
-            if output_mode == "tool"
-            else PromptedOutput(list[str])
-        ),
-        instructions=instructions,
-        model_settings=deepcopy(model_settings),
-        retries=0,
-    )
+def _prepare_prompt(
+    inputs: ExtractionInput, directory: Path
+) -> str | list[UserContent]:
+    return prepare_prompt(inputs, dataset_dir=directory)
 
 
-def validate_output_mode(output_mode: OutputMode) -> None:
-    if output_mode not in ("prompted", "tool"):
-        raise ValueError("Extraction output mode must be 'prompted' or 'tool'")
-
-
-def validate_model_settings(settings: ModelSettings) -> None:
-    """Reject settings that would change attribution or the fixed request policy."""
-    retries = settings.get("max_retries", 0)
-    if type(retries) is not int or retries != 0:
-        raise ValueError("Evaluation SDK retries must be zero")
-    if "extra_headers" in settings:
-        raise ValueError(
-            "Provider headers must be configured externally, outside variant metadata"
-        )
-    unsupported = set(settings) - OpenAIChatModelSettings.__annotations__.keys()
-    unsupported.update(set(settings) & OpenAIChatModel.unsupported_settings)
-    unsupported.update(
-        set(settings)
-        & {"tool_choice", "parallel_tool_calls", "openai_continuous_usage_stats"}
-    )
-    if unsupported:
-        raise ValueError(
-            f"Settings unsupported by this extraction mode: {sorted(unsupported)}"
-        )
-    # The SDK merges extra_body over its generated request. Only provider-specific
-    # extension fields belong here; standard Chat fields must use typed settings.
-    reserved = CompletionCreateParamsBase.__annotations__.keys() | {"stream"}
-    extra_body = settings.get("extra_body", {})
-    if not isinstance(extra_body, dict):
-        raise ValueError("extra_body must be a JSON object")  # noqa: TRY004 — configuration validation
-    if set(extra_body) & reserved:
-        raise ValueError(
-            "extra_body must not override standard Chat Completions request fields"
-        )
+TASK = EvaluationTask(
+    dataset_type=ExtractionDataset,
+    prepare_prompt=_prepare_prompt,
+    validate_dataset=_validate_dataset,
+    custom_evaluator_types=(TitleRecall,),
+)

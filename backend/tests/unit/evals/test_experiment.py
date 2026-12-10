@@ -15,9 +15,9 @@ from pydantic_evals import Case
 
 from evals import harness
 from evals.evaluators import TitleRecall
-from evals.harness import ExtractionDataset
 from evals.inputs import ExtractionInput
-from evals.movie_title_text_extraction import validate_model_settings
+from evals.models import validate_model_settings
+from evals.movie_title_text_extraction import ExtractionDataset
 from tests.unit.evals.test_harness import BrokenEvaluator
 
 

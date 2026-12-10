@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -82,12 +83,23 @@ def create_app(
     return app
 
 
+def configure_application_logging() -> None:
+    logger = logging.getLogger("lumiere")
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s:%(name)s:%(message)s"))
+        logger.addHandler(handler)
+
+
 def create_runtime_app() -> FastAPI:
     from pydantic import ValidationError
 
     from lumiere.bootstrap import build_container
     from lumiere.config import Settings
 
+    configure_application_logging()
     try:
         settings = Settings()  # type: ignore[call-arg]
         container = build_container(settings)

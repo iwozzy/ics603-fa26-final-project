@@ -3,6 +3,7 @@
 import asyncio
 
 from evals.harness import Variant, reports_failed, run
+from evals.movie_title_text_extraction import TASK
 
 BASELINE_INSTRUCTIONS = """Extract only movie titles visible in the supplied photo.
 Remove commentary and use conventional title spelling. Return one title per
@@ -83,6 +84,7 @@ async def main() -> int:
         repeat=1,
         max_concurrency=10,
         case_timeout=60.0,
+        task=TASK,
     )
     return int(reports_failed(reports))
 

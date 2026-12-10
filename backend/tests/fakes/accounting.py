@@ -35,6 +35,9 @@ class ControlledAccess(MemoryAccess):
         self.ambiguous_commits = 0
         self.opens = 0
         self.block_sequence: int | None = None
+        self.allow_load = asyncio.Event()
+        self.allow_load.set()
+        self.load_entered = asyncio.Event()
 
     @override
     def __call__(self) -> "ControlledUow":
@@ -47,6 +50,12 @@ class ControlledUow(MemoryUow):
         super().__init__(access)
         self.access = access
         self.is_flush = False
+
+    @override
+    async def load_counts(self, day: str) -> dict[CounterKey, int]:
+        self.access.load_entered.set()
+        await self.access.allow_load.wait()
+        return await super().load_counts(day)
 
     @override
     async def flush_charges(

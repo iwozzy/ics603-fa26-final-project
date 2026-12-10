@@ -26,6 +26,7 @@ def configure_observability() -> bool:
             add_baggage_to_attributes=False,
             metrics=False,
             distributed_tracing=False,
+            scrubbing=False,
             # Logfire installs the standard OTLP processor from OTEL_* itself.
             # Adding our own processor would export each span twice.
         )
