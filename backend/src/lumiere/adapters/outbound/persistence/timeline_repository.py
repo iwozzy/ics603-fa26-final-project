@@ -1,11 +1,13 @@
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import text
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import TextClause
 
 from lumiere.adapters.outbound.clients.tmdb_people.mapper import profile_path
+from lumiere.domain.embeddings import EMBEDDING_DIMENSIONS
 from lumiere.domain.timeline import (
     MovieSummary,
     TimelineMode,
@@ -21,28 +23,35 @@ _ELIGIBLE = """
         WHERE credits.movie_id = movies.id AND follows.profile_id = :profile_id
     )
 """
+SIMILARITY_THRESHOLD = 0.4
+# Appended to every eligibility check, so the scans and the opposite probes
+# both see only matching movies. No vector index: results are date ordered.
+_MATCHES = f"""    AND movies.embedding IS NOT NULL
+    AND 1 - (movies.embedding <=> :query_embedding) >= {SIMILARITY_THRESHOLD}
+"""
 _MOVIE_KEY = "(release_date, id)"
 _POSITION = "(:position_date, :position_id)"
 _TODAY = "(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date"
 _AS_OF = "(SELECT as_of FROM params)"
 
 
-def _scan(predicate: str, *, newer: bool) -> str:
+def _scan(predicate: str, eligible: str, *, newer: bool) -> str:
     order = "ASC" if newer else "DESC"
     return f"""
         SELECT id, title, overview, tmdb_poster_path, release_date, {newer} AS is_newer
         FROM movies
-        WHERE {predicate} AND {_ELIGIBLE}
+        WHERE {predicate} AND {eligible}
         ORDER BY release_date {order}, id {order}
         LIMIT :scan_limit
     """
 
 
-def _available(predicate: str) -> str:
-    return f"EXISTS (SELECT 1 FROM movies WHERE {predicate} AND {_ELIGIBLE})"
+def _available(predicate: str, eligible: str) -> str:
+    return f"EXISTS (SELECT 1 FROM movies WHERE {predicate} AND {eligible})"
 
 
-def _statement(mode: TimelineMode) -> TextClause:
+def _statement(mode: TimelineMode, *, filtered: bool = False) -> TextClause:
+    eligible = _ELIGIBLE + _MATCHES if filtered else _ELIGIBLE
     as_of = _TODAY if mode in ("initial", "anchored") else "NULL::date"
     opposite_older = opposite_newer = "FALSE"
 
@@ -51,20 +60,20 @@ def _statement(mode: TimelineMode) -> TextClause:
     # between that edge and the cursor.
     match mode:
         case "initial":
-            candidates = _scan(f"release_date <= {_AS_OF}", newer=False)
-            opposite_newer = _available(f"release_date > {_AS_OF}")
+            candidates = _scan(f"release_date <= {_AS_OF}", eligible, newer=False)
+            opposite_newer = _available(f"release_date > {_AS_OF}", eligible)
         case "older":
-            candidates = _scan(f"{_MOVIE_KEY} < {_POSITION}", newer=False)
-            opposite_newer = _available(f"{_MOVIE_KEY} >= {_POSITION}")
+            candidates = _scan(f"{_MOVIE_KEY} < {_POSITION}", eligible, newer=False)
+            opposite_newer = _available(f"{_MOVIE_KEY} >= {_POSITION}", eligible)
         case "newer":
-            candidates = _scan(f"{_MOVIE_KEY} > {_POSITION}", newer=True)
-            opposite_older = _available(f"{_MOVIE_KEY} <= {_POSITION}")
+            candidates = _scan(f"{_MOVIE_KEY} > {_POSITION}", eligible, newer=True)
+            opposite_older = _available(f"{_MOVIE_KEY} <= {_POSITION}", eligible)
         case "future_boundary":
-            candidates = _scan("release_date > :boundary_date", newer=True)
-            opposite_older = _available("release_date <= :boundary_date")
+            candidates = _scan("release_date > :boundary_date", eligible, newer=True)
+            opposite_older = _available("release_date <= :boundary_date", eligible)
         case "anchored":
-            older = _scan(f"{_MOVIE_KEY} <= {_POSITION}", newer=False)
-            newer = _scan(f"{_MOVIE_KEY} > {_POSITION}", newer=True)
+            older = _scan(f"{_MOVIE_KEY} <= {_POSITION}", eligible, newer=False)
+            newer = _scan(f"{_MOVIE_KEY} > {_POSITION}", eligible, newer=True)
             candidates = f"({older}) UNION ALL ({newer})"
 
     return text(f"""
@@ -80,15 +89,22 @@ def _statement(mode: TimelineMode) -> TextClause:
     """)
 
 
-_STATEMENTS = {
-    mode: _statement(mode)
-    for mode in (
-        "initial",
-        "older",
-        "newer",
-        "future_boundary",
-        "anchored",
+_MODES: tuple[TimelineMode, ...] = (
+    "initial",
+    "older",
+    "newer",
+    "future_boundary",
+    "anchored",
+)
+_STATEMENTS = {mode: _statement(mode) for mode in _MODES}
+
+
+# Same modes with the similarity predicate; the unfiltered text is untouched.
+_SEARCH_STATEMENTS = {
+    mode: _statement(mode, filtered=True).bindparams(
+        bindparam("query_embedding", type_=Vector(EMBEDDING_DIMENSIONS))
     )
+    for mode in _MODES
 }
 
 
@@ -99,10 +115,14 @@ class PostgresTimelineRepository:
     async def read(
         self, profile_id: UUID, selection: TimelineSelection
     ) -> TimelineWindow:
-        params: dict[str, UUID | date | int] = {
+        params: dict[str, UUID | date | int | list[float]] = {
             "profile_id": profile_id,
             "scan_limit": selection.limit + 1,
         }
+        statements = _STATEMENTS
+        if selection.query_embedding is not None:
+            statements = _SEARCH_STATEMENTS
+            params["query_embedding"] = list(selection.query_embedding)
         if selection.position is not None:
             params.update(
                 position_date=selection.position.release_date,
@@ -111,7 +131,7 @@ class PostgresTimelineRepository:
         if selection.boundary_date is not None:
             params["boundary_date"] = selection.boundary_date
 
-        rows = (await self.session.execute(_STATEMENTS[selection.mode], params)).all()
+        rows = (await self.session.execute(statements[selection.mode], params)).all()
         older: list[MovieSummary] = []
         newer: list[MovieSummary] = []
         for row in rows:

@@ -292,3 +292,21 @@ async def test_cursors_are_encoded_and_decoded_with_query() -> None:
             TimelineRequest(q="other", cursor=page.older_cursor, direction="older"),
             CONTEXT,
         )
+
+
+async def test_paged_row_cursors_carry_query_scope_on_both_sides() -> None:
+    cursors = Base64TimelineCursorCodec()
+    token = cursors.encode(
+        TimelineCursor("row", PRESENT, 11), CONTEXT.profile_id, "alien"
+    )
+    store = StubTimeline(TimelineWindow(MOVIES, True, True, None, None))
+    page = await ListTimeline(store, cursors, FakeQueryEmbedder()).execute(
+        TimelineRequest(q="alien", cursor=token, direction="older"), CONTEXT
+    )
+    assert page.older_cursor and page.newer_cursor
+    assert cursors.decode(
+        page.newer_cursor, CONTEXT.profile_id, "alien"
+    ) == TimelineCursor("row", date(2025, 1, 1), 9)
+    assert cursors.decode(
+        page.older_cursor, CONTEXT.profile_id, "alien"
+    ) == TimelineCursor("row", date(2024, 1, 1), 3)

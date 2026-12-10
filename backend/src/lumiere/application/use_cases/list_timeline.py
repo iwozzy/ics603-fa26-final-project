@@ -67,7 +67,7 @@ class ListTimeline:
                 newer_cursor = self.cursors.encode(
                     TimelineCursor("row", newest.release_date, newest.id),
                     profile_id,
-                    None,
+                    query,
                 )
         return TimelinePage(
             window.items, older_cursor, newer_cursor, window.as_of, window.anchor_index
