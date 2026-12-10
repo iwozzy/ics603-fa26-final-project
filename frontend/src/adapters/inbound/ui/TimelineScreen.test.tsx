@@ -398,6 +398,28 @@ describe('storyline search in the narrow layout', () => {
     expect(StyleSheet.flatten(screen.getByTestId('timeline-search-bar').props.style).position).toBe('absolute');
   });
 
+  test('collapsed_button_is_smaller_and_grows_to_full_size_when_revealed', async () => {
+    await ready();
+    const button = () => StyleSheet.flatten(screen.getByRole('button', { name: /^(Open search|Search)$/ }).props.style);
+    expect(button()).toMatchObject({ width: 32, height: 32 });
+    await reveal();
+    await act(() => new Promise(resolve => setTimeout(resolve, 400)));
+    expect(button()).toMatchObject({ width: 40, height: 40 });
+  });
+
+  test('shadows_appear_only_once_the_animation_rests', async () => {
+    await ready();
+    const shadow = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).props.style).boxShadow;
+    const button = () => StyleSheet.flatten(screen.getByRole('button', { name: /^(Open search|Search)$/ }).props.style).boxShadow;
+    expect(button()).toBeDefined();
+    await fireEvent.press(screen.getByRole('button', { name: 'Open search' }));
+    expect(shadow('timeline-search-field')).toBeUndefined();
+    expect(button()).toBeUndefined();
+    await act(() => new Promise(resolve => setTimeout(resolve, 400)));
+    expect(shadow('timeline-search-field')).toBeDefined();
+    expect(button()).toBeUndefined();
+  });
+
   test('starts_as_only_the_search_icon', async () => {
     await ready();
     expect(screen.getByRole('button', { name: 'Open search' })).toBeTruthy();
