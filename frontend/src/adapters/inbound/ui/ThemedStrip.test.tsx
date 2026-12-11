@@ -15,6 +15,14 @@ it('draws a prominent 24 px band on web', async () => {
   expect(strip.props.style).toMatchObject({ height: 24, backgroundImage: GRADIENT });
 });
 
+it('fades its lower edge into the modal below on web', async () => {
+  const view = await render(<WebStrip gradient={GRADIENT} />);
+  const strip = view.toJSON();
+  if (strip === null || Array.isArray(strip)) throw new Error('expected one element');
+  const fade = 'linear-gradient(to bottom, #000 40%, transparent)';
+  expect(strip.props.style).toMatchObject({ maskImage: fade, WebkitMaskImage: fade });
+});
+
 it('draws the same 24 px band natively', async () => {
   await render(<NativeStrip gradient={null} />);
   expect(StyleSheet.flatten(screen.getByTestId('movie-details-strip').props.style)).toMatchObject({ height: 24 });

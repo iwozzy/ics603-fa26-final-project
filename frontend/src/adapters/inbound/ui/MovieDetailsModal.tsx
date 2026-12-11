@@ -77,7 +77,7 @@ export function MovieDetailsModal({ movie, poster, onClose }: { movie: MovieSumm
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   overlay: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  backdrop: { backgroundColor: 'rgba(0, 0, 0, 0.5)' },
+  backdrop: { backgroundColor: 'rgba(0, 0, 0, 0.2)' },
   card: { borderRadius: 16, overflow: 'hidden', backgroundColor: colors.background },
   tabs: { alignItems: 'center', paddingTop: 12, paddingHorizontal: 16, flexShrink: 0 },
   list: { flex: 1 },

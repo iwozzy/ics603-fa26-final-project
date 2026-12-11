@@ -22,6 +22,9 @@ interface Props {
 const edgeThreshold = 0.12;
 const movieKey = (movie: MovieSummary) => String(movie.id);
 
+// react-native-web gives every Pressable a pointing-hand cursor; a row keeps the default one.
+const ROW_BUTTON = { cursor: 'auto' } as const;
+
 export function TimelineList({ ref, state, active, onAnchor, onScrollSettled, onLoad, onOpenMovie }: Props) {
   const styles = useThemedStyles(createStyles);
   const viewport = useTimelineViewport(state.items, state.restoration, active);
@@ -122,7 +125,7 @@ export function TimelineList({ ref, state, active, onAnchor, onScrollSettled, on
   useLayoutEffect(() => { latestOpen.current = onOpenMovie; });
   const renderItem = useCallback(({ item }: { item: MovieSummary }) =>
     <View collapsable={false} ref={node => setRow(item.id, node)} onLayout={layout} testID={'timeline-row-' + item.id}>
-      <Pressable accessibilityRole="button" accessibilityLabel={item.title}
+      <Pressable accessibilityRole="button" accessibilityLabel={item.title} style={ROW_BUTTON}
         onPress={() => latestOpen.current(item, posters.current.get(item.id) ?? null)}>
         <MovieRow movie={item} posterRef={element => {
           if (element) posters.current.set(item.id, element); else posters.current.delete(item.id);

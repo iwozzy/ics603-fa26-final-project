@@ -201,6 +201,12 @@ it('shows 64 px avatars and no divider above the actions', async () => {
   expect(actions.borderTopWidth ?? 0).toBe(0);
 });
 
+it('dims the timeline behind it lightly, at 20% black', async () => {
+  await setup();
+  const backdrop = screen.getByLabelText('Close movie details', { includeHiddenElements: true });
+  expect(StyleSheet.flatten(backdrop.props.style)).toMatchObject({ backgroundColor: 'rgba(0, 0, 0, 0.2)' });
+});
+
 it('uses the fallback strip when the poster cannot be sampled', async () => {
   const sample = jest.spyOn(palette, 'samplePosterPalette').mockReturnValue(null);
   const drawn = jest.spyOn(strip, 'ThemedStrip');

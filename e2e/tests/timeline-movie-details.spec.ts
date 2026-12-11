@@ -32,6 +32,9 @@ test('a timeline movie opens its details, toggles the watchlist and dismisses', 
   const [first] = await followFilms(page, person, 44000);
   const row = movieRow(page, first.id).getByRole('button', { name: first.title, exact: true });
 
+  // Rows keep the default cursor, not a pointing hand.
+  expect(await row.evaluate(element => getComputedStyle(element).cursor)).toBe('auto');
+
   // 1. FOLLOWING: the followed person with their cast role before their crew jobs,
   // crew in server order (credits are written in provider credit id order: Director before Writer).
   await open(page, row);
@@ -119,6 +122,8 @@ test('the strip is a gradient of the loaded poster', async ({ page }) => {
   const gradient = await strip(page).evaluate(node => getComputedStyle(node).backgroundImage);
   expect(gradient.startsWith('linear-gradient(90deg')).toBe(true);
   expect(gradient.match(/rgb\(/g)?.length).toBe(5);
+  // Its lower edge fades into the modal.
+  expect(await strip(page).evaluate(node => getComputedStyle(node).maskImage)).toContain('linear-gradient');
   expect(requested.filter(posterUrl)).toHaveLength(1);
   await page.keyboard.press('Escape');
   await expect(details(page)).toHaveCount(0);

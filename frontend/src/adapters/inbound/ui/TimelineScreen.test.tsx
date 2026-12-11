@@ -502,6 +502,12 @@ test('programmatic scroll to the top after a search does not page in newer movie
   expect(repository.calls.slice(calls).map(call => call.query)).toEqual([]);
 });
 
+test('rows open the modal on press but keep the default cursor, not a pointing hand', async () => {
+  const { repository } = await renderTimeline();
+  await act(() => repository.calls[0].resolve({ ...page, items: [movie] }));
+  expect(StyleSheet.flatten(screen.getByRole('button', { name: 'A movie' }).props.style)).toMatchObject({ cursor: 'auto' });
+});
+
 test('pressing a row opens the modal for that movie and closing returns to the list', async () => {
   const { repository, details, sessions } = await renderTimeline();
   const other = { ...movie, id: 14, title: 'Another movie' };
