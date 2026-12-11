@@ -14,6 +14,9 @@ from lumiere.adapters.outbound.persistence.filmography_unit_of_work import (
 from lumiere.adapters.outbound.persistence.following_unit_of_work import (
     PostgresFollowingUnitOfWork,
 )
+from lumiere.adapters.outbound.persistence.movie_details_unit_of_work import (
+    PostgresMovieDetailsUnitOfWork,
+)
 from lumiere.adapters.outbound.persistence.movies_unit_of_work import (
     PostgresMoviesUnitOfWork,
 )
@@ -106,6 +109,13 @@ def timeline_uows(
     uows: Callable[[], PostgresAccessUnitOfWork],
 ) -> Callable[[], PostgresTimelineUnitOfWork]:
     return lambda: PostgresTimelineUnitOfWork(uows().factory)
+
+
+@pytest.fixture
+def movie_details_uows(
+    uows: Callable[[], PostgresAccessUnitOfWork],
+) -> Callable[[], PostgresMovieDetailsUnitOfWork]:
+    return lambda: PostgresMovieDetailsUnitOfWork(uows().factory)
 
 
 @pytest.fixture

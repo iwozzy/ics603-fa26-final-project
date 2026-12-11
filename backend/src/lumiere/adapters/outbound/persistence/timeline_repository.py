@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import TextClause
 
 from lumiere.adapters.outbound.clients.tmdb_people.mapper import profile_path
+from lumiere.adapters.outbound.persistence.eligibility import TIMELINE_ELIGIBLE
 from lumiere.domain.embeddings import EMBEDDING_DIMENSIONS
 from lumiere.domain.timeline import (
     MovieSummary,
@@ -15,22 +16,6 @@ from lumiere.domain.timeline import (
     TimelineWindow,
 )
 
-# A dated movie credited to a followed person or on the guest's watchlist.
-# One EXISTS over a UNION ALL, not two OR'd EXISTS: an OR makes the planner
-# hash both subqueries, scanning all of credits on every request, while this
-# keeps each branch a per-movie index probe.
-_ELIGIBLE = """
-    movies.release_date IS NOT NULL AND EXISTS (
-        SELECT 1
-        FROM credits
-        JOIN follows ON follows.person_id = credits.person_id
-        WHERE credits.movie_id = movies.id AND follows.profile_id = :profile_id
-        UNION ALL
-        SELECT 1
-        FROM watchlist
-        WHERE watchlist.movie_id = movies.id AND watchlist.profile_id = :profile_id
-    )
-"""
 SIMILARITY_THRESHOLD = 0.25
 # Cosine similarity >= threshold, compared as pgvector's own distance so a movie
 # exactly on the threshold is not lost to a second float subtraction.
@@ -62,7 +47,7 @@ def _available(predicate: str, eligible: str) -> str:
 
 
 def _statement(mode: TimelineMode, *, filtered: bool = False) -> TextClause:
-    eligible = _ELIGIBLE + _MATCHES if filtered else _ELIGIBLE
+    eligible = TIMELINE_ELIGIBLE + _MATCHES if filtered else TIMELINE_ELIGIBLE
     as_of = _TODAY if mode in ("initial", "anchored") else "NULL::date"
     opposite_older = opposite_newer = "FALSE"
 
