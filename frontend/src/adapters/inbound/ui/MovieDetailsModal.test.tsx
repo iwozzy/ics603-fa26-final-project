@@ -147,6 +147,22 @@ it('shows Added and Seen ✔ for a saved followed movie and toggles them by id',
   expect(onClose).not.toHaveBeenCalled();
 });
 
+it('keeps each pressed action button mounted when its label changes, so keyboard focus stays on it', async () => {
+  const { fake } = await setup();
+  const add = button('Add +')!;
+  const seen = button('Seen?')!;
+  await fireEvent.press(add);
+  await act(flush);
+  // A remounted button would drop focus to the document body.
+  expect(button('Added')).toBe(add);
+  expect(button('Seen?')).toBe(seen);
+  await act(async () => { fake.saveCalls[0].resolve(watchlist(saved())); await flush(); });
+  await fireEvent.press(seen);
+  await act(flush);
+  expect(button('Seen ✔')).toBe(seen);
+  expect(button('Added')).toBe(add);
+});
+
 it('hides Add + and Seen? when the watchlist is full and the movie is unsaved', async () => {
   const full = watchlist(...Array.from({ length: 10 }, (_, i): WatchlistMovie => ({ ...candidate(i + 1), id: i + 1, seen: false })));
   await setup({ list: full });

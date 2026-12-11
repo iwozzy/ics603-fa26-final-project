@@ -46,9 +46,10 @@ test('a timeline movie opens its details, toggles the watchlist and dismisses', 
   await expect(details(page).getByText('Director · Writer', { exact: true })).toBeVisible();
   await expect(details(page).getByText('Fixture person ' + person, { exact: true })).toHaveCount(1);
 
-  // 3. Add saves by application id and keeps the modal open.
-  await action(page, 'Add +').click();
-  await expect(action(page, 'Added')).toBeVisible();
+  // 3. Add saves by application id and keeps the modal open; keyboard focus stays on the relabelled button.
+  await action(page, 'Add +').focus();
+  await page.keyboard.press('Enter');
+  await expect(action(page, 'Added')).toBeFocused();
   await expect(details(page)).toBeVisible();
   await expect.poll(async () => {
     const profile = await (await page.request.get('/api/v1/profile')).json() as { watchlist: { movies: { id: number }[] } };
@@ -56,8 +57,9 @@ test('a timeline movie opens its details, toggles the watchlist and dismisses', 
   }).toEqual([first.id]);
 
   // 4. Seen toggles in place.
-  await action(page, 'Seen?').click();
-  await expect(action(page, 'Seen ✔')).toBeVisible();
+  await action(page, 'Seen?').focus();
+  await page.keyboard.press('Enter');
+  await expect(action(page, 'Seen ✔')).toBeFocused();
   await expect(details(page)).toBeVisible();
 
   // 5. Escape dismisses and returns focus to the row; so does a click outside the card.

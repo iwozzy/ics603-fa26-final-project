@@ -56,7 +56,8 @@ export function MovieDetailsModal({ movie, poster, onClose }: { movie: MovieSumm
           {people.map(person => <CreditRow key={person.id} person={person} />)}
         </ScrollView>
         {showActions && <View style={styles.actions}>
-          {actions.map(action => <Pressable key={action.label} accessibilityRole="button" onPress={() => { action.run(); }} style={styles.action}>
+          {/* Keyed by slot, not label: a press relabels its button, and a remount would drop keyboard focus. */}
+          {actions.map((action, slot) => <Pressable key={slot} accessibilityRole="button" onPress={() => { action.run(); }} style={styles.action}>
             <Text style={styles.actionText}>{action.label}</Text>
           </Pressable>)}
         </View>}
