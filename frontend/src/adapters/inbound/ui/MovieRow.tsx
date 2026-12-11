@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { MovieSummary } from '../../../domain/timeline';
+import { TimelinePoster } from './TimelinePoster';
 import { useThemedStyles, type ThemeColors } from './theme';
 
 const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-export function MovieRow({ movie }: { movie: MovieSummary }) {
+/** posterRef receives the loaded poster element (null when there is none), for the details strip. */
+export function MovieRow({ movie, posterRef }: { movie: MovieSummary; posterRef?: (element: unknown) => void }) {
   const styles = useThemedStyles(createStyles);
   const { width } = useWindowDimensions();
   const posterWidth = Math.min(252, Math.max(112, width * 0.14));
@@ -14,8 +16,7 @@ export function MovieRow({ movie }: { movie: MovieSummary }) {
   return <View style={styles.row}>
     <View testID="poster-slot" aria-hidden style={[styles.poster, { width: posterWidth, height: posterWidth * 160 / 112 }]}>
       {movie.posterImageUrl && movie.posterImageUrl !== failedUrl &&
-        <Image accessible={false} source={{ uri: movie.posterImageUrl }} resizeMode="cover"
-          style={StyleSheet.absoluteFill} onError={() => setFailedUrl(movie.posterImageUrl)} />}
+        <TimelinePoster uri={movie.posterImageUrl} posterRef={posterRef} onError={() => setFailedUrl(movie.posterImageUrl)} />}
     </View>
     <View style={styles.details}>
       <Text accessibilityRole="header" style={styles.title}>{movie.title}</Text>

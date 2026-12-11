@@ -15,3 +15,14 @@ test('shows public movie text and reserves a decorative poster slot on image fai
   expect(screen.container.queryAll(node => node.type === 'Image')).toHaveLength(0);
   expect(screen.getByTestId('poster-slot', { includeHiddenElements: true })).toHaveStyle({ width: 112, height: 160 });
 });
+
+test('passes the rendered poster element to posterRef', async () => {
+  const posterRef = jest.fn();
+  await render(<MovieRow movie={{ ...movie, posterImageUrl: 'https://example.invalid/image.jpg' }} posterRef={posterRef} />);
+  const image = screen.container.queryAll(node => node.type === 'Image')[0];
+  expect(posterRef).toHaveBeenCalled();
+  expect(posterRef.mock.calls.at(-1)?.[0]).toBeTruthy();
+  await fireEvent(image, 'error');
+  // A failed poster leaves nothing to sample.
+  expect(posterRef.mock.calls.at(-1)?.[0]).toBeNull();
+});
