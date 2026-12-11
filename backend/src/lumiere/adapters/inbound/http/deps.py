@@ -7,6 +7,7 @@ from lumiere.application.ports.following import (
     UnfollowPersonPort,
 )
 from lumiere.application.ports.guests import GuestIdentities
+from lumiere.application.ports.movie_details import GetMovieDetailsPort
 from lumiere.application.ports.profile import GetProfilePort
 from lumiere.application.ports.search import (
     MovieExtractSearch,
@@ -36,6 +37,7 @@ class HttpServices:
     remove_movie: RemoveMoviePort = field(kw_only=True)
     set_movie_seen: SetMovieSeenPort = field(kw_only=True)
     get_profile: GetProfilePort = field(kw_only=True)
+    get_movie_details: GetMovieDetailsPort = field(kw_only=True)
     trusted_proxy_cidrs: tuple[str, ...] = ()
     ready: Callable[[], Awaitable[None]] | None = None
     search_cache_max_age_seconds: int = 300

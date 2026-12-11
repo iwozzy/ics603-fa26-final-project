@@ -15,6 +15,7 @@ from lumiere.application.use_cases.following import (
 )
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.list_timeline import ListTimeline
+from lumiere.application.use_cases.movie_details import GetMovieDetails
 from lumiere.application.use_cases.profile import GetProfile
 from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
 from lumiere.application.use_cases.search_movies import SearchMovies
@@ -27,6 +28,7 @@ from tests.fakes.access import MemoryAccess
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import RecordingFilmographyQueue
+from tests.fakes.movie_details import StubMovieDetails
 from tests.fakes.movie_note import FakeTitleExtractor
 from tests.fakes.movie_search import FakeMovieCatalog, FakeMoviesQueue, sample_movie
 from tests.fakes.profile import MemoryProfile
@@ -55,6 +57,7 @@ class Api:
     profile: MemoryProfile
     extractor: FakeTitleExtractor
     movies_queue: FakeMoviesQueue
+    movie_details: StubMovieDetails
 
 
 @pytest.fixture
@@ -92,6 +95,7 @@ async def api() -> AsyncIterator[Api]:
     )
     extractor = FakeTitleExtractor()
     movies_queue = FakeMoviesQueue()
+    movie_details = StubMovieDetails()
     services = HttpServices(
         SearchPeople(catalog, AdmittingGate(admission, FakeClock()), FakePeopleQueue()),
         sessions,
@@ -117,6 +121,7 @@ async def api() -> AsyncIterator[Api]:
         remove_movie=RemoveMovie(watchlist),
         set_movie_seen=SetMovieSeen(watchlist),
         get_profile=GetProfile(profile),
+        get_movie_details=GetMovieDetails(movie_details),
     )
     app = create_app(services)
     async with (
@@ -139,4 +144,5 @@ async def api() -> AsyncIterator[Api]:
             profile,
             extractor,
             movies_queue,
+            movie_details,
         )

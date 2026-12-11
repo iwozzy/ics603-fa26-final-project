@@ -44,6 +44,32 @@ export const zFollowingResponse = z.object({
 });
 
 /**
+ * MovieCreditResponse
+ */
+export const zMovieCreditResponse = z.object({
+    credit_character: z.string().nullable(),
+    credit_department: z.string().nullable(),
+    credit_job: z.string().nullable(),
+    credit_order: z.int().nullable(),
+    credit_type: z.enum(['cast', 'crew']),
+    id: z.int().gt(0).lte(9007199254740991),
+    name: z.string(),
+    profile_image_url: z.string().nullable()
+});
+
+/**
+ * MovieDetailsResponse
+ */
+export const zMovieDetailsResponse = z.object({
+    credits: z.array(zMovieCreditResponse).nullish(),
+    id: z.int().gte(1).lte(9007199254740991),
+    overview: z.string().nullable(),
+    poster_image_url: z.string().nullable(),
+    release_date: z.iso.date(),
+    title: z.string()
+});
+
+/**
  * MovieSearchCandidateResponse
  */
 export const zMovieSearchCandidateResponse = z.object({

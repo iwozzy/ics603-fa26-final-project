@@ -25,6 +25,7 @@ from lumiere.application.use_cases.following import (
     UnfollowPerson,
 )
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
+from lumiere.application.use_cases.movie_details import GetMovieDetails
 from lumiere.application.use_cases.profile import GetProfile
 from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
 from lumiere.application.use_cases.search_movies import SearchMovies
@@ -38,6 +39,7 @@ from tests.fakes.access import MemoryAccess
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import RecordingFilmographyQueue
+from tests.fakes.movie_details import StubMovieDetails
 from tests.fakes.movie_note import FakeTitleExtractor
 from tests.fakes.movie_search import FakeMovieCatalog, FakeMoviesQueue, sample_movie
 from tests.fakes.profile import MemoryProfile
@@ -138,6 +140,7 @@ async def test_sanitized_correlated_boundary_spans(
             remove_movie=RemoveMovie(MemoryWatchlist()),
             set_movie_seen=SetMovieSeen(MemoryWatchlist()),
             get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())),
+            get_movie_details=GetMovieDetails(StubMovieDetails()),
         )
         app = create_app(telemetry.observe_services(services))
         telemetry.instrument_http(app)
@@ -743,6 +746,7 @@ async def test_http_spans_name_watchlist_and_profile(
         remove_movie=RemoveMovie(MemoryWatchlist()),
         set_movie_seen=SetMovieSeen(MemoryWatchlist()),
         get_profile=GetProfile(MemoryProfile(following, MemoryWatchlist())),
+        get_movie_details=GetMovieDetails(StubMovieDetails()),
     )
     app = create_app(telemetry.observe_services(services))
     telemetry.instrument_http(app)
@@ -960,6 +964,7 @@ def test_observe_services_wraps_note_search() -> None:
         remove_movie=RemoveMovie(MemoryWatchlist()),
         set_movie_seen=SetMovieSeen(MemoryWatchlist()),
         get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())),
+        get_movie_details=GetMovieDetails(StubMovieDetails()),
     )
     observed = telemetry.observe_services(services).search_movie_extract
     assert isinstance(observed, telemetry.ObservedMovieExtractSearch)

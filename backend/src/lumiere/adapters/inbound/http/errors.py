@@ -14,6 +14,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from lumiere.adapters.inbound.http.frontend import is_reserved_path
 from lumiere.domain.errors import (
     FollowingFailed,
+    MovieDetailsFailed,
     SearchFailed,
     TimelineFailed,
     WatchlistFailed,
@@ -30,6 +31,10 @@ TIMELINE_FAILURE_CATEGORIES = {
 }
 
 
+MOVIE_SEARCH_PATH = "/api/v1/movies/search"
+MOVIE_DETAILS_PREFIX = "/api/v1/movies/"
+
+
 def failure_response() -> Response:
     return Response(status_code=500, headers={"Cache-Control": "no-store"})
 
@@ -41,7 +46,10 @@ async def validation_failure(request: Request, exc: RequestValidationError) -> R
     if request.url.path == "/api/v1/timeline":
         request.state.failure_category = "invalid_request"
         return failure_response()
-    if request.url.path in {"/api/v1/people/search", "/api/v1/movies/search"}:
+    if request.url.path in {"/api/v1/people/search", MOVIE_SEARCH_PATH}:
+        return failure_response()
+    if request.url.path.startswith(MOVIE_DETAILS_PREFIX):
+        request.state.failure_category = "invalid_request"
         return failure_response()
     return await request_validation_exception_handler(request, exc)
 
@@ -70,12 +78,13 @@ def _failure_category(error: Exception) -> str:
             if error.category in TIMELINE_FAILURE_CATEGORIES
             else "internal"
         )
-    if isinstance(error, (SearchFailed, FollowingFailed, WatchlistFailed)):
+    if isinstance(
+        error, (SearchFailed, FollowingFailed, WatchlistFailed, MovieDetailsFailed)
+    ):
         return error.category
     return "deadline" if isinstance(error, TimeoutError) else "internal"
 
 
-MOVIE_SEARCH_PATH = "/api/v1/movies/search"
 # The image part plus room for multipart boundaries and part headers.
 MAX_PHOTO_REQUEST_BYTES = MAX_PHOTO_BYTES + 64 * 1024
 

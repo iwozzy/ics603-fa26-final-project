@@ -228,3 +228,43 @@ def test_watchlist_movies_keep_strict_catalog_identity(api: Api) -> None:
     assert movie["properties"]["provider_id"]["type"] == "integer"
     assert "anyOf" not in movie["properties"]["provider_id"]
     assert {"provider", "provider_id", "seen"} <= set(movie["required"])
+
+
+def test_openapi_movie_details_contract(api: Api) -> None:
+    document = create_app(api.services).openapi()
+    operation = document["paths"]["/api/v1/movies/{movie_id}"]["get"]
+    assert operation["operationId"] == "getMovieDetails"
+    assert set(operation["responses"]) == {"200", "500"}
+    assert "content" not in operation["responses"]["500"]
+    parameters = {p["name"]: p for p in operation["parameters"]}
+    assert parameters["movie_id"]["in"] == "path"
+    assert parameters["movie_id"]["schema"]["minimum"] == 1
+    assert parameters["movie_id"]["schema"]["maximum"] == 9007199254740991
+    assert parameters["include"]["in"] == "query"
+    assert parameters["include"]["required"] is False
+    schemas = document["components"]["schemas"]
+    details = schemas["MovieDetailsResponse"]
+    assert set(details["required"]) == {
+        "id",
+        "title",
+        "overview",
+        "poster_image_url",
+        "release_date",
+    }
+    assert "credits" in details["properties"]
+    credit = schemas["MovieCreditResponse"]
+    assert (
+        set(credit["properties"])
+        == set(credit["required"])
+        == {
+            "id",
+            "name",
+            "profile_image_url",
+            "credit_type",
+            "credit_character",
+            "credit_order",
+            "credit_department",
+            "credit_job",
+        }
+    )
+    assert set(credit["properties"]["credit_type"]["enum"]) == {"cast", "crew"}

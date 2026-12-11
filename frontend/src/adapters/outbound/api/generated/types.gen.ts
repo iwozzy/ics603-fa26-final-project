@@ -86,6 +86,74 @@ export type HttpValidationError = {
 };
 
 /**
+ * MovieCreditResponse
+ */
+export type MovieCreditResponse = {
+    /**
+     * Credit Character
+     */
+    credit_character: string | null;
+    /**
+     * Credit Department
+     */
+    credit_department: string | null;
+    /**
+     * Credit Job
+     */
+    credit_job: string | null;
+    /**
+     * Credit Order
+     */
+    credit_order: number | null;
+    /**
+     * Credit Type
+     */
+    credit_type: 'cast' | 'crew';
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Profile Image Url
+     */
+    profile_image_url: string | null;
+};
+
+/**
+ * MovieDetailsResponse
+ */
+export type MovieDetailsResponse = {
+    /**
+     * Credits
+     */
+    credits?: Array<MovieCreditResponse> | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Overview
+     */
+    overview: string | null;
+    /**
+     * Poster Image Url
+     */
+    poster_image_url: string | null;
+    /**
+     * Release Date
+     */
+    release_date: string;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
  * MovieSearchCandidateResponse
  */
 export type MovieSearchCandidateResponse = {
@@ -480,6 +548,39 @@ export type SearchMoviesByPhotoResponses = {
 };
 
 export type SearchMoviesByPhotoResponse = SearchMoviesByPhotoResponses[keyof SearchMoviesByPhotoResponses];
+
+export type GetMovieDetailsData = {
+    body?: never;
+    path: {
+        /**
+         * Movie Id
+         */
+        movie_id: number;
+    };
+    query?: {
+        /**
+         * Include
+         */
+        include?: 'credits' | null;
+    };
+    url: '/api/v1/movies/{movie_id}';
+};
+
+export type GetMovieDetailsErrors = {
+    /**
+     * Movie details failed
+     */
+    500: unknown;
+};
+
+export type GetMovieDetailsResponses = {
+    /**
+     * Successful Response
+     */
+    200: MovieDetailsResponse;
+};
+
+export type GetMovieDetailsResponse = GetMovieDetailsResponses[keyof GetMovieDetailsResponses];
 
 export type SearchPeopleData = {
     body?: never;

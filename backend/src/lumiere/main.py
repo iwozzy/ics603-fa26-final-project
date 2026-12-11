@@ -74,6 +74,7 @@ def create_app(
         ("/api/v1/watchlist", ("post", "delete", "patch")),
         ("/api/v1/profile", ("get",)),
         ("/api/v1/timeline", ("get",)),
+        ("/api/v1/movies/{movie_id}", ("get",)),
     ):
         for method in methods:
             document["paths"][path][method]["responses"].pop("422", None)
