@@ -3,7 +3,7 @@
 // and `./poster-palette` resolve to the .web files themselves, so a .web file
 // re-exporting from its own base name would loop.
 
-export const STRIP_HEIGHT = 8;
+export const STRIP_HEIGHT = 24;
 
 /** Five stops of `linear-gradient(90deg, …)` in palette order; a short palette repeats its last colour. */
 export function posterGradient(colors: readonly string[]): string | null {
