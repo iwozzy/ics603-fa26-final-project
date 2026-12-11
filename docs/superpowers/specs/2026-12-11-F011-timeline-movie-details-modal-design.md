@@ -244,9 +244,8 @@ screen keep sending the TMDB form, and the modal sends the id form.
   the id forms of the endpoints. The existing TMDB-identified paths are unchanged. Saves from the modal stay
   optimistic. The optimistic entry is built from the details response (title, overview, poster, release date,
   `id`) and carries no TMDB identity. So the store must match and de-duplicate watchlist entries by either
-  identity: `id` when both entries have one, otherwise `provider:providerId`. A pending entry the Watchlist
-  screen cannot yet address by TMDB form offers no actions until confirmed (the confirmed entry carries both
-  identities). This follows the owner's rule: application-owned records are addressed by application id, and
+  identity: `id` when both entries have one, otherwise `provider:providerId`. The Watchlist screen addresses an
+  entry by TMDB form when it has one (every confirmed entry does), otherwise by `id` (a pending modal save). This follows the owner's rule: application-owned records are addressed by application id, and
   TMDB ids are used only where the record may not be stored yet (search). Do not add TMDB identity to the
   timeline or details responses to work around this.
 - **Pure tab derivation** (FOLLOWING intersection and order, CAST sort, per-person grouping, watchlist-only
