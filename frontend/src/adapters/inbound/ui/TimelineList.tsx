@@ -1,5 +1,5 @@
 import { useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
-import { FlatList, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import type { TimelineViewState } from '../../../application/timeline-store';
 import type { MovieSummary, TimelineAnchor } from '../../../domain/timeline';
 import { MovieRow } from './MovieRow';
@@ -15,12 +15,14 @@ interface Props {
   onAnchor(anchor: TimelineAnchor | null, userMoved: boolean): void;
   onScrollSettled(): void;
   onLoad(direction: TimelineDirection): void;
+  /** A row was pressed; poster is the row's loaded poster element, or null. */
+  onOpenMovie(movie: MovieSummary, poster: unknown): void;
 }
 
 const edgeThreshold = 0.12;
 const movieKey = (movie: MovieSummary) => String(movie.id);
 
-export function TimelineList({ ref, state, active, onAnchor, onScrollSettled, onLoad }: Props) {
+export function TimelineList({ ref, state, active, onAnchor, onScrollSettled, onLoad, onOpenMovie }: Props) {
   const styles = useThemedStyles(createStyles);
   const viewport = useTimelineViewport(state.items, state.restoration, active);
   const [initialWindow] = useState(() => ({
@@ -114,9 +116,18 @@ export function TimelineList({ ref, state, active, onAnchor, onScrollSettled, on
     };
   });
   const layout = useCallback(() => latestLayout.current(), []);
+  // Each row's loaded poster element, handed to the details modal for sampling.
+  const posters = useRef(new Map<number, unknown>());
+  const latestOpen = useRef(onOpenMovie);
+  useLayoutEffect(() => { latestOpen.current = onOpenMovie; });
   const renderItem = useCallback(({ item }: { item: MovieSummary }) =>
     <View collapsable={false} ref={node => setRow(item.id, node)} onLayout={layout} testID={'timeline-row-' + item.id}>
-      <MovieRow movie={item} />
+      <Pressable accessibilityRole="button" accessibilityLabel={item.title}
+        onPress={() => latestOpen.current(item, posters.current.get(item.id) ?? null)}>
+        <MovieRow movie={item} posterRef={element => {
+          if (element) posters.current.set(item.id, element); else posters.current.delete(item.id);
+        }} />
+      </Pressable>
     </View>, [layout, setRow]);
   return <View testID="timeline-gestures" ref={viewportRef} collapsable={false} style={styles.region} {...gestures.touchHandlers}>
     <FlatList ref={listRef} data={state.items} renderItem={renderItem} keyExtractor={movieKey}
