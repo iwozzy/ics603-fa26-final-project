@@ -13,7 +13,9 @@ import type { FollowingSnapshot, PersonIdentity } from '../../domain/following';
 import type { MovieSearchCandidate } from '../../domain/movie-search';
 import type { PersonSummary } from '../../domain/people';
 import type { ProfileSnapshot } from '../../domain/profile';
-import type { MovieIdentity, WatchlistMovie, WatchlistSnapshot } from '../../domain/watchlist';
+import type { MovieIdentity, StoredMovieRef, WatchlistMovie, WatchlistSnapshot, WatchlistTarget } from '../../domain/watchlist';
+/** What a watchlist write was addressed by: either identity may be read. */
+type RecordedTarget = Partial<MovieIdentity> & Partial<StoredMovieRef>;
 export const person = (providerId = 4139): PersonSummary => ({ provider: 'tmdb', providerId, name: 'Person ' + providerId, knownForDepartment: null, profileImageUrl: null, knownFor: [] });
 export const snapshot = (...ids: number[]): FollowingSnapshot => ({ people: ids.map(person), limit: 3 });
 export const movie = (providerId = 122906, releaseDate: string | null = '2013-01-01'): MovieSearchCandidate => ({ provider: 'tmdb', providerId, title: 'Movie ' + providerId, releaseDate, posterImageUrl: null, overview: null });
@@ -28,16 +30,16 @@ export class DeferredFollowing implements FollowingRepository, ProfileRepository
   /** Resolving with a following snapshot stands for a profile with an empty watchlist. */
   readonly profileCalls: Deferred<ProfileSnapshot | FollowingSnapshot>[] = [];
   readonly followCalls: (Deferred<FollowingSnapshot> & { identity: PersonIdentity })[] = [];
-  readonly saveCalls: (Deferred<WatchlistSnapshot> & { identity: MovieIdentity; seen: boolean })[] = [];
+  readonly saveCalls: (Deferred<WatchlistSnapshot> & { identity: RecordedTarget; seen: boolean })[] = [];
   get(signal: AbortSignal): Promise<ProfileSnapshot> {
     return new Promise((resolve, reject) => this.profileCalls.push({ signal, resolve: value => resolve('people' in value ? profile(value) : value), reject }));
   }
   follow(identity: PersonIdentity, signal: AbortSignal): Promise<FollowingSnapshot> { return new Promise((resolve, reject) => this.followCalls.push({ identity, signal, resolve, reject })); }
-  save(identity: MovieIdentity, seen: boolean, signal: AbortSignal): Promise<WatchlistSnapshot> { return new Promise((resolve, reject) => this.saveCalls.push({ identity, seen, signal, resolve, reject })); }
-  readonly removeCalls: { identity: MovieIdentity; signal: AbortSignal; resolve(): void; reject(error: Error): void }[] = [];
-  readonly setSeenCalls: { identity: MovieIdentity; seen: boolean; signal: AbortSignal; resolve(): void; reject(error: Error): void }[] = [];
-  remove(identity: MovieIdentity, signal: AbortSignal): Promise<void> { return new Promise((resolve, reject) => this.removeCalls.push({ identity, signal, resolve, reject })); }
-  setSeen(identity: MovieIdentity, seen: boolean, signal: AbortSignal): Promise<void> { return new Promise((resolve, reject) => this.setSeenCalls.push({ identity, seen, signal, resolve, reject })); }
+  save(identity: WatchlistTarget, seen: boolean, signal: AbortSignal): Promise<WatchlistSnapshot> { return new Promise((resolve, reject) => this.saveCalls.push({ identity, seen, signal, resolve, reject })); }
+  readonly removeCalls: { identity: RecordedTarget; signal: AbortSignal; resolve(): void; reject(error: Error): void }[] = [];
+  readonly setSeenCalls: { identity: RecordedTarget; seen: boolean; signal: AbortSignal; resolve(): void; reject(error: Error): void }[] = [];
+  remove(identity: WatchlistTarget, signal: AbortSignal): Promise<void> { return new Promise((resolve, reject) => this.removeCalls.push({ identity, signal, resolve, reject })); }
+  setSeen(identity: WatchlistTarget, seen: boolean, signal: AbortSignal): Promise<void> { return new Promise((resolve, reject) => this.setSeenCalls.push({ identity, seen, signal, resolve, reject })); }
 }
 export class FakeSessions implements GuestSessionRepository {
   identityGeneration = 0;

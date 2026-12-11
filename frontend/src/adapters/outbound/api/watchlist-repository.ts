@@ -1,34 +1,45 @@
 import type { GuestSessionRepository } from '../../../application/ports/guest-session-repository';
 import type { WatchlistRepository } from '../../../application/ports/watchlist-repository';
 import { WatchlistFailed } from '../../../domain/errors';
-import type { MovieIdentity, WatchlistSnapshot } from '../../../domain/watchlist';
-import { zRemoveMovieRequest, zSaveMovieRequest } from './generated/zod.gen';
+import { isTmdbTarget, type WatchlistSnapshot, type WatchlistTarget } from '../../../domain/watchlist';
+import { zRemoveMovieByIdRequest, zRemoveMovieRequest, zSaveMovieByIdRequest, zSaveMovieRequest } from './generated/zod.gen';
 import { withDeadline } from './transport';
 import { mapWatchlistSnapshot } from './watchlist-mappers';
 
 const json = { 'Content-Type': 'application/json' };
+// The TMDB form whenever the target has one; otherwise the stored movie's application id.
+function saveBody(target: WatchlistTarget, seen: boolean): unknown {
+  return isTmdbTarget(target)
+    ? zSaveMovieRequest.parse({ provider: target.provider, provider_id: target.providerId, seen })
+    : zSaveMovieByIdRequest.parse({ id: target.id, seen });
+}
+function removeBody(target: WatchlistTarget): unknown {
+  return isTmdbTarget(target)
+    ? zRemoveMovieRequest.parse({ provider: target.provider, provider_id: target.providerId })
+    : zRemoveMovieByIdRequest.parse({ id: target.id });
+}
 async function requireNoContent(response: Response): Promise<void> {
   if (response.status !== 204) throw new WatchlistFailed();
 }
 
 export class HttpWatchlistRepository implements WatchlistRepository {
   constructor(private readonly fetchImpl: typeof fetch, private readonly sessions: GuestSessionRepository) {}
-  async save(identity: MovieIdentity, seen: boolean, signal: AbortSignal): Promise<WatchlistSnapshot> {
+  async save(target: WatchlistTarget, seen: boolean, signal: AbortSignal): Promise<WatchlistSnapshot> {
     try {
-      const body = zSaveMovieRequest.parse({ provider: identity.provider, provider_id: identity.providerId, seen });
+      const body = saveBody(target, seen);
       return await this.transport(signal, { method: 'POST', headers: json, body: JSON.stringify(body) },
         async response => mapWatchlistSnapshot(await response.json()));
     } catch { throw new WatchlistFailed(); }
   }
-  async remove(identity: MovieIdentity, signal: AbortSignal): Promise<void> {
+  async remove(target: WatchlistTarget, signal: AbortSignal): Promise<void> {
     try {
-      const body = zRemoveMovieRequest.parse({ provider: identity.provider, provider_id: identity.providerId });
+      const body = removeBody(target);
       await this.transport(signal, { method: 'DELETE', headers: json, body: JSON.stringify(body) }, requireNoContent);
     } catch { throw new WatchlistFailed(); }
   }
-  async setSeen(identity: MovieIdentity, seen: boolean, signal: AbortSignal): Promise<void> {
+  async setSeen(target: WatchlistTarget, seen: boolean, signal: AbortSignal): Promise<void> {
     try {
-      const body = zSaveMovieRequest.parse({ provider: identity.provider, provider_id: identity.providerId, seen });
+      const body = saveBody(target, seen);
       await this.transport(signal, { method: 'PATCH', headers: json, body: JSON.stringify(body) }, requireNoContent);
     } catch { throw new WatchlistFailed(); }
   }

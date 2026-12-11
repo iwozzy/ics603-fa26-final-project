@@ -111,3 +111,34 @@ test.each(['remove', 'setSeen'] as const)('%s ensures the session first and hono
   await expect(call(new HttpWatchlistRepository(never, failing), signal())).rejects.toBeInstanceOf(WatchlistFailed);
   expect(never).not.toHaveBeenCalled();
 });
+
+test('sends {id, seen} for a stored movie on POST, PATCH and {id} on DELETE', async () => {
+  const fetcher = jest.fn(async (_url: RequestInfo | URL, init?: RequestInit) => init?.method === 'POST' ? response() : empty(204));
+  const repository = new HttpWatchlistRepository(fetcher, new FakeSessions());
+  await repository.save({ id: 550 }, true, signal());
+  await repository.setSeen({ id: 550 }, false, signal());
+  await repository.remove({ id: 550 }, signal());
+  expect(fetcher.mock.calls.map(([, init]) => [init!.method, init!.body])).toEqual([
+    ['POST', '{"id":550,"seen":true}'],
+    ['PATCH', '{"id":550,"seen":false}'],
+    ['DELETE', '{"id":550}'],
+  ]);
+});
+
+test('keeps the TMDB body for a TMDB target, even one that also has an id', async () => {
+  const fetcher = jest.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => empty(204));
+  const repository = new HttpWatchlistRepository(fetcher, new FakeSessions());
+  const entry = { id: 550, provider: 'tmdb' as const, providerId: 5, title: 'About Time', releaseDate: null, posterImageUrl: null, overview: null, seen: true };
+  await repository.remove(entry, signal());
+  await repository.setSeen(entry, false, signal());
+  expect(fetcher.mock.calls.map(([, init]) => init!.body)).toEqual(['{"provider":"tmdb","provider_id":5}', '{"provider":"tmdb","provider_id":5,"seen":false}']);
+});
+
+test.each([0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1])('rejects invalid stored movie id %s before dispatch', async id => {
+  const fetcher = jest.fn();
+  const repository = new HttpWatchlistRepository(fetcher, new FakeSessions());
+  await expect(repository.save({ id }, false, signal())).rejects.toBeInstanceOf(WatchlistFailed);
+  await expect(repository.remove({ id }, signal())).rejects.toBeInstanceOf(WatchlistFailed);
+  await expect(repository.setSeen({ id }, true, signal())).rejects.toBeInstanceOf(WatchlistFailed);
+  expect(fetcher).not.toHaveBeenCalled();
+});

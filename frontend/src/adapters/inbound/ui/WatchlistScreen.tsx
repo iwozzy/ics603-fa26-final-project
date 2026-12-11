@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { movieKey, type WatchlistMovie } from '../../../domain/watchlist';
+import { watchlistRowKey, type WatchlistMovie } from '../../../domain/watchlist';
 import { MovieSearchRow } from './MovieSearchRow';
 import { RevealActionList } from './RevealActionList';
 import type { RevealAction } from './RevealActionRow';
@@ -19,7 +19,7 @@ export default function WatchlistScreen() {
   ];
   return <ScrollView style={styles.background} contentContainerStyle={styles.page}><View style={styles.list}>
     <RevealActionList selectionMode="membership" items={state.movies} resultSetKey={state.confirmed ? 'watchlist' : 'unknown'}
-      rowIdFor={movie => movieKey(movie)} testIdFor={movie => 'watchlist-movie-' + movieKey(movie)} actionsFor={actionsFor}
+      rowIdFor={movie => watchlistRowKey(movie)} testIdFor={movie => 'watchlist-movie-' + watchlistRowKey(movie)} actionsFor={actionsFor}
       renderContent={(movie, group) => <MovieSearchRow movie={movie} actionGroup={group} />}
       // Only Remove takes the row away; the seen toggle keeps focus where it is.
       restoreFocusAfter={(_movie, action) => action.label === REMOVE} />
