@@ -1,6 +1,6 @@
 import { getPaletteSync } from 'colorthief';
 
-export { posterGradient } from './poster-palette';
+export { posterGradient } from './strip-style';
 
 /**
  * Samples the poster the timeline row already loaded; nothing is fetched again.

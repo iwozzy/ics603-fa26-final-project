@@ -1,7 +1,7 @@
 import { useTheme } from './theme';
-import { STRIP_HEIGHT } from './ThemedStrip';
+import { STRIP_HEIGHT } from './strip-style';
 
-export { STRIP_HEIGHT } from './ThemedStrip';
+export { STRIP_HEIGHT };
 
 export function ThemedStrip({ gradient }: { gradient: string | null }) {
   const colors = useTheme();

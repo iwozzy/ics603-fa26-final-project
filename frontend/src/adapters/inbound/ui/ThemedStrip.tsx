@@ -1,7 +1,8 @@
 import { View } from 'react-native';
+import { STRIP_HEIGHT } from './strip-style';
 import { useTheme } from './theme';
 
-export const STRIP_HEIGHT = 8;
+export { STRIP_HEIGHT };
 
 /** Native never samples posters, so the strip is always the neutral surface colour. */
 export function ThemedStrip(_props: { gradient: string | null }) {
