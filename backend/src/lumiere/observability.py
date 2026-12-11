@@ -59,7 +59,7 @@ from lumiere.domain.movie_search import SearchMoviesResult
 from lumiere.domain.people import SearchPeopleResult
 from lumiere.domain.profile import ProfileSnapshot
 from lumiere.domain.timeline import TimelinePage, TimelineRequest
-from lumiere.domain.watchlist import MovieIdentity, WatchlistSnapshot
+from lumiere.domain.watchlist import WatchlistSnapshot, WatchlistTarget
 
 _enabled = False
 _ALLOWED = {
@@ -563,11 +563,11 @@ class ObservedSaveMovie:
         self.inner = inner
 
     async def execute(
-        self, identity: MovieIdentity, seen: bool, context: GuestContext
+        self, target: WatchlistTarget, seen: bool, context: GuestContext
     ) -> WatchlistSnapshot:
         with safe_span("watchlist.save") as attributes:
             try:
-                return await self.inner.execute(identity, seen, context)
+                return await self.inner.execute(target, seen, context)
             except (WatchlistFailed, SearchFailed) as error:
                 attributes["failure_category"] = (
                     error.category if error.category in _CATEGORIES else "internal"
@@ -582,10 +582,10 @@ class ObservedRemoveMovie:
     def __init__(self, inner: RemoveMoviePort) -> None:
         self.inner = inner
 
-    async def execute(self, identity: MovieIdentity, context: GuestContext) -> None:
+    async def execute(self, target: WatchlistTarget, context: GuestContext) -> None:
         with safe_span("watchlist.remove") as attributes:
             try:
-                await self.inner.execute(identity, context)
+                await self.inner.execute(target, context)
             except (WatchlistFailed, SearchFailed) as error:
                 attributes["failure_category"] = (
                     error.category if error.category in _CATEGORIES else "internal"
@@ -601,11 +601,11 @@ class ObservedSetMovieSeen:
         self.inner = inner
 
     async def execute(
-        self, identity: MovieIdentity, seen: bool, context: GuestContext
+        self, target: WatchlistTarget, seen: bool, context: GuestContext
     ) -> None:
         with safe_span("watchlist.set_seen") as attributes:
             try:
-                await self.inner.execute(identity, seen, context)
+                await self.inner.execute(target, seen, context)
             except (WatchlistFailed, SearchFailed) as error:
                 attributes["failure_category"] = (
                     error.category if error.category in _CATEGORIES else "internal"

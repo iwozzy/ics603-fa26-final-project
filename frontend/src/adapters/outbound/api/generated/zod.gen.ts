@@ -105,11 +105,26 @@ export const zPersonResponse = z.object({
 });
 
 /**
+ * RemoveMovieByIdRequest
+ */
+export const zRemoveMovieByIdRequest = z.object({
+    id: z.int().gte(1).lte(9007199254740991)
+});
+
+/**
  * RemoveMovieRequest
  */
 export const zRemoveMovieRequest = z.object({
     provider: zCatalogProvider,
     provider_id: z.int().gt(0).lte(9007199254740991)
+});
+
+/**
+ * SaveMovieByIdRequest
+ */
+export const zSaveMovieByIdRequest = z.object({
+    id: z.int().gte(1).lte(9007199254740991),
+    seen: z.boolean()
 });
 
 /**

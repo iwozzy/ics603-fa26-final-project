@@ -242,6 +242,16 @@ export type ProfileResponse = {
 };
 
 /**
+ * RemoveMovieByIdRequest
+ */
+export type RemoveMovieByIdRequest = {
+    /**
+     * Id
+     */
+    id: number;
+};
+
+/**
  * RemoveMovieRequest
  */
 export type RemoveMovieRequest = {
@@ -250,6 +260,20 @@ export type RemoveMovieRequest = {
      * Provider Id
      */
     provider_id: number;
+};
+
+/**
+ * SaveMovieByIdRequest
+ */
+export type SaveMovieByIdRequest = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Seen
+     */
+    seen: boolean;
 };
 
 /**
@@ -682,7 +706,10 @@ export type ListTimelineResponses = {
 export type ListTimelineResponse = ListTimelineResponses[keyof ListTimelineResponses];
 
 export type RemoveMovieData = {
-    body: RemoveMovieRequest;
+    /**
+     * Body
+     */
+    body: RemoveMovieRequest | RemoveMovieByIdRequest;
     path?: never;
     query?: never;
     url: '/api/v1/watchlist';
@@ -705,7 +732,10 @@ export type RemoveMovieResponses = {
 export type RemoveMovieResponse = RemoveMovieResponses[keyof RemoveMovieResponses];
 
 export type SetMovieSeenData = {
-    body: SaveMovieRequest;
+    /**
+     * Body
+     */
+    body: SaveMovieRequest | SaveMovieByIdRequest;
     path?: never;
     query?: never;
     url: '/api/v1/watchlist';
@@ -728,7 +758,10 @@ export type SetMovieSeenResponses = {
 export type SetMovieSeenResponse = SetMovieSeenResponses[keyof SetMovieSeenResponses];
 
 export type SaveMovieData = {
-    body: SaveMovieRequest;
+    /**
+     * Body
+     */
+    body: SaveMovieRequest | SaveMovieByIdRequest;
     path?: never;
     query?: never;
     url: '/api/v1/watchlist';

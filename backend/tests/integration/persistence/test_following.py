@@ -542,8 +542,6 @@ async def test_list_people_returns_people_ids(following_uows: Factory) -> None:
                         PersonRow.tmdb_id.in_((2, 3))
                     )
                 )
-            )
-            .tuples()
-            .all()
+            ).all()
         )
     assert [(p.provider_id, p.id) for p in listed] == [(3, ids[3]), (2, ids[2])]

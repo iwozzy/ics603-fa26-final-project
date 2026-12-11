@@ -200,9 +200,9 @@ def test_openapi_watchlist_and_profile_contracts(api: Api) -> None:
 def test_openapi_watchlist_mutation_contracts(api: Api) -> None:
     document = create_app(api.services).openapi()
     path = document["paths"]["/api/v1/watchlist"]
-    for method, operation_id, request in (
-        ("delete", "removeMovie", "RemoveMovieRequest"),
-        ("patch", "setMovieSeen", "SaveMovieRequest"),
+    for method, operation_id, requests in (
+        ("delete", "removeMovie", {"RemoveMovieRequest", "RemoveMovieByIdRequest"}),
+        ("patch", "setMovieSeen", {"SaveMovieRequest", "SaveMovieByIdRequest"}),
     ):
         op = path[method]
         assert op["operationId"] == operation_id
@@ -210,13 +210,27 @@ def test_openapi_watchlist_mutation_contracts(api: Api) -> None:
         assert "content" not in op["responses"]["204"]
         assert "content" not in op["responses"]["500"]
         assert op["requestBody"]["required"] is True
-        assert op["requestBody"]["content"]["application/json"]["schema"][
-            "$ref"
-        ].endswith("/" + request)
-    remove = document["components"]["schemas"]["RemoveMovieRequest"]
+        schema = op["requestBody"]["content"]["application/json"]["schema"]
+        assert {ref["$ref"].rsplit("/", 1)[1] for ref in schema["anyOf"]} == requests
+    save = path["post"]["requestBody"]["content"]["application/json"]["schema"]
+    assert {ref["$ref"].rsplit("/", 1)[1] for ref in save["anyOf"]} == {
+        "SaveMovieRequest",
+        "SaveMovieByIdRequest",
+    }
+    schemas = document["components"]["schemas"]
+    remove = schemas["RemoveMovieRequest"]
     assert set(remove["required"]) == {"provider", "provider_id"}
     assert set(remove["properties"]) == {"provider", "provider_id"}
     assert remove["additionalProperties"] is False
+    for name, fields in (
+        ("RemoveMovieByIdRequest", {"id"}),
+        ("SaveMovieByIdRequest", {"id", "seen"}),
+    ):
+        by_id = schemas[name]
+        assert set(by_id["required"]) == set(by_id["properties"]) == fields
+        assert by_id["additionalProperties"] is False
+        assert by_id["properties"]["id"]["minimum"] == 1
+        assert by_id["properties"]["id"]["maximum"] == 9007199254740991
 
 
 def test_watchlist_movies_keep_strict_catalog_identity(api: Api) -> None:

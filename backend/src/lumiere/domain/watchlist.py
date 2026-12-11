@@ -11,6 +11,16 @@ class MovieIdentity:
 
 
 @dataclass(frozen=True)
+class StoredMovie:
+    """A movie addressed by its application id (movies.id)."""
+
+    id: int
+
+
+type WatchlistTarget = MovieIdentity | StoredMovie
+
+
+@dataclass(frozen=True)
 class WatchlistMovie:
     provider: CatalogProvider
     provider_id: int

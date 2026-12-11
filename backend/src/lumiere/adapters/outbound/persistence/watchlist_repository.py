@@ -1,17 +1,28 @@
 from uuid import UUID
 
-from sqlalchemy import delete, literal, select, update
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    Uuid,
+    bindparam,
+    delete,
+    literal,
+    select,
+    text,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumiere.adapters.outbound.clients.tmdb_movies.mapper import poster_image_url
+from lumiere.adapters.outbound.persistence.eligibility import TIMELINE_ELIGIBLE
 from lumiere.adapters.outbound.persistence.models import (
     GuestProfileRow,
     MovieRow,
     WatchlistRow,
 )
 from lumiere.domain.people import CatalogProvider
-from lumiere.domain.watchlist import MovieIdentity, WatchlistMovie
+from lumiere.domain.watchlist import StoredMovie, WatchlistMovie, WatchlistTarget
 
 
 class PostgresWatchlistRepository:
@@ -28,12 +39,21 @@ class PostgresWatchlistRepository:
             is not None
         )
 
-    async def add(self, profile_id: UUID, identity: MovieIdentity, seen: bool) -> bool:
-        movie = (
-            select(MovieRow.id)
-            .where(MovieRow.tmdb_id == identity.provider_id)
-            .cte("movie")
-        )
+    def _candidate(self, profile_id: UUID, target: WatchlistTarget) -> Select[int]:
+        if isinstance(target, StoredMovie):
+            # By id, a movie must already be on this guest's timeline: without
+            # this guard a save, read, remove loop over sequential ids would
+            # expose the stored catalogue.
+            return select(MovieRow.id).where(
+                MovieRow.id == target.id,
+                text(TIMELINE_ELIGIBLE).bindparams(
+                    bindparam("profile_id", profile_id, type_=Uuid)
+                ),
+            )
+        return select(MovieRow.id).where(MovieRow.tmdb_id == target.provider_id)
+
+    async def add(self, profile_id: UUID, target: WatchlistTarget, seen: bool) -> bool:
+        movie = self._candidate(profile_id, target).cte("movie")
         statement = insert(WatchlistRow).from_select(
             ["profile_id", "movie_id", "seen"],
             select(literal(profile_id), movie.c.id, literal(seen)),
@@ -48,28 +68,35 @@ class PostgresWatchlistRepository:
             await self.session.scalar(select(movie.c.id).add_cte(upserted)) is not None
         )
 
-    async def remove(self, profile_id: UUID, identity: MovieIdentity) -> None:
+    @staticmethod
+    def _owned(
+        profile_id: UUID, target: WatchlistTarget
+    ) -> tuple[ColumnElement[bool], ...]:
+        if isinstance(target, StoredMovie):
+            return (
+                WatchlistRow.profile_id == profile_id,
+                WatchlistRow.movie_id == target.id,
+            )
+        return (
+            WatchlistRow.profile_id == profile_id,
+            WatchlistRow.movie_id == MovieRow.id,
+            MovieRow.tmdb_id == target.provider_id,
+        )
+
+    async def remove(self, profile_id: UUID, target: WatchlistTarget) -> None:
         await self.session.execute(
             delete(WatchlistRow)
-            .where(
-                WatchlistRow.profile_id == profile_id,
-                WatchlistRow.movie_id == MovieRow.id,
-                MovieRow.tmdb_id == identity.provider_id,
-            )
+            .where(*self._owned(profile_id, target))
             .execution_options(synchronize_session=False)
         )
 
     async def set_seen(
-        self, profile_id: UUID, identity: MovieIdentity, seen: bool
+        self, profile_id: UUID, target: WatchlistTarget, seen: bool
     ) -> None:
         # UPDATE only: never inserts, and saved_at is left untouched.
         await self.session.execute(
             update(WatchlistRow)
-            .where(
-                WatchlistRow.profile_id == profile_id,
-                WatchlistRow.movie_id == MovieRow.id,
-                MovieRow.tmdb_id == identity.provider_id,
-            )
+            .where(*self._owned(profile_id, target))
             .values(seen=seen)
             .execution_options(synchronize_session=False)
         )

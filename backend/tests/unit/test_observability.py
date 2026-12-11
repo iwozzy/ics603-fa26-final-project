@@ -562,6 +562,7 @@ async def test_watchlist_and_profile_spans_sanitize_identity_and_errors(
         MovieIdentity,
         WatchlistMovie,
         WatchlistSnapshot,
+        WatchlistTarget,
     )
 
     exporter = InMemorySpanExporter()
@@ -576,17 +577,17 @@ async def test_watchlist_and_profile_spans_sanitize_identity_and_errors(
 
     class Save:
         async def execute(
-            self, identity: MovieIdentity, seen: bool, context: GuestContext
+            self, target: WatchlistTarget, seen: bool, context: GuestContext
         ) -> WatchlistSnapshot:
             raise WatchlistFailed(category)
 
     class Remove:
-        async def execute(self, identity: MovieIdentity, context: GuestContext) -> None:
+        async def execute(self, target: WatchlistTarget, context: GuestContext) -> None:
             raise WatchlistFailed(category)
 
     class SetSeen:
         async def execute(
-            self, identity: MovieIdentity, seen: bool, context: GuestContext
+            self, target: WatchlistTarget, seen: bool, context: GuestContext
         ) -> None:
             raise TimeoutError()
 

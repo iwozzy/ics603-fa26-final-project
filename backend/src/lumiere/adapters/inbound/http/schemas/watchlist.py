@@ -21,6 +21,17 @@ class SaveMovieRequest(BaseModel):
     seen: Annotated[bool, Field(strict=True)]
 
 
+class RemoveMovieByIdRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    id: Annotated[int, Field(strict=True, ge=1, le=MAX_MOVIE_ID)]
+
+
+class SaveMovieByIdRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    id: Annotated[int, Field(strict=True, ge=1, le=MAX_MOVIE_ID)]
+    seen: Annotated[bool, Field(strict=True)]
+
+
 class WatchlistMovieResponse(BaseModel):
     # Not derived from MovieSearchCandidateResponse: saved movies always carry
     # catalog identity, while pasted-note search rows may lack it.

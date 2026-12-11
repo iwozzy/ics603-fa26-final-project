@@ -489,6 +489,22 @@
         "title": "ProfileResponse",
         "type": "object"
       },
+      "RemoveMovieByIdRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maximum": 9007199254740991.0,
+            "minimum": 1.0,
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "RemoveMovieByIdRequest",
+        "type": "object"
+      },
       "RemoveMovieRequest": {
         "additionalProperties": false,
         "properties": {
@@ -507,6 +523,27 @@
           "provider_id"
         ],
         "title": "RemoveMovieRequest",
+        "type": "object"
+      },
+      "SaveMovieByIdRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maximum": 9007199254740991.0,
+            "minimum": 1.0,
+            "title": "Id",
+            "type": "integer"
+          },
+          "seen": {
+            "title": "Seen",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "seen"
+        ],
+        "title": "SaveMovieByIdRequest",
         "type": "object"
       },
       "SaveMovieRequest": {
@@ -1214,7 +1251,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RemoveMovieRequest"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RemoveMovieRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RemoveMovieByIdRequest"
+                  }
+                ],
+                "title": "Body"
               }
             }
           },
@@ -1236,7 +1281,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SaveMovieRequest"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SaveMovieRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SaveMovieByIdRequest"
+                  }
+                ],
+                "title": "Body"
               }
             }
           },
@@ -1258,7 +1311,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SaveMovieRequest"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SaveMovieRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SaveMovieByIdRequest"
+                  }
+                ],
+                "title": "Body"
               }
             }
           },
