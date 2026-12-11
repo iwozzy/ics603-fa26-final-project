@@ -181,6 +181,7 @@ def test_openapi_watchlist_and_profile_contracts(api: Api) -> None:
         watchlist["properties"]["movies"]["items"]["$ref"].rsplit("/", 1)[1]
     ]
     assert set(movie["properties"]) == {
+        "id",
         "provider",
         "provider_id",
         "title",

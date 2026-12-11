@@ -56,6 +56,7 @@ async def test_populated_profile_returns_both_lists(api: Api) -> None:
             "limit": 3,
             "people": [
                 {
+                    "id": 4139,
                     "provider": "tmdb",
                     "provider_id": 4139,
                     "name": "Tom",
@@ -69,6 +70,7 @@ async def test_populated_profile_returns_both_lists(api: Api) -> None:
             "limit": 10,
             "movies": [
                 {
+                    "id": 1,
                     "provider": "tmdb",
                     "provider_id": 1,
                     "title": "Movie 1",
@@ -80,6 +82,26 @@ async def test_populated_profile_returns_both_lists(api: Api) -> None:
             ],
         },
     }
+
+
+async def test_profile_carries_application_ids(api: Api) -> None:
+    await bootstrap(api)
+    api.following.people[17] = sample_person(9001, name="Brad")
+    api.watchlist.movies[550] = sample_movie(7001)
+    assert (
+        await api.client.post(
+            "/api/v1/following", json={"provider": "tmdb", "provider_id": 9001}
+        )
+    ).status_code == 200
+    assert (
+        await api.client.post(
+            "/api/v1/watchlist",
+            json={"provider": "tmdb", "provider_id": 7001, "seen": False},
+        )
+    ).status_code == 200
+    body = (await api.client.get("/api/v1/profile")).json()
+    assert body["following"]["people"][0]["id"] == 17
+    assert body["watchlist"]["movies"][0]["id"] == 550
 
 
 async def test_storage_failure_is_empty_500(api: Api) -> None:

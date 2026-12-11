@@ -23,6 +23,27 @@ export const zFollowPersonRequest = z.object({
 });
 
 /**
+ * FollowedPersonResponse
+ */
+export const zFollowedPersonResponse = z.object({
+    id: z.int().gt(0).lte(9007199254740991),
+    known_for: z.array(z.string().min(1).regex(/\S/)).max(3),
+    known_for_department: z.string().nullable(),
+    name: z.string().min(1).regex(/\S/),
+    profile_image_url: z.string().nullable(),
+    provider: zCatalogProvider,
+    provider_id: z.int().gt(0).lte(9007199254740991)
+});
+
+/**
+ * FollowingResponse
+ */
+export const zFollowingResponse = z.object({
+    limit: z.literal(3),
+    people: z.array(zFollowedPersonResponse).max(3)
+});
+
+/**
  * MovieSearchCandidateResponse
  */
 export const zMovieSearchCandidateResponse = z.object({
@@ -55,14 +76,6 @@ export const zPersonResponse = z.object({
     profile_image_url: z.string().nullable(),
     provider: zCatalogProvider,
     provider_id: z.int().gt(0).lte(9007199254740991)
-});
-
-/**
- * FollowingResponse
- */
-export const zFollowingResponse = z.object({
-    limit: z.literal(3),
-    people: z.array(zPersonResponse).max(3)
 });
 
 /**
@@ -134,6 +147,7 @@ export const zHttpValidationError = z.object({
  * WatchlistMovieResponse
  */
 export const zWatchlistMovieResponse = z.object({
+    id: z.int().gte(1).lte(9007199254740991),
     overview: z.string().nullable(),
     poster_image_url: z.string().nullable(),
     provider: zCatalogProvider,

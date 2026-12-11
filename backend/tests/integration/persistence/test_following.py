@@ -526,3 +526,24 @@ async def test_waiting_unfollow_cancel_releases_resources(
             await asyncio.wait_for(task, 0.5)
     assert len((await ListFollowing(following_uows).execute(context)).people) == 1
     await UnfollowPerson(following_uows).execute(identity(1), context)
+
+
+async def test_list_people_returns_people_ids(following_uows: Factory) -> None:
+    context = await seed(following_uows)
+    follow = FollowPerson(following_uows, RecordingFilmographyQueue())
+    await follow.execute(identity(2), context)
+    await follow.execute(identity(3), context)
+    async with following_uows() as uow:
+        listed = await uow.follows.list_people(context.profile_id)
+        ids = dict(
+            (
+                await uow.session.execute(
+                    select(PersonRow.tmdb_id, PersonRow.id).where(
+                        PersonRow.tmdb_id.in_((2, 3))
+                    )
+                )
+            )
+            .tuples()
+            .all()
+        )
+    assert [(p.provider_id, p.id) for p in listed] == [(3, ids[3]), (2, ids[2])]

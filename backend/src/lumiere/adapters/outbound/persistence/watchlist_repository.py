@@ -94,6 +94,7 @@ class PostgresWatchlistRepository:
                 poster_image_url=poster_image_url(row.tmdb_poster_path),
                 overview=row.overview,
                 seen=seen,
+                id=row.id,
             )
             for row, seen in rows.tuples()
         )

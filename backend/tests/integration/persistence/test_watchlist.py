@@ -5,7 +5,11 @@ from uuid import uuid4
 
 from sqlalchemy import select, text
 
-from lumiere.adapters.outbound.persistence.models import GuestProfileRow, WatchlistRow
+from lumiere.adapters.outbound.persistence.models import (
+    GuestProfileRow,
+    MovieRow,
+    WatchlistRow,
+)
 from lumiere.adapters.outbound.persistence.movies_repository import (
     PostgresMoviesRepository,
 )
@@ -121,9 +125,17 @@ async def test_list_maps_fields(watchlist_uows: Factory) -> None:
     save = SaveMovie(watchlist_uows)
     await save.execute(identity(1), False, context)
     result = await save.execute(identity(2), True, context)
+    async with watchlist_uows() as uow:
+        ids = dict(
+            (await uow.session.execute(select(MovieRow.tmdb_id, MovieRow.id)))
+            .tuples()
+            .all()
+        )
     assert result == WatchlistSnapshot(
         (
-            WatchlistMovie(CatalogProvider.TMDB, 2, "Undated", None, None, None, True),
+            WatchlistMovie(
+                CatalogProvider.TMDB, 2, "Undated", None, None, None, True, ids[2]
+            ),
             WatchlistMovie(
                 CatalogProvider.TMDB,
                 1,
@@ -132,6 +144,7 @@ async def test_list_maps_fields(watchlist_uows: Factory) -> None:
                 "https://image.tmdb.org/t/p/w92/p.jpg",
                 "About it",
                 False,
+                ids[1],
             ),
         ),
         10,
@@ -301,3 +314,15 @@ async def test_profile_uow_is_repeatable_read_read_only(
         assert await uow.session.scalar(text("SHOW transaction_read_only")) == "on"
         assert await uow.follows.list_people(uuid4()) == ()
         assert await uow.watchlist.list_movies(uuid4()) == ()
+
+
+async def test_list_movies_returns_movie_ids(watchlist_uows: Factory) -> None:
+    context = await seed(watchlist_uows, count=3)
+    save = SaveMovie(watchlist_uows)
+    await save.execute(identity(2), False, context)
+    async with watchlist_uows() as uow:
+        listed = await uow.watchlist.list_movies(context.profile_id)
+        movie_id = await uow.session.scalar(
+            select(MovieRow.id).where(MovieRow.tmdb_id == 2)
+        )
+    assert [(m.provider_id, m.id) for m in listed] == [(2, movie_id)]

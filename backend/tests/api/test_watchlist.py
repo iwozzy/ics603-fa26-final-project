@@ -6,6 +6,7 @@ from tests.api.conftest import Api
 from tests.fakes.watchlist import sample_movie
 
 ABOUT_TIME = {
+    "id": 1,
     "provider": "tmdb",
     "provider_id": 1,
     "title": "Movie 1",

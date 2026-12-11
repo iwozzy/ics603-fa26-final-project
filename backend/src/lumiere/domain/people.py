@@ -19,6 +19,7 @@ class PersonSummary:
     profile_image_url: str | None
     known_for: tuple[str, ...]
     provider_profile_path: str | None = None
+    id: int | None = None
 
 
 @dataclass(frozen=True)

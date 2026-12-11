@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import TracebackType
 from typing import Self
@@ -99,4 +100,6 @@ class MemoryFollowingTransaction:
             ),
             reverse=True,
         )
-        return tuple(self.store.people[person_id] for _, person_id in rows)
+        return tuple(
+            replace(self.store.people[person_id], id=person_id) for _, person_id in rows
+        )

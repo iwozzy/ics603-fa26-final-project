@@ -46,7 +46,14 @@ async def test_add_saves_unseen_and_returns_snapshot(
     assert result == WatchlistSnapshot(
         movies=(
             WatchlistMovie(
-                CatalogProvider.TMDB, 1, "Movie 1", date(2013, 1, 1), None, None, False
+                CatalogProvider.TMDB,
+                1,
+                "Movie 1",
+                date(2013, 1, 1),
+                None,
+                None,
+                False,
+                1,
             ),
         ),
         limit=10,

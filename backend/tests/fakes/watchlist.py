@@ -18,6 +18,7 @@ def sample_movie(provider_id: int) -> WatchlistMovie:
         None,
         None,
         False,
+        provider_id,
     )
 
 
@@ -135,5 +136,6 @@ class MemoryWatchlistTransaction:
             reverse=True,
         )
         return tuple(
-            replace(self.store.movies[movie_id], seen=seen) for movie_id, seen in owned
+            replace(self.store.movies[movie_id], seen=seen, id=movie_id)
+            for movie_id, seen in owned
         )

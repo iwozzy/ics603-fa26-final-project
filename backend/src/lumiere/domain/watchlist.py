@@ -19,6 +19,7 @@ class WatchlistMovie:
     poster_image_url: str | None
     overview: str | None
     seen: bool
+    id: int
 
 
 @dataclass(frozen=True)

@@ -31,6 +31,37 @@ export type FollowPersonRequest = {
 };
 
 /**
+ * FollowedPersonResponse
+ */
+export type FollowedPersonResponse = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Known For
+     */
+    known_for: Array<string>;
+    /**
+     * Known For Department
+     */
+    known_for_department: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Profile Image Url
+     */
+    profile_image_url: string | null;
+    provider: CatalogProvider;
+    /**
+     * Provider Id
+     */
+    provider_id: number;
+};
+
+/**
  * FollowingResponse
  */
 export type FollowingResponse = {
@@ -41,7 +72,7 @@ export type FollowingResponse = {
     /**
      * People
      */
-    people: Array<PersonResponse>;
+    people: Array<FollowedPersonResponse>;
 };
 
 /**
@@ -260,6 +291,10 @@ export type ValidationError = {
  * WatchlistMovieResponse
  */
 export type WatchlistMovieResponse = {
+    /**
+     * Id
+     */
+    id: number;
     /**
      * Overview
      */

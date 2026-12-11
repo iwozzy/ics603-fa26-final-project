@@ -602,6 +602,7 @@ async def test_watchlist_and_profile_spans_sanitize_identity_and_errors(
                 None,
                 "SENTINEL_OVERVIEW",
                 True,
+                1,
             )
             return ProfileSnapshot(
                 FollowingSnapshot((), 3), WatchlistSnapshot((movie,), 10)

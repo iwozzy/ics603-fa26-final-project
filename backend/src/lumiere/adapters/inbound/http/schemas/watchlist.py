@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lumiere.adapters.inbound.http.schemas.movies import Nonblank
 from lumiere.domain.people import MAX_PROVIDER_ID, CatalogProvider
+from lumiere.domain.timeline import MAX_MOVIE_ID
 
 
 class RemoveMovieRequest(BaseModel):
@@ -24,6 +25,7 @@ class WatchlistMovieResponse(BaseModel):
     # Not derived from MovieSearchCandidateResponse: saved movies always carry
     # catalog identity, while pasted-note search rows may lack it.
     model_config = ConfigDict(from_attributes=True, hide_input_in_errors=True)
+    id: Annotated[int, Field(strict=True, ge=1, le=MAX_MOVIE_ID)]
     provider: CatalogProvider
     provider_id: Annotated[int, Field(strict=True, gt=0, le=MAX_PROVIDER_ID)]
     title: Nonblank
