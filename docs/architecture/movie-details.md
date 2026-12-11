@@ -33,7 +33,7 @@ flowchart TD
 
 **Opening and dismissing.** `TimelineList` wraps each row in a `Pressable` (`accessibilityRole="button"`, labelled with the title), so click, tap, Enter and Space all open it. It also collects each row's poster element through `posterRef`. `TimelineScreen` stores the open movie, its poster element and the guest generation. The modal renders only while that generation is still current, so a guest change closes it. It is a transparent React Native `Modal` with `animationType="fade"`. A full-window backdrop `Pressable` ("Close movie details") dismisses it, and so does `onRequestClose` (Escape on web, back on Android). On web, react-native-web traps focus inside the modal and returns it to the row on close. It handles Escape only once the 300 ms fade-in has finished, so an Escape pressed during the fade-in does nothing. No action inside the modal dismisses it.
 
-**Layout.** The card is a fixed `min(480, width − 32)` × `min(640, height − 64)`, centred, with 16 px rounded corners clipping its contents. From top to bottom: the 24 px strip, a compact `TabBar`, a `ScrollView` list (the only part that scrolls), and the action row.
+**Layout.** The card is a fixed `min(480, width − 32)` × `min(508, height − 64)`, centred, with 16 px rounded corners clipping its contents. From top to bottom: the 24 px strip, a compact `TabBar`, a `ScrollView` list (the only part that scrolls), and the action row, with no divider above it. The 508 px height is derived in `MovieDetailsModal.tsx` so that the list holds four people before it scrolls (`VISIBLE_PEOPLE`, `CREDIT_ROW_HEIGHT`).
 
 **Loading.** `useMovieDetails(movieId)` fetches `GET /movies/{id}?include=credits` through the `GetMovieDetails` use case and `HttpMovieDetailsRepository`. It aborts on close, on a change of movie, and on unmount, and returns details only when they belong to the current movie. Repeat opens rely on the browser cache. While loading, after a failure, and on an empty tab the list is blank: no spinner, no message, no retry.
 
@@ -43,7 +43,7 @@ flowchart TD
 - `castPeople`: cast credits in server (billing) order.
 - `crewPeople`: crew credits in server order.
 
-Each tab shows one row per person, with that person's roles joined by " · " (`CreditRow`, `PersonAvatar` at 48 px). In FOLLOWING, a person's cast characters come before their crew jobs. A null role is skipped.
+Each tab shows one row per person, with that person's roles joined by " · " (`CreditRow`, `PersonAvatar` at 64 px). In FOLLOWING, a person's cast characters come before their crew jobs. A null role is skipped.
 
 **Actions.** `actionsVisible` hides the action row on a watchlist-only movie: one on the watchlist with no credit from a followed person.
 

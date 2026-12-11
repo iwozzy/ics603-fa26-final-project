@@ -192,6 +192,15 @@ it('has a fixed size from the window and the list as its only scroller', async (
   expect(typeof after.height).toBe('number');
 });
 
+it('shows 64 px avatars and no divider above the actions', async () => {
+  const { resolve } = await setup();
+  await resolve();
+  const avatar = panel().getAllByLabelText(/ silhouette$/)[0];
+  expect(StyleSheet.flatten(avatar.props.style)).toMatchObject({ width: 64, height: 64 });
+  const actions = StyleSheet.flatten(button('Add +')!.parent!.props.style);
+  expect(actions.borderTopWidth ?? 0).toBe(0);
+});
+
 it('uses the fallback strip when the poster cannot be sampled', async () => {
   const sample = jest.spyOn(palette, 'samplePosterPalette').mockReturnValue(null);
   const drawn = jest.spyOn(strip, 'ThemedStrip');

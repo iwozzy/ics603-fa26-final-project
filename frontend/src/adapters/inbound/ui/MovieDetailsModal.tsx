@@ -2,13 +2,22 @@ import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { actionsVisible, castPeople, crewPeople, followingPeople } from '../../../domain/movie-details';
 import type { MovieSummary } from '../../../domain/timeline';
-import { CreditRow } from './CreditRow';
+import { CREDIT_ROW_HEIGHT, CreditRow } from './CreditRow';
 import { posterGradient, samplePosterPalette } from './poster-palette';
 import { TabBar } from './TabBar';
+import { STRIP_HEIGHT } from './strip-style';
 import { ThemedStrip } from './ThemedStrip';
 import { useMovieDetails } from './useMovieDetails';
 import { useProfile } from './useProfile';
 import { useThemedStyles, type ThemeColors } from './theme';
+
+const TABS_HEIGHT = 12 + 44; // the tabs' top padding and a 44 px tab
+const LIST_PADDING = 8;
+const ACTIONS_PADDING = 16;
+const ACTIONS_HEIGHT = 2 * ACTIONS_PADDING + 44; // a 44 px button
+const VISIBLE_PEOPLE = 4;
+/** Tall enough for four people before the list scrolls. */
+const CARD_HEIGHT = STRIP_HEIGHT + TABS_HEIGHT + 2 * LIST_PADDING + VISIBLE_PEOPLE * CREDIT_ROW_HEIGHT + ACTIONS_HEIGHT;
 
 type DetailsTab = 'following' | 'cast' | 'crew';
 const TABS = [{ key: 'following', label: 'FOLLOWING' }, { key: 'cast', label: 'CAST' }, { key: 'crew', label: 'CREW' }] as const;
@@ -42,7 +51,7 @@ export function MovieDetailsModal({ movie, poster, onClose }: { movie: MovieSumm
     ? [{ label: 'Added', run: () => remove(target) }, { label: entry.seen ? 'Seen ✔' : 'Seen?', run: () => setSeen(target, !entry.seen) }]
     : [{ label: 'Add +', run: () => save(facts, false) }, { label: 'Seen?', run: () => save(facts, true) }];
 
-  const size = { width: Math.min(480, window.width - 32), height: Math.min(640, window.height - 64) };
+  const size = { width: Math.min(480, window.width - 32), height: Math.min(CARD_HEIGHT, window.height - 64) };
   return <Modal transparent visible animationType="fade" onRequestClose={onClose}>
     <View style={styles.overlay}>
       <Pressable accessibilityLabel="Close movie details" onPress={onClose} style={[StyleSheet.absoluteFill, styles.backdrop]} />
@@ -72,8 +81,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   card: { borderRadius: 16, overflow: 'hidden', backgroundColor: colors.background },
   tabs: { alignItems: 'center', paddingTop: 12, paddingHorizontal: 16, flexShrink: 0 },
   list: { flex: 1 },
-  listContent: { paddingHorizontal: 20, paddingVertical: 8 },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, padding: 16, flexShrink: 0, borderTopWidth: 1, borderTopColor: colors.divider },
+  listContent: { paddingHorizontal: 20, paddingVertical: LIST_PADDING },
+  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, padding: ACTIONS_PADDING, flexShrink: 0 },
   action: { minHeight: 44, justifyContent: 'center', paddingVertical: 9, paddingHorizontal: 14, borderWidth: 2, borderColor: colors.border, borderRadius: 10 },
   actionText: { fontSize: 15, color: colors.body },
 });
