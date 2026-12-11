@@ -519,4 +519,6 @@ test('pressing a row opens the modal for that movie and closing returns to the l
   expect(screen.getByTestId('movie-details')).toBeTruthy();
   await act(() => sessions.createGuest());
   expect(screen.queryByTestId('movie-details')).toBeNull();
+  // Let the search field's mount animation finish before the environment is torn down.
+  await act(() => new Promise(resolve => setTimeout(resolve, 200)));
 });
