@@ -1103,6 +1103,61 @@ def test_embedding_pass_span_records_only_counts_outcome_and_duration(
         telemetry.configure_observability(False)
 
 
+def test_movie_credits_pass_span_records_counts_outcome_and_duration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import lumiere.observability as telemetry
+    from lumiere.application.ports.movie_credits import MovieCreditsPassObservation
+
+    exporter = InMemorySpanExporter()
+    logfire.configure(
+        send_to_logfire=False,
+        console=False,
+        inspect_arguments=False,
+        additional_span_processors=[SimpleSpanProcessor(exporter)],
+    )
+    monkeypatch.setattr(telemetry, "_configure_export", lambda: True)
+    telemetry.configure_observability(True)
+    try:
+        for observation in (
+            MovieCreditsPassObservation("succeeded", 3, 25, 1, 0, 0, 400, 900, 17),
+            MovieCreditsPassObservation("stopped", 1, 9, 0, 1, 1, 90, 200, 30001),
+            MovieCreditsPassObservation("bogus", 0, 0, 0, 0, 0, 0, 0, 4),  # type: ignore[arg-type]
+        ):
+            with telemetry.observe_movie_credits_pass(observation):
+                pass
+        spans = [
+            dict(span.attributes or {})
+            for span in exporter.get_finished_spans()
+            if span.name == "movie_credits.pass"
+        ]
+        ours = [
+            {
+                key: value
+                for key, value in span.items()
+                if not key.startswith(("logfire.", "code."))
+            }
+            for span in spans
+        ]
+        keys = (
+            "batches",
+            "hydrated",
+            "permanent_failures",
+            "temporary_failures",
+            "struck_out",
+            "people",
+            "credits",
+            "duration_ms",
+        )
+        assert ours == [
+            {"outcome": "succeeded", **dict(zip(keys, (3, 25, 1, 0, 0, 400, 900, 17)))},
+            {"outcome": "stopped", **dict(zip(keys, (1, 9, 0, 1, 1, 90, 200, 30001)))},
+            {"outcome": "internal", **dict(zip(keys, (0, 0, 0, 0, 0, 0, 0, 4)))},
+        ]
+    finally:
+        telemetry.configure_observability(False)
+
+
 EMBEDDING_MODEL = "fixture-embedding-model"
 
 

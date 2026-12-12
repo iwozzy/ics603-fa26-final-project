@@ -18,6 +18,7 @@ from lumiere.application.ports.overview_embeddings import (
 from lumiere.application.use_cases.following import FollowPerson
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
 from lumiere.application.use_cases.watchlist import SaveMovie
+from lumiere.application.wakeups import Wakeups
 from lumiere.config import Settings
 from lumiere.domain.access import UsagePolicy
 from lumiere.observability import ObservedFollowPerson, ObservedSaveMovie
@@ -73,10 +74,9 @@ async def test_startup_triggers_one_pass() -> None:
 async def test_hydration_completion_requests_pass() -> None:
     container = bootstrap.build_container(runtime_settings())
     try:
-        assert (
-            container.filmography_hydrator._on_finished
-            == container.embedding_worker.request
-        )
+        on_finished = container.filmography_hydrator._on_finished
+        assert isinstance(on_finished, Wakeups)
+        assert container.embedding_worker.request in on_finished.listeners
     finally:
         await container.close()
 
@@ -96,7 +96,8 @@ async def test_save_movie_commit_requests_pass() -> None:
     try:
         observed = cast(ObservedSaveMovie, container.services.save_movie)
         save = cast(SaveMovie, observed.inner)
-        assert save._on_committed == container.embedding_worker.request
+        assert isinstance(save._on_committed, Wakeups)
+        assert container.embedding_worker.request in save._on_committed.listeners
     finally:
         await container.close()
 

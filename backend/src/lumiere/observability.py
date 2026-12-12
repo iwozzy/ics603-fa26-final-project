@@ -30,6 +30,7 @@ from lumiere.application.ports.following import (
     ListFollowingPort,
     UnfollowPersonPort,
 )
+from lumiere.application.ports.movie_credits import MovieCreditsPassObservation
 from lumiere.application.ports.overview_embeddings import EmbeddingPassObservation
 from lumiere.application.ports.people import PeopleWriteEvent
 from lumiere.application.ports.persistence import WriteEvent, WriteObservation
@@ -88,6 +89,13 @@ _ALLOWED = {
     "outcome",
     "pending",
     "embedded",
+    "batches",
+    "hydrated",
+    "permanent_failures",
+    "temporary_failures",
+    "struck_out",
+    "people",
+    "credits",
 }
 _CATEGORIES = {
     "invalid_query",
@@ -671,6 +679,32 @@ def observe_embedding_pass(observation: EmbeddingPassObservation) -> Iterator[No
                 else "internal",
                 pending=observation.pending,
                 embedded=observation.embedded,
+                duration_ms=observation.duration_ms,
+            )
+
+
+_MOVIE_CREDITS_PASS_OUTCOMES = {"succeeded", "empty", "stopped", "failed", "cancelled"}
+
+
+@contextmanager
+def observe_movie_credits_pass(
+    observation: MovieCreditsPassObservation,
+) -> Iterator[None]:
+    with safe_span("movie_credits.pass") as attributes:
+        try:
+            yield
+        finally:
+            attributes.update(
+                outcome=observation.outcome
+                if observation.outcome in _MOVIE_CREDITS_PASS_OUTCOMES
+                else "internal",
+                batches=observation.batches,
+                hydrated=observation.hydrated,
+                permanent_failures=observation.permanent_failures,
+                temporary_failures=observation.temporary_failures,
+                struck_out=observation.struck_out,
+                people=observation.people,
+                credits=observation.credits,
                 duration_ms=observation.duration_ms,
             )
 

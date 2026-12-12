@@ -7,6 +7,7 @@ import pytest
 
 from lumiere.adapters.inbound.http.deps import HttpServices
 from lumiere.adapters.outbound.persistence.pools import PoolRegistry
+from lumiere.application.movie_credits_worker import MovieCreditsWorker
 from lumiere.application.movies_writer import MoviesWriter
 from lumiere.application.overview_embedding_worker import OverviewEmbeddingWorker
 from lumiere.application.people_writer import PeopleWriter
@@ -32,6 +33,7 @@ from tests.fakes.embeddings import idle_embedding_worker, synthetic_text_embedde
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import controlled_hydrator
+from tests.fakes.movie_credits import idle_movie_credits_worker
 from tests.fakes.movie_details import StubMovieDetails
 from tests.fakes.movie_note import FakeTitleExtractor, synthetic_title_extractor
 from tests.fakes.movie_search import (
@@ -66,6 +68,7 @@ def make_container(
     admission: UsageAdmissionService,
     probe: EngineProbe,
     embedding_worker: OverviewEmbeddingWorker | None = None,
+    movie_credits_worker: MovieCreditsWorker | None = None,
 ) -> AppContainer:
     hydration = controlled_hydrator(admission)
     services = HttpServices(
@@ -108,6 +111,7 @@ def make_container(
         synthetic_title_extractor(),
         synthetic_text_embedder(),
         embedding_worker or idle_embedding_worker(),
+        movie_credits_worker or idle_movie_credits_worker(),
     )
 
 

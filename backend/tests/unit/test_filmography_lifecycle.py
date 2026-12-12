@@ -40,6 +40,7 @@ from tests.fakes.embeddings import idle_embedding_worker, synthetic_text_embedde
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import ControlledFilmography, ControlledHydrationClock
+from tests.fakes.movie_credits import idle_movie_credits_worker
 from tests.fakes.movie_details import StubMovieDetails
 from tests.fakes.movie_note import FakeTitleExtractor, synthetic_title_extractor
 from tests.fakes.movie_search import (
@@ -162,6 +163,7 @@ def runtime(monkeypatch: pytest.MonkeyPatch, *, attempt_timeout: float = 5) -> R
         synthetic_title_extractor(),
         synthetic_text_embedder(),
         idle_embedding_worker(),
+        idle_movie_credits_worker(),
     )
     return Runtime(
         container, clock, store, access, requests, tuple(dispose.values()), following
