@@ -67,7 +67,7 @@ A row's existence means the movie is saved. Downgrade drops only `watchlist`.
 
 The profile lock serializes saves per guest, so concurrent saves never commit an eleventh movie. Re-saving or marking seen an already-saved movie succeeds at the cap, because it does not add a row.
 
-`GetProfile` reads following then watchlist inside one `PostgresProfileUnitOfWork`, which issues `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY` first, so both lists reflect the same snapshot.
+`GetProfile` reads following then watchlist inside one `PostgresProfileUnitOfWork`, which opens its connection with REPEATABLE READ and read-only execution options, sent as part of BEGIN, so both lists reflect the same snapshot.
 
 Movie rows exist only after Movies search's best-effort background writer has stored them ([async persistence](search-movies-async-persistence.md)). Browser-cached search responses write nothing. Saving a movie that is not yet stored is the accepted failure path: an empty `500` and a client rollback.
 
