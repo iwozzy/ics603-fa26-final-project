@@ -16,13 +16,17 @@ describe('pickPosterColors', () => {
       c('#eeeeee', 0.005, 0.9), // under 1%: dropped
     ]))).toEqual(['#bbbbbb', '#222222', '#dddddd']));
 
+  it('drops only one dark colour from the top two: the larger', () =>
+    expect(hexes(pickPosterColors([c('#111111', 0.4, 0.1), c('#222222', 0.3, 0.2), c('#bbbbbb', 0.2), c('#dddddd', 0.1)])))
+      .toEqual(['#222222', '#bbbbbb', '#dddddd']));
+
   it('keeps a colour at exactly 1% area and 26 lightness', () =>
     expect(hexes(pickPosterColors([c('#111111', 0.5, 0.26), c('#222222', 0.3), c('#333333', 0.1), c('#444444', 0.01)])))
       .toEqual(['#111111', '#222222', '#333333', '#444444']));
 
-  it('keeps at most the five largest', () =>
+  it('keeps at most the four largest', () =>
     expect(hexes(pickPosterColors(['#1', '#2', '#3', '#4', '#5', '#6', '#7'].map((hex, i) => c(hex, 0.3 - i * 0.03)))))
-      .toEqual(['#1', '#2', '#3', '#4', '#5']));
+      .toEqual(['#1', '#2', '#3', '#4']));
 
   it('can leave no colours', () =>
     expect(pickPosterColors([c('#1', 0.009), c('#2', 0.008), c('#3', 0.007), c('#4', 0.006)])).toEqual([]));
