@@ -501,3 +501,30 @@ test('programmatic scroll to the top after a search does not page in newer movie
   await act(() => new Promise(resolve => setTimeout(resolve, 200)));
   expect(repository.calls.slice(calls).map(call => call.query)).toEqual([]);
 });
+
+test('rows open the modal on press but keep the default cursor, not a pointing hand', async () => {
+  const { repository } = await renderTimeline();
+  await act(() => repository.calls[0].resolve({ ...page, items: [movie] }));
+  expect(StyleSheet.flatten(screen.getByRole('button', { name: 'A movie' }).props.style)).toMatchObject({ cursor: 'auto' });
+});
+
+test('pressing a row opens the modal for that movie and closing returns to the list', async () => {
+  const { repository, details, sessions } = await renderTimeline();
+  const other = { ...movie, id: 14, title: 'Another movie' };
+  await act(() => repository.calls[0].resolve({ ...page, items: [movie, other] }));
+  expect(screen.queryByTestId('movie-details')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Another movie' }));
+  expect(screen.getByTestId('movie-details').props['aria-label']).toBe('Another movie');
+  expect(details.calls.map(call => call.id)).toEqual([14]);
+  await fireEvent.press(screen.getByLabelText('Close movie details', { includeHiddenElements: true }));
+  expect(screen.queryByTestId('movie-details')).toBeNull();
+  expect(details.calls[0].signal.aborted).toBe(true);
+  expect(screen.getByRole('button', { name: 'A movie' })).toBeTruthy();
+  // A guest change closes an open modal.
+  await fireEvent.press(screen.getByRole('button', { name: 'A movie' }));
+  expect(screen.getByTestId('movie-details')).toBeTruthy();
+  await act(() => sessions.createGuest());
+  expect(screen.queryByTestId('movie-details')).toBeNull();
+  // Let the search field's mount animation finish before the environment is torn down.
+  await act(() => new Promise(resolve => setTimeout(resolve, 200)));
+});

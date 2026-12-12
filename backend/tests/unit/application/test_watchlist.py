@@ -13,7 +13,13 @@ from lumiere.application.use_cases.watchlist import (
 from lumiere.domain.access import GuestContext
 from lumiere.domain.errors import WatchlistFailed
 from lumiere.domain.people import CatalogProvider
-from lumiere.domain.watchlist import MovieIdentity, WatchlistMovie, WatchlistSnapshot
+from lumiere.domain.timeline import MAX_MOVIE_ID
+from lumiere.domain.watchlist import (
+    MovieIdentity,
+    StoredMovie,
+    WatchlistMovie,
+    WatchlistSnapshot,
+)
 from tests.fakes.watchlist import MemoryWatchlist, sample_movie
 
 
@@ -46,7 +52,14 @@ async def test_add_saves_unseen_and_returns_snapshot(
     assert result == WatchlistSnapshot(
         movies=(
             WatchlistMovie(
-                CatalogProvider.TMDB, 1, "Movie 1", date(2013, 1, 1), None, None, False
+                CatalogProvider.TMDB,
+                1,
+                "Movie 1",
+                date(2013, 1, 1),
+                None,
+                None,
+                False,
+                1,
             ),
         ),
         limit=10,
@@ -281,3 +294,50 @@ async def test_on_committed_error_does_not_fail_the_save(
     )
     assert ids(snapshot) == [(1, False)]
     assert store.commits == 1
+
+
+async def test_id_save_runs_on_committed(
+    store: MemoryWatchlist, context: GuestContext
+) -> None:
+    store.eligible.add(3)
+    committed: list[int] = []
+    save = SaveMovie(store, on_committed=lambda: committed.append(store.commits))
+    result = await save.execute(StoredMovie(3), True, context)
+    assert ids(result) == [(3, True)]
+    assert [m.id for m in result.movies] == [3]
+    assert committed == [1]
+
+
+async def test_id_save_off_the_timeline_is_missing_movie(
+    store: MemoryWatchlist, context: GuestContext
+) -> None:
+    committed: list[None] = []
+    save = SaveMovie(store, on_committed=lambda: committed.append(None))
+    with pytest.raises(WatchlistFailed, match="missing_movie"):
+        await save.execute(StoredMovie(3), False, context)
+    assert store.commits == 0 and committed == []
+
+
+async def test_id_remove_and_set_seen_address_the_stored_movie(
+    store: MemoryWatchlist, context: GuestContext
+) -> None:
+    await SaveMovie(store).execute(identity(4), False, context)
+    await SetMovieSeen(store).execute(StoredMovie(4), True, context)
+    assert store.memberships[context.profile_id, 4][1] is True
+    await RemoveMovie(store).execute(StoredMovie(4), context)
+    assert not store.memberships
+
+
+@pytest.mark.parametrize("movie_id", [0, -1, MAX_MOVIE_ID + 1, True, "4"])
+async def test_invalid_stored_movie_is_invalid_identity(
+    store: MemoryWatchlist, context: GuestContext, movie_id: Any
+) -> None:
+    store.eligible.add(4)
+    target = StoredMovie(movie_id)
+    with pytest.raises(WatchlistFailed, match="invalid_identity"):
+        await SaveMovie(store).execute(target, False, context)
+    with pytest.raises(WatchlistFailed, match="invalid_identity"):
+        await SetMovieSeen(store).execute(target, True, context)
+    with pytest.raises(WatchlistFailed, match="invalid_identity"):
+        await RemoveMovie(store).execute(target, context)
+    assert store.operations == []

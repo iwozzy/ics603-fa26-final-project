@@ -76,6 +76,7 @@ class PostgresFollowingRepository:
                 known_for_department=row.known_for_department,
                 profile_image_url=image_url(row.tmdb_profile_path),
                 known_for=tuple(row.known_for),
+                id=row.id,
             )
             for row in rows
         )

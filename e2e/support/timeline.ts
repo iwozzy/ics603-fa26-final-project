@@ -125,7 +125,8 @@ export async function posters(page: Page, hold?: Promise<void>) {
       await hold;
       completed++;
     }
-    await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="112" height="160"><rect width="112" height="160" fill="gray"/></svg>' });
+    // Timeline posters load in CORS mode so the details strip can sample them.
+    await route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="112" height="160"><rect width="112" height="160" fill="gray"/></svg>' });
   });
   return { started: () => started, completed: () => completed };
 }

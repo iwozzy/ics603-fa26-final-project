@@ -42,6 +42,74 @@
         "title": "FollowPersonRequest",
         "type": "object"
       },
+      "FollowedPersonResponse": {
+        "properties": {
+          "id": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 9007199254740991.0,
+            "title": "Id",
+            "type": "integer"
+          },
+          "known_for": {
+            "items": {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Known For",
+            "type": "array"
+          },
+          "known_for_department": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known For Department"
+          },
+          "name": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Name",
+            "type": "string"
+          },
+          "profile_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Image Url"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/CatalogProvider"
+          },
+          "provider_id": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 9007199254740991.0,
+            "title": "Provider Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "provider",
+          "provider_id",
+          "name",
+          "known_for_department",
+          "profile_image_url",
+          "known_for",
+          "id"
+        ],
+        "title": "FollowedPersonResponse",
+        "type": "object"
+      },
       "FollowingResponse": {
         "properties": {
           "limit": {
@@ -51,7 +119,7 @@
           },
           "people": {
             "items": {
-              "$ref": "#/components/schemas/PersonResponse"
+              "$ref": "#/components/schemas/FollowedPersonResponse"
             },
             "maxItems": 3,
             "title": "People",
@@ -76,6 +144,159 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "MovieCreditResponse": {
+        "properties": {
+          "credit_character": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credit Character"
+          },
+          "credit_department": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credit Department"
+          },
+          "credit_job": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credit Job"
+          },
+          "credit_order": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credit Order"
+          },
+          "credit_type": {
+            "enum": [
+              "cast",
+              "crew"
+            ],
+            "title": "Credit Type",
+            "type": "string"
+          },
+          "id": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 9007199254740991.0,
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "profile_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Image Url"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "profile_image_url",
+          "credit_type",
+          "credit_character",
+          "credit_order",
+          "credit_department",
+          "credit_job"
+        ],
+        "title": "MovieCreditResponse",
+        "type": "object"
+      },
+      "MovieDetailsResponse": {
+        "properties": {
+          "credits": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MovieCreditResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits"
+          },
+          "id": {
+            "maximum": 9007199254740991.0,
+            "minimum": 1.0,
+            "title": "Id",
+            "type": "integer"
+          },
+          "overview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overview"
+          },
+          "poster_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster Image Url"
+          },
+          "release_date": {
+            "format": "date",
+            "title": "Release Date",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "overview",
+          "poster_image_url",
+          "release_date"
+        ],
+        "title": "MovieDetailsResponse",
         "type": "object"
       },
       "MovieSearchCandidateResponse": {
@@ -268,6 +489,22 @@
         "title": "ProfileResponse",
         "type": "object"
       },
+      "RemoveMovieByIdRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maximum": 9007199254740991.0,
+            "minimum": 1.0,
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "RemoveMovieByIdRequest",
+        "type": "object"
+      },
       "RemoveMovieRequest": {
         "additionalProperties": false,
         "properties": {
@@ -286,6 +523,27 @@
           "provider_id"
         ],
         "title": "RemoveMovieRequest",
+        "type": "object"
+      },
+      "SaveMovieByIdRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maximum": 9007199254740991.0,
+            "minimum": 1.0,
+            "title": "Id",
+            "type": "integer"
+          },
+          "seen": {
+            "title": "Seen",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "seen"
+        ],
+        "title": "SaveMovieByIdRequest",
         "type": "object"
       },
       "SaveMovieRequest": {
@@ -498,6 +756,12 @@
       },
       "WatchlistMovieResponse": {
         "properties": {
+          "id": {
+            "maximum": 9007199254740991.0,
+            "minimum": 1.0,
+            "title": "Id",
+            "type": "integer"
+          },
           "overview": {
             "anyOf": [
               {
@@ -553,6 +817,7 @@
           }
         },
         "required": [
+          "id",
           "provider",
           "provider_id",
           "title",
@@ -757,6 +1022,57 @@
         "summary": "Search Photo"
       }
     },
+    "/api/v1/movies/{movie_id}": {
+      "get": {
+        "operationId": "getMovieDetails",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "movie_id",
+            "required": true,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "title": "Movie Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "credits",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Include"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieDetailsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "500": {
+            "description": "Movie details failed"
+          }
+        },
+        "summary": "Movie Details"
+      }
+    },
     "/api/v1/people/search": {
       "get": {
         "operationId": "searchPeople",
@@ -935,7 +1251,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RemoveMovieRequest"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RemoveMovieRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RemoveMovieByIdRequest"
+                  }
+                ],
+                "title": "Body"
               }
             }
           },
@@ -957,7 +1281,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SaveMovieRequest"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SaveMovieRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SaveMovieByIdRequest"
+                  }
+                ],
+                "title": "Body"
               }
             }
           },
@@ -979,7 +1311,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SaveMovieRequest"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SaveMovieRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SaveMovieByIdRequest"
+                  }
+                ],
+                "title": "Body"
               }
             }
           },

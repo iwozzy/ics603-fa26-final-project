@@ -4,8 +4,8 @@ import { HttpGuestSessionRepository } from './guest-session-repository';
 import { HttpProfileRepository } from './profile-repository';
 import { mapProfileSnapshot } from './watchlist-mappers';
 
-const person = { provider: 'tmdb', provider_id: 4139, name: 'Tom', known_for_department: null, profile_image_url: null, known_for: ['Alien'] };
-const movie = { provider: 'tmdb', provider_id: 122906, title: 'About Time', release_date: '2013-11-08', poster_image_url: 'https://image.tmdb.org/t/p/w92/a.jpg', overview: 'Time travel.', seen: true };
+const person = { id: 17, provider: 'tmdb', provider_id: 4139, name: 'Tom', known_for_department: null, profile_image_url: null, known_for: ['Alien'] };
+const movie = { id: 550, provider: 'tmdb', provider_id: 122906, title: 'About Time', release_date: '2013-11-08', poster_image_url: 'https://image.tmdb.org/t/p/w92/a.jpg', overview: 'Time travel.', seen: true };
 const payload = { following: { people: [person], limit: 3 }, watchlist: { movies: [movie], limit: 10 } };
 const signal = () => new AbortController().signal;
 const response = (body: unknown = payload, ok = true) => ({ ok, status: ok ? 200 : 500, json: async () => body }) as Response;
@@ -15,8 +15,8 @@ test('profile GET reads both lists from /api/v1/profile without caching', async 
   const sessions = new FakeSessions();
   const profile = await new HttpProfileRepository(fetcher, sessions).get(signal());
   expect(profile).toEqual({
-    following: { limit: 3, people: [{ provider: 'tmdb', providerId: 4139, name: 'Tom', knownForDepartment: null, profileImageUrl: null, knownFor: ['Alien'] }] },
-    watchlist: { limit: 10, movies: [{ provider: 'tmdb', providerId: 122906, title: 'About Time', releaseDate: '2013-11-08', posterImageUrl: 'https://image.tmdb.org/t/p/w92/a.jpg', overview: 'Time travel.', seen: true }] },
+    following: { limit: 3, people: [{ id: 17, provider: 'tmdb', providerId: 4139, name: 'Tom', knownForDepartment: null, profileImageUrl: null, knownFor: ['Alien'] }] },
+    watchlist: { limit: 10, movies: [{ id: 550, provider: 'tmdb', providerId: 122906, title: 'About Time', releaseDate: '2013-11-08', posterImageUrl: 'https://image.tmdb.org/t/p/w92/a.jpg', overview: 'Time travel.', seen: true }] },
   });
   expect(fetcher).toHaveBeenCalledTimes(1);
   const [url, init] = fetcher.mock.calls[0];
@@ -47,6 +47,13 @@ test('aborted profile read does not invalidate readiness', async () => {
   finish?.(response());
   await expect(request).rejects.toBeInstanceOf(ProfileFailed);
   expect(invalidate).not.toHaveBeenCalled();
+});
+
+test('maps application ids for followed people and watchlist movies', async () => {
+  const fetcher = jest.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => response());
+  const profile = await new HttpProfileRepository(fetcher, new FakeSessions()).get(signal());
+  expect(profile.following.people[0].id).toBe(17);
+  expect(profile.watchlist.movies[0].id).toBe(550);
 });
 
 test('profile mapper validates limits and identities', () => {

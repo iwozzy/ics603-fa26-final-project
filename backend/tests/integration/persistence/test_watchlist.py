@@ -3,9 +3,17 @@ from collections.abc import Callable
 from datetime import date, datetime
 from uuid import uuid4
 
+import pytest
 from sqlalchemy import select, text
 
-from lumiere.adapters.outbound.persistence.models import GuestProfileRow, WatchlistRow
+from lumiere.adapters.outbound.persistence.models import (
+    CreditRow,
+    FollowRow,
+    GuestProfileRow,
+    MovieRow,
+    PersonRow,
+    WatchlistRow,
+)
 from lumiere.adapters.outbound.persistence.movies_repository import (
     PostgresMoviesRepository,
 )
@@ -19,7 +27,12 @@ from lumiere.application.use_cases.watchlist import RemoveMovie, SaveMovie, SetM
 from lumiere.domain.access import GuestContext
 from lumiere.domain.errors import WatchlistFailed
 from lumiere.domain.people import CatalogProvider
-from lumiere.domain.watchlist import MovieIdentity, WatchlistMovie, WatchlistSnapshot
+from lumiere.domain.watchlist import (
+    MovieIdentity,
+    StoredMovie,
+    WatchlistMovie,
+    WatchlistSnapshot,
+)
 from tests.fakes.movie_search import sample_movie
 
 Factory = Callable[[], PostgresWatchlistUnitOfWork]
@@ -121,9 +134,15 @@ async def test_list_maps_fields(watchlist_uows: Factory) -> None:
     save = SaveMovie(watchlist_uows)
     await save.execute(identity(1), False, context)
     result = await save.execute(identity(2), True, context)
+    async with watchlist_uows() as uow:
+        ids = dict(
+            (await uow.session.execute(select(MovieRow.tmdb_id, MovieRow.id))).all()
+        )
     assert result == WatchlistSnapshot(
         (
-            WatchlistMovie(CatalogProvider.TMDB, 2, "Undated", None, None, None, True),
+            WatchlistMovie(
+                CatalogProvider.TMDB, 2, "Undated", None, None, None, True, ids[2]
+            ),
             WatchlistMovie(
                 CatalogProvider.TMDB,
                 1,
@@ -132,6 +151,7 @@ async def test_list_maps_fields(watchlist_uows: Factory) -> None:
                 "https://image.tmdb.org/t/p/w92/p.jpg",
                 "About it",
                 False,
+                ids[1],
             ),
         ),
         10,
@@ -301,3 +321,139 @@ async def test_profile_uow_is_repeatable_read_read_only(
         assert await uow.session.scalar(text("SHOW transaction_read_only")) == "on"
         assert await uow.follows.list_people(uuid4()) == ()
         assert await uow.watchlist.list_movies(uuid4()) == ()
+
+
+async def test_list_movies_returns_movie_ids(watchlist_uows: Factory) -> None:
+    context = await seed(watchlist_uows, count=3)
+    save = SaveMovie(watchlist_uows)
+    await save.execute(identity(2), False, context)
+    async with watchlist_uows() as uow:
+        listed = await uow.watchlist.list_movies(context.profile_id)
+        movie_id = await uow.session.scalar(
+            select(MovieRow.id).where(MovieRow.tmdb_id == 2)
+        )
+    assert [(m.provider_id, m.id) for m in listed] == [(2, movie_id)]
+
+
+async def movie_ids(factory: Factory) -> dict[int, int]:
+    async with factory() as uow:
+        return dict(
+            (await uow.session.execute(select(MovieRow.tmdb_id, MovieRow.id))).all()
+        )
+
+
+async def follow_credit(
+    factory: Factory, context: GuestContext, movie_id: int, person_tmdb_id: int = 900
+) -> None:
+    async with factory() as uow:
+        person = PersonRow(tmdb_id=person_tmdb_id, name=f"Person {person_tmdb_id}")
+        uow.session.add(person)
+        await uow.session.flush()
+        uow.session.add_all(
+            [
+                FollowRow(profile_id=context.profile_id, person_id=person.id),
+                CreditRow(
+                    tmdb_id=f"credit-{person_tmdb_id}-{movie_id}",
+                    movie_id=movie_id,
+                    person_id=person.id,
+                    credit_type="cast",
+                ),
+            ]
+        )
+        await uow.commit()
+
+
+async def test_save_by_id_refuses_movie_off_the_timeline(
+    watchlist_uows: Factory,
+) -> None:
+    context = await seed(watchlist_uows, count=3)
+    other = GuestContext(uuid4(), "synthetic-other")
+    async with watchlist_uows() as uow:
+        uow.session.add(GuestProfileRow(id=other.profile_id))
+        await uow.commit()
+    ids = await movie_ids(watchlist_uows)
+    # Movie 2 is on `other`'s timeline only: followed by them, saved by them.
+    await follow_credit(watchlist_uows, other, ids[2])
+    await SaveMovie(watchlist_uows).execute(identity(3), False, other)
+    for tmdb_id in (1, 2, 3):
+        async with watchlist_uows() as uow:
+            assert not await uow.watchlist.add(
+                context.profile_id, StoredMovie(ids[tmdb_id]), False
+            )
+            await uow.commit()
+    with pytest.raises(WatchlistFailed, match="missing_movie"):
+        await SaveMovie(watchlist_uows).execute(StoredMovie(ids[2]), False, context)
+    with pytest.raises(WatchlistFailed, match="missing_movie"):
+        await SaveMovie(watchlist_uows).execute(StoredMovie(10**12), False, context)
+    async with watchlist_uows() as uow:
+        owned = await uow.watchlist.list_movies(context.profile_id)
+    assert owned == ()
+
+
+async def test_save_by_id_refuses_an_undated_followed_movie(
+    watchlist_uows: Factory,
+) -> None:
+    context = GuestContext(uuid4(), "synthetic")
+    async with watchlist_uows() as uow:
+        uow.session.add(GuestProfileRow(id=context.profile_id))
+        await PostgresMoviesRepository(uow.session).upsert_batch(
+            (sample_movie(1, release_year=None, release_date=None),)
+        )
+        await uow.commit()
+    ids = await movie_ids(watchlist_uows)
+    await follow_credit(watchlist_uows, context, ids[1])
+    with pytest.raises(WatchlistFailed, match="missing_movie"):
+        await SaveMovie(watchlist_uows).execute(StoredMovie(ids[1]), False, context)
+
+
+async def test_save_by_id_accepts_followed_movie_and_is_idempotent(
+    watchlist_uows: Factory,
+) -> None:
+    context = await seed(watchlist_uows, count=3)
+    ids = await movie_ids(watchlist_uows)
+    await follow_credit(watchlist_uows, context, ids[2])
+    save = SaveMovie(watchlist_uows)
+    first = await save.execute(StoredMovie(ids[2]), False, context)
+    assert [(m.id, m.provider_id, m.seen) for m in first.movies] == [(ids[2], 2, False)]
+    before = await rows(watchlist_uows)
+    second = await save.execute(StoredMovie(ids[2]), True, context)
+    third = await save.execute(StoredMovie(ids[2]), False, context)
+    after = await rows(watchlist_uows)
+    assert [(m.id, m.seen) for m in second.movies] == [(ids[2], True)]
+    assert [(m.id, m.seen) for m in third.movies] == [(ids[2], True)]
+    assert len(after) == 1 and after[0][0] == before[0][0]
+
+
+async def test_save_by_id_accepts_a_movie_already_on_own_watchlist(
+    watchlist_uows: Factory,
+) -> None:
+    context = await seed(watchlist_uows, count=3)
+    ids = await movie_ids(watchlist_uows)
+    save = SaveMovie(watchlist_uows)
+    await save.execute(identity(1), False, context)
+    result = await save.execute(StoredMovie(ids[1]), True, context)
+    assert [(m.id, m.seen) for m in result.movies] == [(ids[1], True)]
+
+
+async def test_remove_and_set_seen_by_id_touch_only_own_rows(
+    watchlist_uows: Factory,
+) -> None:
+    context = await seed(watchlist_uows, count=3)
+    other = GuestContext(uuid4(), "synthetic-other")
+    async with watchlist_uows() as uow:
+        uow.session.add(GuestProfileRow(id=other.profile_id))
+        await uow.commit()
+    ids = await movie_ids(watchlist_uows)
+    save = SaveMovie(watchlist_uows)
+    for guest in (context, other):
+        await save.execute(identity(1), False, guest)
+        await save.execute(identity(2), False, guest)
+    await SetMovieSeen(watchlist_uows).execute(StoredMovie(ids[1]), True, context)
+    await RemoveMovie(watchlist_uows).execute(StoredMovie(ids[2]), context)
+    async with watchlist_uows() as uow:
+        mine = await uow.watchlist.list_movies(context.profile_id)
+        theirs = await uow.watchlist.list_movies(other.profile_id)
+    assert [(m.id, m.seen) for m in mine] == [(ids[1], True)]
+    assert sorted((m.id, m.seen) for m in theirs) == sorted(
+        [(ids[1], False), (ids[2], False)]
+    )

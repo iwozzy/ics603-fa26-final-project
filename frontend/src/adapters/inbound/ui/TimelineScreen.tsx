@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
+import type { MovieSummary } from '../../../domain/timeline';
+import { MovieDetailsModal } from './MovieDetailsModal';
 import { TimelineList, type TimelineListHandle } from './TimelineList';
 import { TimelineSearchField } from './TimelineSearchField';
 import { useTimeline } from './useTimeline';
@@ -10,6 +12,7 @@ export default function TimelineScreen() {
   const viewport = useRef<TimelineListHandle>(null);
   const entry = useRef(0);
   const [visibleEntry, setVisibleEntry] = useState(0);
+  const [open, setOpen] = useState<{ movie: MovieSummary; poster: unknown; guest: number } | null>(null);
   useFocusEffect(useCallback(() => {
     setVisibleEntry(++entry.current);
     void store.enter();
@@ -31,7 +34,10 @@ export default function TimelineScreen() {
     <TimelineList ref={viewport} key={guest} state={state} active={active}
       onAnchor={(anchor, userMoved) => { if (active()) store.rememberAnchor(anchor, userMoved); }}
       onLoad={direction => { if (active()) void store.load(direction); }}
-      onScrollSettled={() => { if (active()) void store.settleScroll(); }} />
+      onScrollSettled={() => { if (active()) void store.settleScroll(); }}
+      onOpenMovie={(movie, poster) => { if (active()) setOpen({ movie, poster, guest }); }} />
+    {/* Belongs to one guest: a guest change closes it. */}
+    {open && open.guest === guest && <MovieDetailsModal movie={open.movie} poster={open.poster} onClose={() => setOpen(null)} />}
   </View>;
 }
 

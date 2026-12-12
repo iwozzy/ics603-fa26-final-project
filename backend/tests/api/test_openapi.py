@@ -181,6 +181,7 @@ def test_openapi_watchlist_and_profile_contracts(api: Api) -> None:
         watchlist["properties"]["movies"]["items"]["$ref"].rsplit("/", 1)[1]
     ]
     assert set(movie["properties"]) == {
+        "id",
         "provider",
         "provider_id",
         "title",
@@ -199,9 +200,9 @@ def test_openapi_watchlist_and_profile_contracts(api: Api) -> None:
 def test_openapi_watchlist_mutation_contracts(api: Api) -> None:
     document = create_app(api.services).openapi()
     path = document["paths"]["/api/v1/watchlist"]
-    for method, operation_id, request in (
-        ("delete", "removeMovie", "RemoveMovieRequest"),
-        ("patch", "setMovieSeen", "SaveMovieRequest"),
+    for method, operation_id, requests in (
+        ("delete", "removeMovie", {"RemoveMovieRequest", "RemoveMovieByIdRequest"}),
+        ("patch", "setMovieSeen", {"SaveMovieRequest", "SaveMovieByIdRequest"}),
     ):
         op = path[method]
         assert op["operationId"] == operation_id
@@ -209,13 +210,27 @@ def test_openapi_watchlist_mutation_contracts(api: Api) -> None:
         assert "content" not in op["responses"]["204"]
         assert "content" not in op["responses"]["500"]
         assert op["requestBody"]["required"] is True
-        assert op["requestBody"]["content"]["application/json"]["schema"][
-            "$ref"
-        ].endswith("/" + request)
-    remove = document["components"]["schemas"]["RemoveMovieRequest"]
+        schema = op["requestBody"]["content"]["application/json"]["schema"]
+        assert {ref["$ref"].rsplit("/", 1)[1] for ref in schema["anyOf"]} == requests
+    save = path["post"]["requestBody"]["content"]["application/json"]["schema"]
+    assert {ref["$ref"].rsplit("/", 1)[1] for ref in save["anyOf"]} == {
+        "SaveMovieRequest",
+        "SaveMovieByIdRequest",
+    }
+    schemas = document["components"]["schemas"]
+    remove = schemas["RemoveMovieRequest"]
     assert set(remove["required"]) == {"provider", "provider_id"}
     assert set(remove["properties"]) == {"provider", "provider_id"}
     assert remove["additionalProperties"] is False
+    for name, fields in (
+        ("RemoveMovieByIdRequest", {"id"}),
+        ("SaveMovieByIdRequest", {"id", "seen"}),
+    ):
+        by_id = schemas[name]
+        assert set(by_id["required"]) == set(by_id["properties"]) == fields
+        assert by_id["additionalProperties"] is False
+        assert by_id["properties"]["id"]["minimum"] == 1
+        assert by_id["properties"]["id"]["maximum"] == 9007199254740991
 
 
 def test_watchlist_movies_keep_strict_catalog_identity(api: Api) -> None:
@@ -227,3 +242,43 @@ def test_watchlist_movies_keep_strict_catalog_identity(api: Api) -> None:
     assert movie["properties"]["provider_id"]["type"] == "integer"
     assert "anyOf" not in movie["properties"]["provider_id"]
     assert {"provider", "provider_id", "seen"} <= set(movie["required"])
+
+
+def test_openapi_movie_details_contract(api: Api) -> None:
+    document = create_app(api.services).openapi()
+    operation = document["paths"]["/api/v1/movies/{movie_id}"]["get"]
+    assert operation["operationId"] == "getMovieDetails"
+    assert set(operation["responses"]) == {"200", "500"}
+    assert "content" not in operation["responses"]["500"]
+    parameters = {p["name"]: p for p in operation["parameters"]}
+    assert parameters["movie_id"]["in"] == "path"
+    assert parameters["movie_id"]["schema"]["minimum"] == 1
+    assert parameters["movie_id"]["schema"]["maximum"] == 9007199254740991
+    assert parameters["include"]["in"] == "query"
+    assert parameters["include"]["required"] is False
+    schemas = document["components"]["schemas"]
+    details = schemas["MovieDetailsResponse"]
+    assert set(details["required"]) == {
+        "id",
+        "title",
+        "overview",
+        "poster_image_url",
+        "release_date",
+    }
+    assert "credits" in details["properties"]
+    credit = schemas["MovieCreditResponse"]
+    assert (
+        set(credit["properties"])
+        == set(credit["required"])
+        == {
+            "id",
+            "name",
+            "profile_image_url",
+            "credit_type",
+            "credit_character",
+            "credit_order",
+            "credit_department",
+            "credit_job",
+        }
+    )
+    assert set(credit["properties"]["credit_type"]["enum"]) == {"cast", "crew"}

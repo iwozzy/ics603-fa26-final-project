@@ -13,7 +13,7 @@ import pytest
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-from starlette.types import Receive, Scope, Send
+from starlette.types import Message, Receive, Scope, Send
 
 from lumiere.adapters.inbound.http.deps import HttpServices
 from lumiere.adapters.outbound.clients.embeddings import build_text_embedder
@@ -25,6 +25,7 @@ from lumiere.application.use_cases.following import (
     UnfollowPerson,
 )
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
+from lumiere.application.use_cases.movie_details import GetMovieDetails
 from lumiere.application.use_cases.profile import GetProfile
 from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
 from lumiere.application.use_cases.search_movies import SearchMovies
@@ -38,6 +39,7 @@ from tests.fakes.access import MemoryAccess
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import RecordingFilmographyQueue
+from tests.fakes.movie_details import StubMovieDetails
 from tests.fakes.movie_note import FakeTitleExtractor
 from tests.fakes.movie_search import FakeMovieCatalog, FakeMoviesQueue, sample_movie
 from tests.fakes.profile import MemoryProfile
@@ -138,6 +140,7 @@ async def test_sanitized_correlated_boundary_spans(
             remove_movie=RemoveMovie(MemoryWatchlist()),
             set_movie_seen=SetMovieSeen(MemoryWatchlist()),
             get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())),
+            get_movie_details=GetMovieDetails(StubMovieDetails()),
         )
         app = create_app(telemetry.observe_services(services))
         telemetry.instrument_http(app)
@@ -559,6 +562,7 @@ async def test_watchlist_and_profile_spans_sanitize_identity_and_errors(
         MovieIdentity,
         WatchlistMovie,
         WatchlistSnapshot,
+        WatchlistTarget,
     )
 
     exporter = InMemorySpanExporter()
@@ -573,17 +577,17 @@ async def test_watchlist_and_profile_spans_sanitize_identity_and_errors(
 
     class Save:
         async def execute(
-            self, identity: MovieIdentity, seen: bool, context: GuestContext
+            self, target: WatchlistTarget, seen: bool, context: GuestContext
         ) -> WatchlistSnapshot:
             raise WatchlistFailed(category)
 
     class Remove:
-        async def execute(self, identity: MovieIdentity, context: GuestContext) -> None:
+        async def execute(self, target: WatchlistTarget, context: GuestContext) -> None:
             raise WatchlistFailed(category)
 
     class SetSeen:
         async def execute(
-            self, identity: MovieIdentity, seen: bool, context: GuestContext
+            self, target: WatchlistTarget, seen: bool, context: GuestContext
         ) -> None:
             raise TimeoutError()
 
@@ -602,6 +606,7 @@ async def test_watchlist_and_profile_spans_sanitize_identity_and_errors(
                 None,
                 "SENTINEL_OVERVIEW",
                 True,
+                1,
             )
             return ProfileSnapshot(
                 FollowingSnapshot((), 3), WatchlistSnapshot((movie,), 10)
@@ -742,6 +747,7 @@ async def test_http_spans_name_watchlist_and_profile(
         remove_movie=RemoveMovie(MemoryWatchlist()),
         set_movie_seen=SetMovieSeen(MemoryWatchlist()),
         get_profile=GetProfile(MemoryProfile(following, MemoryWatchlist())),
+        get_movie_details=GetMovieDetails(StubMovieDetails()),
     )
     app = create_app(telemetry.observe_services(services))
     telemetry.instrument_http(app)
@@ -959,6 +965,7 @@ def test_observe_services_wraps_note_search() -> None:
         remove_movie=RemoveMovie(MemoryWatchlist()),
         set_movie_seen=SetMovieSeen(MemoryWatchlist()),
         get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())),
+        get_movie_details=GetMovieDetails(StubMovieDetails()),
     )
     observed = telemetry.observe_services(services).search_movie_extract
     assert isinstance(observed, telemetry.ObservedMovieExtractSearch)
@@ -1268,3 +1275,59 @@ async def test_query_embedding_span_encloses_the_provider_call_on_a_miss(
         assert "SENTINEL" not in serialized
     finally:
         telemetry.configure_observability(False)
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "category", "name", "recorded"),
+    [
+        ("GET", "/api/v1/movies/550", None, "http.movies.details", None),
+        ("GET", "/api/v1/movies/550", "not_found", "http.movies.details", "not_found"),
+        (
+            "GET",
+            "/api/v1/movies/abc",
+            "invalid_request",
+            "http.movies.details",
+            "invalid_request",
+        ),
+        ("GET", "/api/v1/movies/search", None, "http.movies.search", None),
+        ("POST", "/api/v1/movies/550", None, "http.other", None),
+    ],
+)
+async def test_movie_details_requests_get_their_own_http_span(
+    monkeypatch: pytest.MonkeyPatch,
+    method: str,
+    path: str,
+    category: str | None,
+    name: str,
+    recorded: str | None,
+) -> None:
+    import lumiere.observability as telemetry
+
+    exporter = InMemorySpanExporter()
+    logfire.configure(
+        send_to_logfire=False,
+        console=False,
+        inspect_arguments=False,
+        additional_span_processors=[SimpleSpanProcessor(exporter)],
+    )
+    monkeypatch.setattr(telemetry, "_configure_export", lambda: True)
+    telemetry.configure_observability(True)
+
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        if category:
+            scope.setdefault("state", {})["failure_category"] = category
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    async def receive() -> Message:
+        return {"type": "http.request", "body": b""}
+
+    async def send(_message: Message) -> None:
+        return None
+
+    scope: Scope = {"type": "http", "method": method, "path": path, "state": {}}
+    await telemetry.HttpTelemetry(app)(scope, receive, send)
+    spans = [s for s in exporter.get_finished_spans() if s.name.startswith("http.")]
+    assert [s.name for s in spans] == [name]
+    assert (spans[0].attributes or {}).get("failure_category") == recorded
+    telemetry.configure_observability(False)

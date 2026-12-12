@@ -11,7 +11,7 @@ for (const phase of ['completed', 'pending'] as const) {
     await page.route('**/api/v1/guest-session', route => route.fulfill({
       status: 204, headers: { 'X-Lumiere-Guest-Created': 'false' },
     }));
-    await page.route('**/api/v1/profile', route => route.fulfill({ json: profileJson([person]) }));
+    await page.route('**/api/v1/profile', route => route.fulfill({ json: profileJson([{ ...person, id: 1 }]) }));
     await page.route('**/api/v1/timeline*', route => route.fulfill({ json: {
       items: [], older_cursor: null, newer_cursor: null, as_of: '2026-11-26', anchor_index: null,
     } }));

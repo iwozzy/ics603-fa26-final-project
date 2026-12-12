@@ -6,6 +6,7 @@ from tests.api.conftest import Api
 from tests.fakes.watchlist import sample_movie
 
 ABOUT_TIME = {
+    "id": 1,
     "provider": "tmdb",
     "provider_id": 1,
     "title": "Movie 1",
@@ -303,3 +304,75 @@ async def test_mutations_do_no_catalog_or_usage_work(api: Api) -> None:
         and not api.movies.queries
         and api.admission.admissions == 0
     )
+
+
+async def test_save_by_id(api: Api) -> None:
+    await bootstrap(api)
+    api.watchlist.eligible.add(1)
+    response = await api.client.post("/api/v1/watchlist", json={"id": 1, "seen": False})
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {"movies": [{**ABOUT_TIME, "seen": False}], "limit": 10}
+
+
+async def test_save_by_id_off_the_timeline_fails(api: Api) -> None:
+    await bootstrap(api)
+    assert_failure(
+        await api.client.post("/api/v1/watchlist", json={"id": 1, "seen": False})
+    )
+    assert not api.watchlist.memberships
+
+
+async def test_patch_by_id_sets_seen(api: Api) -> None:
+    await bootstrap(api)
+    assert (
+        await api.client.post("/api/v1/watchlist", json=movie_body(seen=False))
+    ).status_code == 200
+    assert_empty_204(
+        await api.client.patch("/api/v1/watchlist", json={"id": 1, "seen": True})
+    )
+    assert (await api.client.get("/api/v1/profile")).json()["watchlist"]["movies"] == [
+        {**ABOUT_TIME, "seen": True}
+    ]
+
+
+async def test_delete_by_id(api: Api) -> None:
+    await bootstrap(api)
+    assert (
+        await api.client.post("/api/v1/watchlist", json=movie_body(seen=False))
+    ).status_code == 200
+    assert_empty_204(
+        await api.client.request("DELETE", "/api/v1/watchlist", json={"id": 1})
+    )
+    assert (await api.client.get("/api/v1/profile")).json()["watchlist"]["movies"] == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"id": 1},
+        {"id": 0, "seen": True},
+        {"id": 2**53, "seen": True},
+        {"id": True, "seen": True},
+        {"id": "1", "seen": True},
+        {"id": 1, "seen": "yes"},
+        {"id": 1, "provider": "tmdb", "provider_id": 1, "seen": True},
+    ],
+)
+@pytest.mark.parametrize("method", ["POST", "PATCH"])
+async def test_invalid_id_bodies_fail(
+    api: Api, method: str, body: dict[str, object]
+) -> None:
+    await bootstrap(api)
+    api.watchlist.eligible.add(1)
+    assert_failure(await api.client.request(method, "/api/v1/watchlist", json=body))
+    assert not api.watchlist.memberships
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{"id": 0}, {"id": "1"}, {"id": 1, "seen": True}, {"id": 1, "provider": "tmdb"}],
+)
+async def test_invalid_id_delete_bodies_fail(api: Api, body: dict[str, object]) -> None:
+    await bootstrap(api)
+    assert_failure(await api.client.request("DELETE", "/api/v1/watchlist", json=body))

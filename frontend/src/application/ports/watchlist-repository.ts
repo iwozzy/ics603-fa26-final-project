@@ -1,6 +1,6 @@
-import type { MovieIdentity, WatchlistSnapshot } from '../../domain/watchlist';
+import type { WatchlistSnapshot, WatchlistTarget } from '../../domain/watchlist';
 export interface WatchlistRepository {
-  save(identity: MovieIdentity, seen: boolean, signal: AbortSignal): Promise<WatchlistSnapshot>;
-  remove(identity: MovieIdentity, signal: AbortSignal): Promise<void>;
-  setSeen(identity: MovieIdentity, seen: boolean, signal: AbortSignal): Promise<void>;
+  save(target: WatchlistTarget, seen: boolean, signal: AbortSignal): Promise<WatchlistSnapshot>;
+  remove(target: WatchlistTarget, signal: AbortSignal): Promise<void>;
+  setSeen(target: WatchlistTarget, seen: boolean, signal: AbortSignal): Promise<void>;
 }

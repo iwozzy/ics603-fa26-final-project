@@ -19,7 +19,11 @@ from sqlalchemy.engine import ExceptionContext, ExecutionContext
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from lumiere.adapters.inbound.http.deps import HttpServices
-from lumiere.adapters.inbound.http.errors import TIMELINE_FAILURE_CATEGORIES
+from lumiere.adapters.inbound.http.errors import (
+    MOVIE_DETAILS_PREFIX,
+    MOVIE_SEARCH_PATH,
+    TIMELINE_FAILURE_CATEGORIES,
+)
 from lumiere.application.ports.filmography import FilmographyCatalog, HydrationEvent
 from lumiere.application.ports.following import (
     FollowPersonPort,
@@ -59,7 +63,7 @@ from lumiere.domain.movie_search import SearchMoviesResult
 from lumiere.domain.people import SearchPeopleResult
 from lumiere.domain.profile import ProfileSnapshot
 from lumiere.domain.timeline import TimelinePage, TimelineRequest
-from lumiere.domain.watchlist import MovieIdentity, WatchlistSnapshot
+from lumiere.domain.watchlist import WatchlistSnapshot, WatchlistTarget
 
 _enabled = False
 _ALLOWED = {
@@ -103,6 +107,7 @@ _CATEGORIES = {
     "missing_movie",
     "watchlist_limit",
     "payload_too_large",
+    "not_found",
 } | TIMELINE_FAILURE_CATEGORIES
 
 _HYDRATION_PROVIDER_CATEGORIES = {
@@ -336,6 +341,12 @@ class HttpTelemetry:
         }.get(scope["path"], "http.other")
         if scope["path"] == "/api/v1/movies/search" and scope["method"] == "POST":
             name = "http.movies.search_photo"
+        if (
+            scope["method"] == "GET"
+            and scope["path"].startswith(MOVIE_DETAILS_PREFIX)
+            and scope["path"] != MOVIE_SEARCH_PATH
+        ):
+            name = "http.movies.details"
         if scope["path"] == "/api/v1/following":
             name = {
                 "GET": "http.following.list",
@@ -563,11 +574,11 @@ class ObservedSaveMovie:
         self.inner = inner
 
     async def execute(
-        self, identity: MovieIdentity, seen: bool, context: GuestContext
+        self, target: WatchlistTarget, seen: bool, context: GuestContext
     ) -> WatchlistSnapshot:
         with safe_span("watchlist.save") as attributes:
             try:
-                return await self.inner.execute(identity, seen, context)
+                return await self.inner.execute(target, seen, context)
             except (WatchlistFailed, SearchFailed) as error:
                 attributes["failure_category"] = (
                     error.category if error.category in _CATEGORIES else "internal"
@@ -582,10 +593,10 @@ class ObservedRemoveMovie:
     def __init__(self, inner: RemoveMoviePort) -> None:
         self.inner = inner
 
-    async def execute(self, identity: MovieIdentity, context: GuestContext) -> None:
+    async def execute(self, target: WatchlistTarget, context: GuestContext) -> None:
         with safe_span("watchlist.remove") as attributes:
             try:
-                await self.inner.execute(identity, context)
+                await self.inner.execute(target, context)
             except (WatchlistFailed, SearchFailed) as error:
                 attributes["failure_category"] = (
                     error.category if error.category in _CATEGORIES else "internal"
@@ -601,11 +612,11 @@ class ObservedSetMovieSeen:
         self.inner = inner
 
     async def execute(
-        self, identity: MovieIdentity, seen: bool, context: GuestContext
+        self, target: WatchlistTarget, seen: bool, context: GuestContext
     ) -> None:
         with safe_span("watchlist.set_seen") as attributes:
             try:
-                await self.inner.execute(identity, seen, context)
+                await self.inner.execute(target, seen, context)
             except (WatchlistFailed, SearchFailed) as error:
                 attributes["failure_category"] = (
                     error.category if error.category in _CATEGORIES else "internal"

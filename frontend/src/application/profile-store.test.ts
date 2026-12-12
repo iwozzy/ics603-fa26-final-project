@@ -1,4 +1,4 @@
-import type { WatchlistSnapshot } from '../domain/watchlist';
+import type { WatchlistMovie, WatchlistSnapshot } from '../domain/watchlist';
 import { DeferredFollowing, FakeSessions, movie, person, profile, profileStoreFor, snapshot, watchlist } from '../test-utils/fakes/following';
 const flushPromises = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 function harness() {
@@ -656,5 +656,72 @@ test('new guest abandons pending remove and setSeen', async () => {
   h.fake.profileCalls[1].resolve(profile(snapshot(), watchlist(1, 2))); await flushPromises();
   expect(saved(h)).toEqual([[1, false], [2, false]]);
   expect(h.store.getSnapshot().watchlist.confirmed).toEqual(watchlist(1, 2));
+  h.store.stop();
+});
+
+const stored = (id: number, providerId: number, seen = false): WatchlistMovie => ({ ...movie(providerId), id, seen });
+const idOnly = (id: number) => ({ id, title: 'Movie ' + id, releaseDate: '2013-01-01', posterImageUrl: null, overview: null });
+
+test('id save merges with the confirmed entry', async () => {
+  const h = await readyProfile(profile(snapshot(), { movies: [], limit: 10 }));
+  expect(h.store.requestSave(idOnly(550), false)).toBe(true);
+  expect(h.store.getSnapshot().watchlist.movies.map(m => [m.id, m.providerId])).toEqual([[550, undefined]]);
+  expect(h.store.getSnapshot().watchlist.pending).toHaveLength(1);
+  await flushPromises();
+  expect(h.fake.saveCalls[0].identity).toEqual(idOnly(550));
+  h.fake.saveCalls[0].resolve({ movies: [stored(550, 77)], limit: 10 }); await flushPromises();
+  const view = h.store.getSnapshot().watchlist;
+  expect(view.movies.map(m => [m.id, m.providerId])).toEqual([[550, 77]]);
+  expect(view.pending).toEqual([]);
+  h.store.stop();
+});
+
+test('a pending id save merges with a confirmed entry carrying both identities', async () => {
+  const h = await readyProfile(profile(snapshot(), { movies: [], limit: 10 }));
+  h.store.requestSave(movie(1), false);
+  h.store.requestSave(idOnly(550), true);
+  await flushPromises();
+  // The first save's response already includes the second movie.
+  h.fake.saveCalls[0].resolve({ movies: [stored(10, 1), stored(550, 77)], limit: 10 }); await flushPromises();
+  const view = h.store.getSnapshot().watchlist;
+  expect(view.movies.map(m => [m.id, m.providerId, m.seen]).sort()).toEqual([[10, 1, false], [550, 77, true]]);
+  expect(view.pending.map(m => [m.id, m.providerId])).toEqual([[550, 77]]);
+  h.store.stop();
+});
+
+test('two different id-only saves stay two entries', async () => {
+  const h = await readyProfile(profile(snapshot(), { movies: [], limit: 10 }));
+  expect(h.store.requestSave(idOnly(1), false)).toBe(true);
+  expect(h.store.requestSave(idOnly(2), false)).toBe(true);
+  expect(h.store.getSnapshot().watchlist.movies.map(m => m.id).sort()).toEqual([1, 2]);
+  expect(h.store.getSnapshot().watchlist.pending).toHaveLength(2);
+  h.store.stop();
+});
+
+test('id remove and setSeen apply to an entry confirmed with both identities', async () => {
+  const h = await readyProfile(profile(snapshot(), { movies: [stored(550, 77), stored(551, 78)], limit: 10 }));
+  expect(h.store.requestSetSeen({ id: 550 }, true)).toBe(true);
+  expect(h.store.getSnapshot().watchlist.movies.find(m => m.id === 550)?.seen).toBe(true);
+  await flushPromises();
+  expect(h.fake.setSeenCalls[0].identity).toEqual({ id: 550 });
+  h.fake.setSeenCalls[0].resolve(); await flushPromises();
+  expect(h.store.getSnapshot().watchlist.confirmed?.movies.find(m => m.id === 550)?.seen).toBe(true);
+  expect(h.store.requestRemove({ id: 550 })).toBe(true);
+  expect(h.store.getSnapshot().watchlist.movies.map(m => m.id)).toEqual([551]);
+  await flushPromises();
+  expect(h.fake.removeCalls[0].identity).toEqual({ id: 550 });
+  h.fake.removeCalls[0].resolve(); await flushPromises();
+  expect(h.store.getSnapshot().watchlist.confirmed?.movies.map(m => m.id)).toEqual([551]);
+  expect(h.store.requestRemove({ id: 550 })).toBe(false);
+  expect(h.store.requestSetSeen({ id: 999 }, true)).toBe(false);
+  h.store.stop();
+});
+
+test('refuses an id save already on the watchlist unless it upgrades to seen', async () => {
+  const h = await readyProfile(profile(snapshot(), { movies: [stored(550, 77)], limit: 10 }));
+  expect(h.store.requestSave(idOnly(550), false)).toBe(false);
+  expect(h.store.requestSave(idOnly(550), true)).toBe(true);
+  expect(h.store.getSnapshot().watchlist.movies).toHaveLength(1);
+  expect(h.store.requestSave(idOnly(550), true)).toBe(false);
   h.store.stop();
 });

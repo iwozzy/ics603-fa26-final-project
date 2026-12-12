@@ -1,7 +1,6 @@
 import { personKey, type FollowingSnapshot } from '../domain/following';
-import type { MovieSearchCandidate } from '../domain/movie-search';
 import type { PersonSummary } from '../domain/people';
-import { compareWatchlistMovies, movieKey, type MovieIdentity, type WatchlistMovie, type WatchlistSnapshot } from '../domain/watchlist';
+import { compareWatchlistMovies, sameWatchlistMovie, watchlistRowKey, type SaveableMovie, type WatchlistMovie, type WatchlistSnapshot, type WatchlistTarget } from '../domain/watchlist';
 import type { GuestSessionRepository } from './ports/guest-session-repository';
 import type { FollowPerson } from './use-cases/follow-person';
 import type { GetProfile } from './use-cases/get-profile';
@@ -13,9 +12,9 @@ import type { UnfollowPerson } from './use-cases/unfollow-person';
 type Phase = 'idle' | 'loading' | 'ready' | 'failed';
 interface FollowingIntent { readonly id: number; readonly kind: 'follow' | 'unfollow'; readonly person: PersonSummary; }
 type WatchlistIntent =
-  | { readonly id: number; readonly kind: 'save'; readonly movie: MovieSearchCandidate; readonly seen: boolean }
-  | { readonly id: number; readonly kind: 'remove'; readonly movie: MovieIdentity }
-  | { readonly id: number; readonly kind: 'setSeen'; readonly movie: MovieIdentity; readonly seen: boolean };
+  | { readonly id: number; readonly kind: 'save'; readonly movie: SaveableMovie; readonly seen: boolean }
+  | { readonly id: number; readonly kind: 'remove'; readonly movie: WatchlistTarget }
+  | { readonly id: number; readonly kind: 'setSeen'; readonly movie: WatchlistTarget; readonly seen: boolean };
 
 export interface FollowingViewState {
   readonly confirmed: FollowingSnapshot | null;
@@ -146,22 +145,22 @@ export class ProfileStore {
     if (!this.active || !view.confirmed || !view.people.some(p => personKey(p) === personKey(person))) return false;
     return this.accept(this.following, { id: this.nextIntentId++, kind: 'unfollow', person }, this.drainFollowing);
   };
-  requestSave = (movie: MovieSearchCandidate, seen: boolean): boolean => {
+  requestSave = (movie: SaveableMovie, seen: boolean): boolean => {
     const view = this.state.watchlist;
     if (!this.active || !view.confirmed) return false;
-    const existing = view.movies.find(m => movieKey(m) === movieKey(movie));
+    const existing = view.movies.find(m => sameWatchlistMovie(m, movie));
     // Seen implies saved; neither action can be undone, so repeats are no-ops.
     if (existing ? !seen || existing.seen : !view.canSave) return false;
     return this.accept(this.watchlist, { id: this.nextIntentId++, kind: 'save', movie, seen }, this.drainWatchlist);
   };
-  requestRemove = (movie: MovieIdentity): boolean => {
+  requestRemove = (movie: WatchlistTarget): boolean => {
     const view = this.state.watchlist;
-    if (!this.active || !view.confirmed || !view.movies.some(m => movieKey(m) === movieKey(movie))) return false;
+    if (!this.active || !view.confirmed || !view.movies.some(m => sameWatchlistMovie(m, movie))) return false;
     return this.accept(this.watchlist, { id: this.nextIntentId++, kind: 'remove', movie }, this.drainWatchlist);
   };
-  requestSetSeen = (movie: MovieIdentity, seen: boolean): boolean => {
+  requestSetSeen = (movie: WatchlistTarget, seen: boolean): boolean => {
     const view = this.state.watchlist;
-    const existing = view.movies.find(m => movieKey(m) === movieKey(movie));
+    const existing = view.movies.find(m => sameWatchlistMovie(m, movie));
     if (!this.active || !view.confirmed || !existing || existing.seen === seen) return false;
     return this.accept(this.watchlist, { id: this.nextIntentId++, kind: 'setSeen', movie, seen }, this.drainWatchlist);
   };
@@ -181,15 +180,15 @@ export class ProfileStore {
   });
   private drainWatchlist = (): Promise<void> => this.drain(this.watchlist, this.drainWatchlist, (intent, signal) => {
     if (intent.kind === 'save') return this.save.execute(intent.movie, intent.seen, signal);
-    const key = movieKey(intent.movie);
+    const target = intent.movie;
     // Empty 204s: apply the change to whatever is confirmed when the request settles.
-    if (intent.kind === 'remove') return this.removeMovie.execute(intent.movie, signal).then(() => {
+    if (intent.kind === 'remove') return this.removeMovie.execute(target, signal).then(() => {
       const previous = this.watchlist.confirmed;
-      return previous && { ...previous, movies: previous.movies.filter(m => movieKey(m) !== key) };
+      return previous && { ...previous, movies: previous.movies.filter(m => !sameWatchlistMovie(m, target)) };
     });
-    return this.setMovieSeen.execute(intent.movie, intent.seen, signal).then(() => {
+    return this.setMovieSeen.execute(target, intent.seen, signal).then(() => {
       const previous = this.watchlist.confirmed;
-      return previous && { ...previous, movies: previous.movies.map(m => movieKey(m) === key ? { ...m, seen: intent.seen } : m) };
+      return previous && { ...previous, movies: previous.movies.map(m => sameWatchlistMovie(m, target) ? { ...m, seen: intent.seen } : m) };
     });
   });
   private async drain<S, I extends { readonly id: number }>(lane: Lane<S, I>, again: () => Promise<void>, send: (intent: I, signal: AbortSignal) => Promise<S | null>): Promise<void> {
@@ -243,20 +242,23 @@ export class ProfileStore {
     const { confirmed, phase, intents } = this.watchlist;
     let movies = [...(confirmed?.movies ?? [])];
     const pending = new Map<string, WatchlistMovie>();
+    // Pending entries are keyed by the row key of the movies entry they show,
+    // so an id-only save that merged with a confirmed entry is listed once.
     for (const intent of intents) {
-      const key = movieKey(intent.movie);
-      const index = movies.findIndex(m => movieKey(m) === key);
+      const index = movies.findIndex(m => sameWatchlistMovie(m, intent.movie));
       if (intent.kind === 'remove') {
-        movies = movies.filter(m => movieKey(m) !== key);
-        pending.delete(key);
+        movies = movies.filter(m => !sameWatchlistMovie(m, intent.movie));
+        for (const [key, entry] of pending) if (sameWatchlistMovie(entry, intent.movie)) pending.delete(key);
       } else if (intent.kind === 'setSeen') {
         if (index < 0) continue;
+        const key = watchlistRowKey(movies[index]);
         movies[index] = { ...movies[index], seen: intent.seen };
         if (pending.has(key)) pending.set(key, movies[index]);
       } else {
         if (index < 0) movies.push({ ...intent.movie, seen: intent.seen });
         else movies[index] = { ...movies[index], seen: movies[index].seen || intent.seen };
-        pending.set(key, movies[index < 0 ? movies.length - 1 : index]);
+        const entry = movies[index < 0 ? movies.length - 1 : index];
+        pending.set(watchlistRowKey(entry), entry);
       }
     }
     // Same order as the server, so pending saves land where they will stay.

@@ -3,7 +3,7 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 import type { MovieSearchCandidate } from '../../../domain/movie-search';
 import { useThemedStyles, type ThemeColors } from './theme';
 
-export function MovieSearchRow({ movie, actionGroup }: { movie: MovieSearchCandidate; actionGroup?: ReactNode }) {
+export function MovieSearchRow({ movie, actionGroup }: { movie: Pick<MovieSearchCandidate, 'title' | 'releaseDate' | 'posterImageUrl' | 'overview'>; actionGroup?: ReactNode }) {
   const styles = useThemedStyles(createStyles);
   const [failed, setFailed] = useState(false);
   const overview = movie.overview?.replace(/\s+/g, ' ').trim();

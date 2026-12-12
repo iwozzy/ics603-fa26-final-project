@@ -145,3 +145,19 @@ The service spans `watchlist.remove` and `watchlist.set_seen` record finite `fai
   - removing the last movie leaves a blank screen with focus on the list fallback.
 
 Deferred: visual seen styling, filtering or grouping, movie details and trailers, user-chosen ordering, paging, undo, toasts, and cross-tab sync.
+
+## F011 amendment, 2026-12-11: application ids
+
+Watchlist movies in `GET /api/v1/profile` and `POST /api/v1/watchlist` now carry `id` (`movies.id`). Each watchlist write accepts either its existing TMDB body or an id body (`anyOf` in OpenAPI):
+
+| Endpoint | TMDB form (unchanged) | Id form (new) |
+|---|---|---|
+| `POST /api/v1/watchlist` | `{"provider":"tmdb","provider_id":…,"seen":…}` | `{"id":…,"seen":…}` (`SaveMovieByIdRequest`) |
+| `PATCH /api/v1/watchlist` | `{"provider":"tmdb","provider_id":…,"seen":…}` | `{"id":…,"seen":…}` (`SaveMovieByIdRequest`) |
+| `DELETE /api/v1/watchlist` | `{"provider":"tmdb","provider_id":…}` | `{"id":…}` (`RemoveMovieByIdRequest`) |
+
+Ids are strict integers in `1..2^53-1`, and extra fields are forbidden. The domain target is `MovieIdentity | StoredMovie`. `PATCH` and `DELETE` by id filter the guest's own rows on `watchlist.movie_id`, so they can touch only this guest's watchlist.
+
+**Timeline guard on `POST` by id.** A save by id inserts only if the movie passes `TIMELINE_ELIGIBLE`, the timeline's own predicate: dated, with a credit from someone this guest follows, or already on this guest's watchlist. Anything else is the bare `500`. `POST` returns the whole watchlist with titles, overviews and posters, and movie ids are sequential. Without this guard, a save, read, remove loop could walk the entire stored catalogue, the exposure the details endpoint's visibility rule prevents. The modal offers Add only on movies a followed person reaches, so its saves always pass. A save by id still requests an overview-embedding pass on commit.
+
+**Client.** `WatchlistMovie` carries `id` and, when it came from search, its TMDB identity. An optimistic save from the modal has only the id. `sameWatchlistMovie` matches two entries by `id` when both have one, otherwise by `provider:providerId`. That keeps a pending modal save and its confirmed entry as one row. A target with a TMDB identity is sent in the TMDB form, so Search and the Watchlist screen send exactly what they did before. An id-only target, from the modal or a pending modal save, is sent in the id form. Rows are keyed by `watchlistRowKey`. [F011 movie details architecture](movie-details.md)

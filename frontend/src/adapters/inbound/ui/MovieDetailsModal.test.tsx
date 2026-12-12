@@ -1,0 +1,227 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
+import { GetMovieDetails } from '../../../application/use-cases/get-movie-details';
+import type { PersonSummary } from '../../../domain/people';
+import type { WatchlistMovie, WatchlistSnapshot } from '../../../domain/watchlist';
+import { DeferredFollowing, movie as candidate, person, profile, profileStoreFor } from '../../../test-utils/fakes/following';
+import { castCredit, crewCredit, DeferredMovieDetails, movieDetails } from '../../../test-utils/fakes/movie-details';
+import { MovieDetailsContext } from './MovieDetailsContext';
+import { MovieDetailsModal } from './MovieDetailsModal';
+import * as palette from './poster-palette';
+import { ProfileContext } from './ProfileContext';
+import * as strip from './ThemedStrip';
+
+const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+const MOVIE = { id: 550, title: 'Bullet Train', releaseDate: '2022-08-03', overview: 'On a train.', posterImageUrl: 'https://image.tmdb.org/t/p/w500/x.jpg' };
+const followed = (id: number): PersonSummary => ({ ...person(1000 + id), id });
+const saved = (seen = false): WatchlistMovie => ({ ...candidate(77, '2022-08-03'), id: 550, seen });
+const watchlist = (...movies: WatchlistMovie[]): WatchlistSnapshot => ({ movies, limit: 10 });
+const CREDITS = [castCredit(1, 'Ladybug', 0), crewCredit(3, 'Writer'), castCredit(2, 'Prince', 1), crewCredit(3, 'Director'), castCredit(3, null, null)];
+
+afterEach(() => { jest.restoreAllMocks(); });
+
+async function setup({ following = [followed(3), followed(1)], list = watchlist(), poster = null as unknown }: { following?: PersonSummary[]; list?: WatchlistSnapshot; poster?: unknown } = {}) {
+  const fake = new DeferredFollowing();
+  const store = profileStoreFor(fake);
+  store.start();
+  fake.profileCalls[0].resolve(profile({ people: following, limit: 3 }, list));
+  await act(flush);
+  const details = new DeferredMovieDetails();
+  const onClose = jest.fn();
+  const view = await render(<ProfileContext.Provider value={store}>
+    <MovieDetailsContext.Provider value={{ getMovieDetails: new GetMovieDetails(details) }}>
+      <MovieDetailsModal movie={MOVIE} poster={poster} onClose={onClose} />
+    </MovieDetailsContext.Provider>
+  </ProfileContext.Provider>);
+  const resolve = (credits = CREDITS) => act(async () => { details.calls[0].resolve(movieDetails(550, credits)); await flush(); });
+  return { fake, store, details, onClose, view, resolve };
+}
+const dialog = () => screen.getByTestId('movie-details');
+const panel = () => within(screen.getByTestId('movie-details-panel'));
+const rowNames = () => panel().queryAllByTestId(/^credit-row-/).map(row => row.props.testID);
+const button = (name: string) => screen.queryByRole('button', { name });
+
+it('opens on FOLLOWING showing followed people in profile order with joined roles', async () => {
+  const { details, resolve } = await setup();
+  expect(details.calls.map(call => call.id)).toEqual([550]);
+  expect(screen.getByRole('tab', { name: 'FOLLOWING' })).toBeSelected();
+  expect(dialog().props['aria-label']).toBe('Bullet Train');
+  await resolve();
+  expect(rowNames()).toEqual(['credit-row-3', 'credit-row-1']);
+  expect(panel().getByText('Person 3')).toBeTruthy();
+  expect(panel().getByText('Writer · Director')).toBeTruthy();
+  expect(panel().getByText('Ladybug')).toBeTruthy();
+  expect(panel().queryByText('Person 2')).toBeNull();
+});
+
+it('switches to CAST and CREW', async () => {
+  const { resolve } = await setup();
+  await resolve();
+  await fireEvent.press(screen.getByRole('tab', { name: 'CAST' }));
+  expect(screen.getByRole('tab', { name: 'CAST' })).toBeSelected();
+  expect(rowNames()).toEqual(['credit-row-1', 'credit-row-2', 'credit-row-3']);
+  expect(panel().getByText('Prince')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('tab', { name: 'CREW' }));
+  expect(rowNames()).toEqual(['credit-row-3']);
+  expect(panel().getByText('Writer · Director')).toBeTruthy();
+});
+
+it('renders blank, with no spinner or message, while loading, after a failure and for an empty tab', async () => {
+  const assertBlank = () => {
+    expect(panel().queryByText(/./)).toBeNull();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  };
+  const loading = await setup();
+  assertBlank();
+  await act(async () => { loading.details.calls[0].reject(new Error('offline')); await flush(); });
+  assertBlank();
+  expect(button('Retry')).toBeNull();
+  await loading.view.unmount();
+  const empty = await setup({ following: [followed(9)] });
+  await empty.resolve([castCredit(1, 'Ladybug', 0)]);
+  assertBlank();
+});
+
+it('shows Add + and Seen? at once for an unsaved movie before details resolve', async () => {
+  const { details } = await setup();
+  expect(details.calls[0]).toBeDefined();
+  expect(button('Add +')).toBeTruthy();
+  expect(button('Seen?')).toBeTruthy();
+});
+
+it('Add keeps the action row', async () => {
+  const { fake, onClose } = await setup();
+  await fireEvent.press(button('Add +')!);
+  expect(button('Added')).toBeTruthy();
+  expect(button('Seen?')).toBeTruthy();
+  await act(flush);
+  expect(fake.saveCalls[0].identity).toEqual({ id: 550, title: 'Bullet Train', releaseDate: '2022-08-03', posterImageUrl: MOVIE.posterImageUrl, overview: 'On a train.' });
+  expect(fake.saveCalls[0].seen).toBe(false);
+  // Details are still pending, and the movie is now saved: the row must stay.
+  await act(async () => { fake.saveCalls[0].resolve(watchlist(saved())); await flush(); });
+  expect(button('Added')).toBeTruthy();
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+it('Seen? on an unsaved movie saves it as seen', async () => {
+  const { fake } = await setup();
+  await fireEvent.press(button('Seen?')!);
+  await act(flush);
+  expect(fake.saveCalls[0].seen).toBe(true);
+  expect(button('Added')).toBeTruthy();
+  expect(button('Seen ✔')).toBeTruthy();
+});
+
+it('hides actions for a watchlist-only movie and while a saved movie waits for credits', async () => {
+  const waiting = await setup({ list: watchlist(saved()) });
+  expect(button('Added')).toBeNull();
+  expect(button('Seen?')).toBeNull();
+  await waiting.resolve([castCredit(5, 'Unfollowed', 0)]);
+  expect(button('Added')).toBeNull();
+  await waiting.view.unmount();
+  const failed = await setup({ list: watchlist(saved()) });
+  await act(async () => { failed.details.calls[0].reject(new Error('offline')); await flush(); });
+  expect(button('Added')).toBeNull();
+});
+
+it('shows Added and Seen ✔ for a saved followed movie and toggles them by id', async () => {
+  const { fake, resolve, onClose } = await setup({ list: watchlist(saved(true)) });
+  await resolve();
+  expect(button('Added')).toBeTruthy();
+  await fireEvent.press(button('Seen ✔')!);
+  expect(button('Seen?')).toBeTruthy();
+  await act(flush);
+  expect(fake.setSeenCalls[0].identity).toEqual({ id: 550 });
+  expect(fake.setSeenCalls[0].seen).toBe(false);
+  await act(async () => { fake.setSeenCalls[0].resolve(); await flush(); });
+  await fireEvent.press(button('Seen?')!);
+  await act(flush);
+  expect(fake.setSeenCalls[1]).toMatchObject({ identity: { id: 550 }, seen: true });
+  await act(async () => { fake.setSeenCalls[1].resolve(); await flush(); });
+  await fireEvent.press(button('Added')!);
+  await act(flush);
+  expect(fake.removeCalls[0].identity).toEqual({ id: 550 });
+  // Removed, the movie was saved at open but has a followed credit: Add + returns.
+  expect(button('Add +')).toBeTruthy();
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+it('keeps each pressed action button mounted when its label changes, so keyboard focus stays on it', async () => {
+  const { fake } = await setup();
+  const add = button('Add +')!;
+  const seen = button('Seen?')!;
+  await fireEvent.press(add);
+  await act(flush);
+  // A remounted button would drop focus to the document body.
+  expect(button('Added')).toBe(add);
+  expect(button('Seen?')).toBe(seen);
+  await act(async () => { fake.saveCalls[0].resolve(watchlist(saved())); await flush(); });
+  await fireEvent.press(seen);
+  await act(flush);
+  expect(button('Seen ✔')).toBe(seen);
+  expect(button('Added')).toBe(add);
+});
+
+it('hides Add + and Seen? when the watchlist is full and the movie is unsaved', async () => {
+  const full = watchlist(...Array.from({ length: 10 }, (_, i): WatchlistMovie => ({ ...candidate(i + 1), id: i + 1, seen: false })));
+  await setup({ list: full });
+  expect(button('Add +')).toBeNull();
+  expect(button('Seen?')).toBeNull();
+});
+
+it('backdrop press and onRequestClose call onClose; actions never do', async () => {
+  const { onClose } = await setup();
+  await fireEvent.press(button('Seen?')!);
+  await fireEvent.press(screen.getByRole('tab', { name: 'CREW' }));
+  expect(onClose).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByLabelText('Close movie details', { includeHiddenElements: true }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+  const modal = screen.container.queryAll(node => typeof node.type === 'string' && node.type.endsWith('Modal'))[0];
+  await act(() => modal.props.onRequestClose());
+  expect(onClose).toHaveBeenCalledTimes(2);
+});
+
+it('has a fixed size from the window and the list as its only scroller', async () => {
+  const { resolve } = await setup();
+  const before = StyleSheet.flatten(dialog().props.style);
+  await resolve();
+  const after = StyleSheet.flatten(dialog().props.style);
+  expect(after).toMatchObject({ width: before.width, height: before.height, borderRadius: 16, overflow: 'hidden' });
+  expect(typeof after.width).toBe('number');
+  expect(typeof after.height).toBe('number');
+});
+
+it('shows 64 px avatars and no divider above the actions', async () => {
+  const { resolve } = await setup();
+  await resolve();
+  const avatar = panel().getAllByLabelText(/ silhouette$/)[0];
+  expect(StyleSheet.flatten(avatar.props.style)).toMatchObject({ width: 64, height: 64 });
+  const actions = StyleSheet.flatten(button('Add +')!.parent!.props.style);
+  expect(actions.borderTopWidth ?? 0).toBe(0);
+});
+
+it('dims the timeline behind it lightly, at 20% black', async () => {
+  await setup();
+  const backdrop = screen.getByLabelText('Close movie details', { includeHiddenElements: true });
+  expect(StyleSheet.flatten(backdrop.props.style)).toMatchObject({ backgroundColor: 'rgba(0, 0, 0, 0.2)' });
+});
+
+it('uses the fallback strip when the poster cannot be sampled', async () => {
+  const sample = jest.spyOn(palette, 'samplePosterPalette').mockReturnValue(null);
+  const drawn = jest.spyOn(strip, 'ThemedStrip');
+  const element = { poster: true };
+  await setup({ poster: element });
+  expect(sample).toHaveBeenCalledWith(element);
+  expect(drawn.mock.calls.at(-1)![0]).toEqual({ gradient: null });
+});
+
+it('draws the sampled palette as a gradient, sampled once', async () => {
+  const colors = [{ hex: '#111111', area: 0.6 }, { hex: '#222222', area: 0.4 }];
+  const sample = jest.spyOn(palette, 'samplePosterPalette').mockReturnValue(colors);
+  const drawn = jest.spyOn(strip, 'ThemedStrip');
+  const { resolve } = await setup({ poster: {} });
+  await resolve();
+  expect(sample).toHaveBeenCalledTimes(1);
+  expect(drawn.mock.calls.at(-1)![0]).toEqual({ gradient: palette.posterGradient(colors) });
+});

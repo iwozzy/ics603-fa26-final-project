@@ -54,7 +54,7 @@ test('sidebar opens Watchlist and lists saved movies newest release first', asyn
 
 test('routed profile: undated movies appear first and same-date movies by title', async ({ page }) => {
   const movie = (provider_id: number, title: string, release_date: string | null) =>
-    ({ provider: 'tmdb', provider_id, title, release_date, poster_image_url: null, overview: 'Overview ' + provider_id, seen: false });
+    ({ id: provider_id, provider: 'tmdb', provider_id, title, release_date, poster_image_url: null, overview: 'Overview ' + provider_id, seen: false });
   // Deliberately out of order: the client sorts its projection.
   const movies = [movie(1, 'Old', '2013-01-01'), movie(2, 'Zed', '2020-05-01'), movie(3, 'B', null),
     movie(4, 'Alpha', '2020-05-01'), movie(5, 'A', null)];

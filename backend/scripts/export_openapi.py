@@ -11,6 +11,7 @@ from lumiere.application.ports.following import (
     UnfollowPersonPort,
 )
 from lumiere.application.ports.guests import GuestIdentities
+from lumiere.application.ports.movie_details import GetMovieDetailsPort
 from lumiere.application.ports.profile import GetProfilePort
 from lumiere.application.ports.search import (
     MovieExtractSearch,
@@ -41,6 +42,7 @@ def export() -> None:
         remove_movie=cast(RemoveMoviePort, None),
         set_movie_seen=cast(SetMovieSeenPort, None),
         get_profile=cast(GetProfilePort, None),
+        get_movie_details=cast(GetMovieDetailsPort, None),
     )
     document = create_app(services).openapi()
     path = Path(__file__).resolve().parents[2] / "openapi.json"

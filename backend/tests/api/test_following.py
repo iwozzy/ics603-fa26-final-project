@@ -41,6 +41,7 @@ async def test_list_empty_and_follow_exact_snapshot_without_catalog_work(
         "limit": 3,
         "people": [
             {
+                "id": 4139,
                 "provider": "tmdb",
                 "provider_id": 4139,
                 "name": "Tom",

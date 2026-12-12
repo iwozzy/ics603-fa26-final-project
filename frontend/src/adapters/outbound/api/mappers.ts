@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import type { PersonResponse } from './generated/types.gen';
+import type { FollowedPersonResponse, PersonResponse } from './generated/types.gen';
 import { normalizeQuery, type PersonSummary, type SearchResult } from '../../../domain/people';
 import { zSearchPeopleResponse } from './generated/zod.gen';
 
@@ -15,4 +15,9 @@ export function mapSearchResult(value: unknown): SearchResult {
 
 export function mapPerson(person: PersonResponse): PersonSummary {
   return { provider: person.provider, providerId: person.provider_id, name: person.name, knownForDepartment: person.known_for_department, profileImageUrl: person.profile_image_url, knownFor: person.known_for };
+}
+
+/** Followed people are stored, so they also carry the application id. */
+export function mapFollowedPerson(person: FollowedPersonResponse): PersonSummary {
+  return { id: person.id, ...mapPerson(person) };
 }

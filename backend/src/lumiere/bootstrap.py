@@ -27,6 +27,9 @@ from lumiere.adapters.outbound.persistence.filmography_unit_of_work import (
 from lumiere.adapters.outbound.persistence.following_unit_of_work import (
     PostgresFollowingUnitOfWork,
 )
+from lumiere.adapters.outbound.persistence.movie_details_unit_of_work import (
+    PostgresMovieDetailsUnitOfWork,
+)
 from lumiere.adapters.outbound.persistence.movies_unit_of_work import (
     PostgresMoviesUnitOfWork,
 )
@@ -60,6 +63,7 @@ from lumiere.application.use_cases.following import (
 )
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.list_timeline import ListTimeline
+from lumiere.application.use_cases.movie_details import GetMovieDetails
 from lumiere.application.use_cases.profile import GetProfile
 from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
 from lumiere.application.use_cases.search_movies import SearchMovies
@@ -299,6 +303,9 @@ def build_container(settings: Settings) -> AppContainer:
         remove_movie=RemoveMovie(watchlist_uows),
         set_movie_seen=SetMovieSeen(watchlist_uows),
         get_profile=GetProfile(profile_uows),
+        get_movie_details=GetMovieDetails(
+            partial(PostgresMovieDetailsUnitOfWork, application.sessions)
+        ),
     )
     return AppContainer(
         observe_services(services),

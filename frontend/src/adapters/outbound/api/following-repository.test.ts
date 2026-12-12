@@ -4,7 +4,7 @@ import { HttpFollowingRepository } from './following-repository';
 import { HttpGuestSessionRepository } from './guest-session-repository';
 import { mapFollowingSnapshot } from './following-mappers';
 
-const payload = { limit: 3, people: [{ provider: 'tmdb', provider_id: 4139, name: 'Tom', known_for_department: null, profile_image_url: null, known_for: ['Alien'] }] };
+const payload = { limit: 3, people: [{ id: 17, provider: 'tmdb', provider_id: 4139, name: 'Tom', known_for_department: null, profile_image_url: null, known_for: ['Alien'] }] };
 const signal = () => new AbortController().signal;
 const response = (body: unknown = payload, ok = true) => ({ ok, headers: new Headers({ 'X-Lumiere-Guest-Created': 'false' }), json: async () => body }) as Response;
 
@@ -13,7 +13,7 @@ test('following transport sends identity only and maps stored summaries', async 
   const sessions = new HttpGuestSessionRepository(fetcher);
   const repository = new HttpFollowingRepository(fetcher, sessions);
   const followed = await repository.follow({ provider: 'tmdb', providerId: 4139 }, signal());
-  expect(followed).toEqual({ limit: 3, people: [{ provider: 'tmdb', providerId: 4139, name: 'Tom', knownForDepartment: null, profileImageUrl: null, knownFor: ['Alien'] }] });
+  expect(followed).toEqual({ limit: 3, people: [{ id: 17, provider: 'tmdb', providerId: 4139, name: 'Tom', knownForDepartment: null, profileImageUrl: null, knownFor: ['Alien'] }] });
   const [url, post] = fetcher.mock.calls[1];
   expect(url).toBe('/api/v1/following');
   expect(post).toMatchObject({ method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' } });

@@ -6,7 +6,12 @@ from uuid import UUID
 
 from lumiere.application.ports.watchlist import WatchlistRepository
 from lumiere.domain.people import CatalogProvider
-from lumiere.domain.watchlist import MovieIdentity, WatchlistMovie
+from lumiere.domain.watchlist import (
+    MovieIdentity,
+    StoredMovie,
+    WatchlistMovie,
+    WatchlistTarget,
+)
 
 
 def sample_movie(provider_id: int) -> WatchlistMovie:
@@ -18,6 +23,7 @@ def sample_movie(provider_id: int) -> WatchlistMovie:
         None,
         None,
         False,
+        provider_id,
     )
 
 
@@ -25,6 +31,8 @@ class MemoryWatchlist:
     def __init__(self) -> None:
         self.profiles: set[UUID] = set()
         self.movies: dict[int, WatchlistMovie] = {}
+        # Movie ids on the guest's timeline: only these can be saved by id.
+        self.eligible: set[int] = set()
         self.memberships: dict[tuple[UUID, int], tuple[int, bool]] = {}
         self.operations: list[str] = []
         self.commits = 0
@@ -72,17 +80,18 @@ class MemoryWatchlistTransaction:
         self.store.operations.append("lock_profile")
         return profile_id in self.store.profiles
 
-    async def add(self, profile_id: UUID, identity: MovieIdentity, seen: bool) -> bool:
+    async def add(self, profile_id: UUID, target: WatchlistTarget, seen: bool) -> bool:
         self.store.operations.append("add")
-        movie_id = next(
-            (
-                key
-                for key, movie in self.store.movies.items()
-                if (movie.provider, movie.provider_id)
-                == (identity.provider, identity.provider_id)
-            ),
-            None,
-        )
+        if isinstance(target, StoredMovie):
+            on_timeline = target.id in self.store.eligible or any(
+                owner == profile_id and movie_id == target.id
+                for owner, movie_id in self.memberships
+            )
+            movie_id = (
+                target.id if on_timeline and target.id in self.store.movies else None
+            )
+        else:
+            movie_id = self.movie_id(target)
         if movie_id is None:
             return False
         existing = self.memberships.get((profile_id, movie_id))
@@ -93,7 +102,10 @@ class MemoryWatchlistTransaction:
             self.memberships[profile_id, movie_id] = (existing[0], existing[1] or seen)
         return True
 
-    def movie_id(self, identity: MovieIdentity) -> int | None:
+    def movie_id(self, target: WatchlistTarget) -> int | None:
+        if isinstance(target, StoredMovie):
+            return target.id if target.id in self.store.movies else None
+        identity: MovieIdentity = target
         return next(
             (
                 key
@@ -104,16 +116,16 @@ class MemoryWatchlistTransaction:
             None,
         )
 
-    async def remove(self, profile_id: UUID, identity: MovieIdentity) -> None:
+    async def remove(self, profile_id: UUID, target: WatchlistTarget) -> None:
         self.store.operations.append("remove")
-        if (movie_id := self.movie_id(identity)) is not None:
+        if (movie_id := self.movie_id(target)) is not None:
             self.memberships.pop((profile_id, movie_id), None)
 
     async def set_seen(
-        self, profile_id: UUID, identity: MovieIdentity, seen: bool
+        self, profile_id: UUID, target: WatchlistTarget, seen: bool
     ) -> None:
         self.store.operations.append("set_seen")
-        movie_id = self.movie_id(identity)
+        movie_id = self.movie_id(target)
         if (
             movie_id is not None
             and (existing := self.memberships.get((profile_id, movie_id))) is not None
@@ -135,5 +147,6 @@ class MemoryWatchlistTransaction:
             reverse=True,
         )
         return tuple(
-            replace(self.store.movies[movie_id], seen=seen) for movie_id, seen in owned
+            replace(self.store.movies[movie_id], seen=seen, id=movie_id)
+            for movie_id, seen in owned
         )

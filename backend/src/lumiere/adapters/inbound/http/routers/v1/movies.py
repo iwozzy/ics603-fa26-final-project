@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, File, Query, Request, Response, UploadFile
+from fastapi import APIRouter, File, Path, Query, Request, Response, UploadFile
 
 from lumiere.adapters.inbound.http.context import (
     COOKIE_NAME,
@@ -9,6 +9,7 @@ from lumiere.adapters.inbound.http.context import (
     quota_ip_key,
 )
 from lumiere.adapters.inbound.http.deps import HttpServices
+from lumiere.adapters.inbound.http.schemas.movie_details import MovieDetailsResponse
 from lumiere.adapters.inbound.http.schemas.movies import (
     SearchMoviesResponse,
     note_response,
@@ -22,6 +23,7 @@ from lumiere.domain.movie_photo import (
 )
 from lumiere.domain.movie_search import SearchMoviesResult
 from lumiere.domain.search import is_note_query, normalize_movie_query
+from lumiere.domain.timeline import MAX_MOVIE_ID
 
 
 def movies_router(services: HttpServices) -> APIRouter:
@@ -96,5 +98,31 @@ def movies_router(services: HttpServices) -> APIRouter:
         # Photo results are never cached by the browser.
         response.headers["Cache-Control"] = "no-store"
         return note_response(result)
+
+    # Registered after both search routes so /api/v1/movies/search never
+    # parses as a movie id.
+    @router.get(
+        "/api/v1/movies/{movie_id}",
+        operation_id="getMovieDetails",
+        response_model=MovieDetailsResponse,
+        response_model_exclude_unset=True,
+        responses={500: {"description": "Movie details failed"}},
+    )
+    async def movie_details(
+        request: Request,
+        response: Response,
+        movie_id: Annotated[int, Path(ge=1, le=MAX_MOVIE_ID)],
+        include: Annotated[Literal["credits"] | None, Query()] = None,
+    ) -> MovieDetailsResponse:
+        context = await services.guests.resolve(
+            request.cookies.get(COOKIE_NAME),
+            quota_ip_key(request, services),
+            datetime.now(UTC),
+        )
+        details = await services.get_movie_details.execute(
+            movie_id, include == "credits", context
+        )
+        response.headers["Cache-Control"] = "private, max-age=300"
+        return MovieDetailsResponse.from_details(details)
 
     return router
