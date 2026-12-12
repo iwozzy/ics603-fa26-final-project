@@ -16,11 +16,11 @@ beforeAll(() => { original = globals.HTMLImageElement; globals.HTMLImageElement 
 afterAll(() => { globals.HTMLImageElement = original; });
 beforeEach(() => { mockGetPaletteSync.mockReset(); });
 
-it('pads a short palette to five stops', () =>
-  expect(posterGradient(['#111111', '#222222'])).toBe('linear-gradient(90deg, #111111, #222222, #222222, #222222, #222222)'));
+it('pads a short palette to three stops', () =>
+  expect(posterGradient(['#111111', '#222222'])).toBe('linear-gradient(90deg, #111111, #222222, #222222)'));
 
-it('uses exactly five stops in palette order', () =>
-  expect(posterGradient(['#1', '#2', '#3', '#4', '#5', '#6'])).toBe('linear-gradient(90deg, #1, #2, #3, #4, #5)'));
+it('uses exactly three stops in palette order', () =>
+  expect(posterGradient(['#1', '#2', '#3', '#4', '#5'])).toBe('linear-gradient(90deg, #1, #2, #3)'));
 
 it('returns null for no colours', () => expect(posterGradient([])).toBeNull());
 
@@ -50,7 +50,7 @@ it('returns hex colours from Color Thief', () => {
   mockGetPaletteSync.mockReturnValue([color('#aa0000'), color('#00bb00'), color('#0000cc')]);
   expect(samplePosterPalette(element)).toEqual(['#aa0000', '#00bb00', '#0000cc']);
   // Grey, black and washed-out pixels are left out, so the strip isn't muddy.
-  expect(mockGetPaletteSync).toHaveBeenCalledWith(element, { colorCount: 5, minSaturation: 0.15 });
+  expect(mockGetPaletteSync).toHaveBeenCalledWith(element, { colorCount: 3, minSaturation: 0.15 });
 });
 
 it('native sampling is always null', () => {

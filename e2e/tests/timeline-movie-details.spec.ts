@@ -121,7 +121,7 @@ test('the strip is a gradient of the loaded poster', async ({ page }) => {
   await open(page, movieRow(page, withPoster.id).getByRole('button'));
   const gradient = await strip(page).evaluate(node => getComputedStyle(node).backgroundImage);
   expect(gradient.startsWith('linear-gradient(90deg')).toBe(true);
-  expect(gradient.match(/rgb\(/g)?.length).toBe(5);
+  expect(gradient.match(/rgb\(/g)?.length).toBe(3);
   // Its lower edge fades into the modal.
   expect(await strip(page).evaluate(node => getComputedStyle(node).maskImage)).toContain('linear-gradient');
   expect(requested.filter(posterUrl)).toHaveLength(1);
