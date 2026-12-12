@@ -17,8 +17,8 @@ them yet; a later feature will.
 
 ## Goals
 
-- Every stored movie gets its top 14 cast and its crew in the listed jobs (below), refreshed at most
-  weekly.
+- Every stored movie with a release date gets its top 14 cast and its crew in the listed jobs (below),
+  refreshed at most weekly.
 - New movie details columns are filled from the same TMDB response.
 - TMDB requests share the existing provider gate (rate, in-flight and 429 cooldown) with every other TMDB
   call.
@@ -86,13 +86,16 @@ Loop:
 
    ```sql
    SELECT id, tmdb_id FROM movies
-   WHERE tmdb_last_credits_hydration IS NULL
-      OR tmdb_last_credits_hydration < now() - interval '7 days'
-   ORDER BY release_date DESC NULLS LAST, id DESC
+   WHERE release_date IS NOT NULL
+     AND (tmdb_last_credits_hydration IS NULL
+          OR tmdb_last_credits_hydration < now() - interval '7 days')
+   ORDER BY release_date DESC, id DESC
    LIMIT 10
    ```
 
-   Undated movies come last (Postgres defaults `DESC` to nulls first). An empty result ends the run.
+   Undated movies are never selected (owner's decision, 2026-12-11): they need no credits, and excluding
+   them lets the order match a forward scan of `ix_movies_release_date_id`, so no sort is needed. An empty
+   result ends the run.
 2. **Fetch** all movies in the batch concurrently, each through the provider gate with `context=None`:
    `GET /3/movie/{tmdb_id}?append_to_response=credits`. A temporary failure is retried up to 3 attempts in
    total with a 1 second delay, as `HydrateFilmography` does. The gate's first-come line means user

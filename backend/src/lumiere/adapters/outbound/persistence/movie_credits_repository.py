@@ -7,11 +7,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lumiere.application.ports.movie_credits import PendingMovie
 from lumiere.domain.movie_credits import CreditPerson, HydratedCredit, HydratedMovie
 
+# Undated movies need no credits. Excluding them lets the order match a
+# forward scan of ix_movies_release_date_id, so no sort is needed.
 _PENDING = text("""
     SELECT id, tmdb_id FROM movies
-    WHERE tmdb_last_credits_hydration IS NULL
-       OR tmdb_last_credits_hydration < now() - make_interval(days => :days)
-    ORDER BY release_date DESC NULLS LAST, id DESC
+    WHERE release_date IS NOT NULL
+      AND (tmdb_last_credits_hydration IS NULL
+           OR tmdb_last_credits_hydration < now() - make_interval(days => :days))
+    ORDER BY release_date DESC, id DESC
     LIMIT :limit
 """)
 

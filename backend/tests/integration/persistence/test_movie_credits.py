@@ -4,6 +4,7 @@ from datetime import date
 from sqlalchemy import event, func, select, text
 
 from lumiere.adapters.outbound.persistence.models import CreditRow, MovieRow, PersonRow
+from lumiere.adapters.outbound.persistence.movie_credits_repository import _PENDING
 from lumiere.adapters.outbound.persistence.movie_credits_unit_of_work import (
     PostgresMovieCreditsUnitOfWork,
 )
@@ -76,7 +77,7 @@ async def movie_ids(uows: MovieCreditsUows) -> dict[int, int]:
     return {tmdb_id: movie_id for tmdb_id, movie_id in rows}
 
 
-async def test_pending_orders_by_release_date_desc_nulls_last_then_id_desc(
+async def test_pending_orders_by_release_date_desc_then_id_desc_and_skips_undated(
     movie_credits_uows: MovieCreditsUows,
 ) -> None:
     await seed_movie(movie_credits_uows, 1, release_date=None)
@@ -89,8 +90,30 @@ async def test_pending_orders_by_release_date_desc_nulls_last_then_id_desc(
     async with movie_credits_uows() as uow:
         pending = await uow.movie_credits.pending(10, 7)
 
-    assert pending == [
-        PendingMovie(ids[tmdb_id], tmdb_id) for tmdb_id in (3, 4, 2, 5, 1)
+    assert pending == [PendingMovie(ids[tmdb_id], tmdb_id) for tmdb_id in (3, 4, 2)]
+
+
+async def test_pending_order_is_served_by_the_release_date_index(
+    movie_credits_uows: MovieCreditsUows,
+) -> None:
+    async with movie_credits_uows() as uow:
+        # Tiny test tables favour a sequential scan; forbid it to ask whether
+        # the index can supply the order at all.
+        await uow.session.execute(text("SET LOCAL enable_seqscan = off"))
+        plan = await uow.session.scalar(
+            text("EXPLAIN (FORMAT JSON) " + str(_PENDING)),
+            {"limit": 10, "days": 7},
+        )
+
+    def nodes(node: dict[str, object]) -> list[dict[str, object]]:
+        children = node.get("Plans", [])
+        assert isinstance(children, list)
+        return [node, *(n for child in children for n in nodes(child))]
+
+    plan_nodes = nodes(plan[0]["Plan"])
+    assert "Sort" not in [node["Node Type"] for node in plan_nodes]
+    assert "ix_movies_release_date_id" in [
+        node.get("Index Name") for node in plan_nodes
     ]
 
 
