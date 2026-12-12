@@ -73,6 +73,10 @@ class MovieCreditsPassObservation:
     people: int = 0
     credits: int = 0
     duration_ms: int = 0
+    # Failed write attempts in the run, and the category of the last one:
+    # "timeout", a storage category such as "storage", or "internal".
+    write_failures: int = 0
+    write_failure: str | None = None
 
 
 type ObserveMovieCreditsPass = Callable[

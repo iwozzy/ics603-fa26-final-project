@@ -19,7 +19,7 @@ from lumiere.application.ports.movie_credits import (
     PendingMovie,
 )
 from lumiere.application.ports.provider_gate import ProviderGate
-from lumiere.domain.errors import HydrationFailed
+from lumiere.domain.errors import HydrationFailed, SearchFailed
 from lumiere.domain.movie_credits import HydratedMovie
 
 
@@ -47,6 +47,15 @@ def _classify(
     return hydrated, permanent, temporary
 
 
+def _write_failure(error: Exception) -> str:
+    """A category for a failed write; never the error's text."""
+    if isinstance(error, TimeoutError):
+        return "timeout"
+    if isinstance(error, SearchFailed):
+        return error.category
+    return "internal"
+
+
 class MovieCreditsWorker:
     """One "run requested" flag drives one loop of batches.
 
@@ -68,6 +77,7 @@ class MovieCreditsWorker:
         attempt_timeout: float = 5,
         retry_delay: float = 1,
         transaction_timeout: float = 5,
+        write_timeout: float = 30,
         observe: ObserveMovieCreditsPass | None = None,
     ) -> None:
         self.factory = factory
@@ -78,6 +88,9 @@ class MovieCreditsWorker:
         self._attempt_timeout = attempt_timeout
         self._retry_delay = retry_delay
         self._transaction_timeout = transaction_timeout
+        # One statement carries a whole batch; the dev database has taken
+        # seconds for what runs in milliseconds locally.
+        self._write_timeout = write_timeout
         self._observe = observe
         # Consecutive temporary-failure runs per movie id, oldest first.
         self._strikes: dict[int, int] = {}
@@ -149,7 +162,7 @@ class MovieCreditsWorker:
 
         if hydrated or permanent or struck:
             payload = [movie for _, movie in hydrated]
-            if not await self._write(payload, [*permanent, *struck]):
+            if not await self._write(payload, [*permanent, *struck], observation):
                 # The failed write is a temporary failure for every movie in it.
                 return await self._after_failed_write(batch, permanent, observation)
             observation.hydrated += len(payload)
@@ -190,7 +203,7 @@ class MovieCreditsWorker:
         """
         struck = [movie for movie in batch if self._at_strike_limit(movie)]
         stamp = [*permanent, *(movie for movie in struck if movie not in permanent)]
-        if not struck or not await self._write([], stamp):
+        if not struck or not await self._write([], stamp, observation):
             for movie in batch:
                 self._strike(movie.movie_id)
             observation.outcome = "stopped"
@@ -255,16 +268,21 @@ class MovieCreditsWorker:
             raise HydrationFailed("provider_transport", retryable=True) from None
 
     async def _write(
-        self, hydrated: Sequence[HydratedMovie], stamp: Sequence[PendingMovie]
+        self,
+        hydrated: Sequence[HydratedMovie],
+        stamp: Sequence[PendingMovie],
+        observation: MovieCreditsPassObservation,
     ) -> bool:
         stamp_only = [movie.provider_id for movie in stamp]
         for attempt in range(1, self._max_attempts + 1):
             try:
-                async with asyncio.timeout(self._transaction_timeout):
+                async with asyncio.timeout(self._write_timeout):
                     async with self.factory() as uow:
                         await uow.movie_credits.write(hydrated, stamp_only)
                         await uow.commit()
-            except Exception:  # noqa: BLE001 — bounded storage retry
+            except Exception as error:  # noqa: BLE001 — bounded storage retry
+                observation.write_failures += 1
+                observation.write_failure = _write_failure(error)
                 if attempt == self._max_attempts:
                     return False
                 await self._clock.sleep(self._retry_delay)

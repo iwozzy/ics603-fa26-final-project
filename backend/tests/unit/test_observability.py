@@ -1121,8 +1121,22 @@ def test_movie_credits_pass_span_records_counts_outcome_and_duration(
     try:
         for observation in (
             MovieCreditsPassObservation("succeeded", 3, 25, 1, 0, 0, 400, 900, 17),
-            MovieCreditsPassObservation("stopped", 1, 9, 0, 1, 1, 90, 200, 30001),
-            MovieCreditsPassObservation("bogus", 0, 0, 0, 0, 0, 0, 0, 4),  # type: ignore[arg-type]
+            MovieCreditsPassObservation(
+                "stopped", 1, 9, 0, 1, 1, 90, 200, 30001, 3, "timeout"
+            ),
+            MovieCreditsPassObservation(
+                "bogus",  # type: ignore[arg-type]
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                4,
+                1,
+                "secret detail",
+            ),
         ):
             with telemetry.observe_movie_credits_pass(observation):
                 pass
@@ -1150,9 +1164,23 @@ def test_movie_credits_pass_span_records_counts_outcome_and_duration(
             "duration_ms",
         )
         assert ours == [
-            {"outcome": "succeeded", **dict(zip(keys, (3, 25, 1, 0, 0, 400, 900, 17)))},
-            {"outcome": "stopped", **dict(zip(keys, (1, 9, 0, 1, 1, 90, 200, 30001)))},
-            {"outcome": "internal", **dict(zip(keys, (0, 0, 0, 0, 0, 0, 0, 4)))},
+            {
+                "outcome": "succeeded",
+                **dict(zip(keys, (3, 25, 1, 0, 0, 400, 900, 17))),
+                "write_failures": 0,
+            },
+            {
+                "outcome": "stopped",
+                **dict(zip(keys, (1, 9, 0, 1, 1, 90, 200, 30001))),
+                "write_failures": 3,
+                "write_failure": "timeout",
+            },
+            {
+                "outcome": "internal",
+                **dict(zip(keys, (0, 0, 0, 0, 0, 0, 0, 4))),
+                "write_failures": 1,
+                "write_failure": "internal",
+            },
         ]
     finally:
         telemetry.configure_observability(False)

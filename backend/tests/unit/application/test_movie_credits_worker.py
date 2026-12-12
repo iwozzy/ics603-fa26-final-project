@@ -10,7 +10,7 @@ from lumiere.application.ports.movie_credits import (
 )
 from lumiere.application.provider_dispatch import ProviderGateClosed
 from lumiere.domain.access import GuestContext
-from lumiere.domain.errors import HydrationFailed, HydrationThrottled
+from lumiere.domain.errors import HydrationFailed, HydrationThrottled, SearchFailed
 from lumiere.domain.movie_credits import HydratedMovie
 from tests.fakes.embeddings import recording
 from tests.fakes.gate import RecordingGate
@@ -37,7 +37,12 @@ class ClosedGate:
 
 class Harness:
     def __init__(
-        self, count: int = 0, *, gate: RecordingGate | ClosedGate | None = None
+        self,
+        count: int = 0,
+        *,
+        gate: RecordingGate | ClosedGate | None = None,
+        transaction_timeout: float = 5,
+        write_timeout: float = 30,
     ) -> None:
         self.clock = ControlledHydrationClock()
         self.store = MemoryMovieCredits(pending_movies(count))
@@ -49,6 +54,8 @@ class Harness:
             self.catalog,
             self.gate,
             self.clock,
+            transaction_timeout=transaction_timeout,
+            write_timeout=write_timeout,
             observe=recording(self.events),
         )
 
@@ -67,6 +74,16 @@ class Harness:
         for _ in range(20):
             await asyncio.sleep(0)
         assert len(self.events) == count
+        return self.events[-1]
+
+    async def run_in_real_time(self) -> MovieCreditsPassObservation:
+        """Like run, for runs whose timeouts need real event-loop time."""
+        count = len(self.events) + 1
+        self.worker.request()
+        async with asyncio.timeout(2):
+            while len(self.events) < count:
+                await asyncio.sleep(0.005)
+                await self.clock.advance(1)
         return self.events[-1]
 
     async def __aenter__(self) -> Self:
@@ -372,3 +389,58 @@ async def test_close_cancels_in_flight_write() -> None:
     assert h.store.write_cancelled
     assert h.store.writes == []
     assert [event.outcome for event in h.events] == ["cancelled"]
+
+
+async def test_write_slower_than_the_transaction_timeout_succeeds() -> None:
+    async with Harness(2, transaction_timeout=0.01, write_timeout=1) as h:
+        h.store.write_delay = 0.05
+        event = await h.run_in_real_time()
+    assert (event.outcome, event.hydrated, event.write_failures) == ("succeeded", 2, 0)
+    assert event.write_failure is None
+
+
+async def test_write_timeout_is_recorded() -> None:
+    async with Harness(2, write_timeout=0.01) as h:
+        h.store.write_delay = 1
+        event = await h.run_in_real_time()
+    assert (event.outcome, event.write_failures, event.write_failure) == (
+        "stopped",
+        3,
+        "timeout",
+    )
+
+
+async def test_storage_write_failure_is_recorded() -> None:
+    async with Harness(2) as h:
+        h.store.write_error = lambda hydrated, stamp_only: SearchFailed("storage")
+        event = await h.run()
+    assert (event.outcome, event.write_failures, event.write_failure) == (
+        "stopped",
+        3,
+        "storage",
+    )
+
+
+async def test_unexpected_write_failure_is_internal() -> None:
+    async with Harness(2) as h:
+        h.store.write_error = lambda hydrated, stamp_only: RuntimeError("synthetic")
+        event = await h.run()
+    assert (event.write_failures, event.write_failure) == (3, "internal")
+
+
+async def test_retried_write_failures_are_counted_on_success() -> None:
+    failures = [SearchFailed("storage")]
+
+    def flaky(
+        hydrated: Sequence[HydratedMovie], stamp_only: Sequence[int]
+    ) -> Exception | None:
+        return failures.pop(0) if failures else None
+
+    async with Harness(2) as h:
+        h.store.write_error = flaky
+        event = await h.run()
+    assert (event.outcome, event.write_failures, event.write_failure) == (
+        "succeeded",
+        1,
+        "storage",
+    )

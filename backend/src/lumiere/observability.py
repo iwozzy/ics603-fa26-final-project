@@ -96,6 +96,8 @@ _ALLOWED = {
     "struck_out",
     "people",
     "credits",
+    "write_failures",
+    "write_failure",
 }
 _CATEGORIES = {
     "invalid_query",
@@ -684,6 +686,7 @@ def observe_embedding_pass(observation: EmbeddingPassObservation) -> Iterator[No
 
 
 _MOVIE_CREDITS_PASS_OUTCOMES = {"succeeded", "empty", "stopped", "failed", "cancelled"}
+_MOVIE_CREDITS_WRITE_FAILURES = {"timeout", "storage", "internal"}
 
 
 @contextmanager
@@ -706,7 +709,14 @@ def observe_movie_credits_pass(
                 people=observation.people,
                 credits=observation.credits,
                 duration_ms=observation.duration_ms,
+                write_failures=observation.write_failures,
             )
+            if observation.write_failure is not None:
+                attributes["write_failure"] = (
+                    observation.write_failure
+                    if observation.write_failure in _MOVIE_CREDITS_WRITE_FAILURES
+                    else "internal"
+                )
 
 
 def record_hydration(event: HydrationEvent) -> None:

@@ -68,6 +68,7 @@ class MemoryMovieCredits:
         self.write_gate = asyncio.Event()
         self.write_gate.set()
         self.write_cancelled = False
+        self.write_delay = 0.0  # Real seconds, for timeout tests.
 
     def __call__(self) -> "MemoryMovieCreditsUnitOfWork":
         return MemoryMovieCreditsUnitOfWork(self)
@@ -112,6 +113,8 @@ class MemoryMovieCreditsUnitOfWork:
         store.write_started.set()
         try:
             await store.write_gate.wait()
+            if store.write_delay:
+                await asyncio.sleep(store.write_delay)
         except asyncio.CancelledError:
             store.write_cancelled = True
             raise

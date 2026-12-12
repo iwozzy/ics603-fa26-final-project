@@ -117,7 +117,7 @@ Loop:
      progress. Bound the map's size (it only holds movies that failed temporarily, so a small cap such as
      the batch size times the strike limit is plenty; evict oldest when full).
 4. **Write** successes and permanent failures in one statement (below), in one transaction, with a bounded
-   timeout and the same bounded storage retry as `HydrateFilmography._persist`. If no movie in the batch
+   timeout (30 s: the dev database has taken 4–9 s for a write that runs in ~10 ms locally) and the same bounded storage retry as `HydrateFilmography._persist`. If no movie in the batch
    is a success or permanent failure, skip the write. A write that still fails after its retries counts as
    a temporary failure for every movie in the batch (unstamped, and each gets a strike), so data the
    database rejects cannot jam the worker on one batch forever: on the third run those movies reach their
@@ -256,7 +256,8 @@ on `tmdb_id` as the owner specified, which also makes it safe if a row's identit
 - **Observability:** `observe_movie_credits_pass` span (`movie_credits.pass`) per run, with outcome
   (`succeeded`, `empty`, `stopped` for a temporary-failure stop, `failed`, `cancelled`), batches, movies
   hydrated, permanent failures, temporary failures, movies stamped by strike, people and credits written,
-  duration.
+  duration, failed write attempts and the last write failure's category (`timeout`, `storage` or
+  `internal`; never error text).
 
 ## Testing
 
