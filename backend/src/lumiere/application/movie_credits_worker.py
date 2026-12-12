@@ -1,0 +1,260 @@
+"""Background worker that hydrates stored movies' details and credits."""
+
+import asyncio
+from collections.abc import Sequence
+from enum import Enum, auto
+from time import monotonic
+
+from lumiere.application.observation import observed
+from lumiere.application.ports.hydration_clock import HydrationClock
+from lumiere.application.ports.movie_credits import (
+    MOVIES_PER_BATCH,
+    PERMANENT_CATEGORIES,
+    REFRESH_AFTER_DAYS,
+    STRIKE_LIMIT,
+    MovieCreditsCatalog,
+    MovieCreditsPassObservation,
+    MovieCreditsUnitOfWorkFactory,
+    ObserveMovieCreditsPass,
+    PendingMovie,
+)
+from lumiere.application.ports.provider_gate import ProviderGate
+from lumiere.domain.errors import HydrationFailed
+from lumiere.domain.movie_credits import HydratedMovie
+
+
+class _Failure(Enum):
+    PERMANENT = auto()
+    TEMPORARY = auto()
+
+
+class MovieCreditsWorker:
+    """One "run requested" flag drives one loop of batches.
+
+    A request during a run sets the flag again, so exactly one more run
+    follows. A run continues while batches are full and every movie in them
+    was written or stamped; a temporary failure ends it until the next request.
+    A movie that fails temporarily in STRIKE_LIMIT consecutive runs is stamped
+    without data, so one bad movie cannot hold a batch slot forever.
+    """
+
+    def __init__(
+        self,
+        factory: MovieCreditsUnitOfWorkFactory,
+        catalog: MovieCreditsCatalog,
+        gate: ProviderGate,
+        clock: HydrationClock,
+        *,
+        max_attempts: int = 3,
+        attempt_timeout: float = 5,
+        retry_delay: float = 1,
+        transaction_timeout: float = 5,
+        observe: ObserveMovieCreditsPass | None = None,
+    ) -> None:
+        self.factory = factory
+        self._catalog = catalog
+        self._gate = gate
+        self._clock = clock
+        self._max_attempts = max_attempts
+        self._attempt_timeout = attempt_timeout
+        self._retry_delay = retry_delay
+        self._transaction_timeout = transaction_timeout
+        self._observe = observe
+        # Consecutive temporary-failure runs per movie id, oldest first.
+        self._strikes: dict[int, int] = {}
+        self._requested = asyncio.Event()
+        self._task: asyncio.Task[None] | None = None
+        self._closed = False
+
+    def request(self) -> None:
+        if not self._closed:
+            self._requested.set()
+
+    def start(self) -> None:
+        if self._task is not None or self._closed:
+            raise RuntimeError("movie credits worker already started or closed")
+        self._task = asyncio.create_task(self._run(), name="movie-credits")
+
+    async def close(self) -> None:
+        self._closed = True
+        if self._task is not None:
+            # Cancelling mid-write discards the connection, which rolls back.
+            self._task.cancel()
+            await asyncio.gather(self._task, return_exceptions=True)
+
+    async def _run(self) -> None:
+        while True:
+            await self._requested.wait()
+            self._requested.clear()
+            await self._pass()
+
+    async def _pass(self) -> None:
+        observation = MovieCreditsPassObservation()
+        started = monotonic()
+        with observed(self._observe, observation):
+            try:
+                while await self._batch(observation):
+                    pass
+            except asyncio.CancelledError:
+                observation.outcome = "cancelled"
+                raise
+            except Exception:  # noqa: BLE001 — one failed run cannot stop the loop
+                observation.outcome = "failed"
+            finally:
+                observation.duration_ms = int((monotonic() - started) * 1000)
+
+    async def _batch(self, observation: MovieCreditsPassObservation) -> bool:
+        """Hydrate one batch; return whether the run goes on to another."""
+        async with asyncio.timeout(self._transaction_timeout):
+            async with self.factory() as uow:
+                batch = await uow.movie_credits.pending(
+                    MOVIES_PER_BATCH, REFRESH_AFTER_DAYS
+                )
+        if not batch:
+            observation.outcome = "succeeded" if observation.batches else "empty"
+            return False
+        observation.batches += 1
+
+        results = await self._fetch_all(batch)
+        hydrated: list[tuple[PendingMovie, HydratedMovie]] = []
+        permanent: list[PendingMovie] = []
+        temporary: list[PendingMovie] = []
+        for movie, result in zip(batch, results, strict=True):
+            if isinstance(result, HydratedMovie):
+                hydrated.append((movie, result))
+            elif result is _Failure.PERMANENT:
+                permanent.append(movie)
+            else:
+                temporary.append(movie)
+        observation.permanent_failures += len(permanent)
+        observation.temporary_failures += len(temporary)
+        struck = [movie for movie in temporary if self._at_strike_limit(movie)]
+        temporary = [movie for movie in temporary if movie not in struck]
+
+        if hydrated or permanent or struck:
+            payload = [movie for _, movie in hydrated]
+            if not await self._write(payload, [*permanent, *struck]):
+                # The failed write is a temporary failure for every movie in it.
+                return await self._after_failed_write(batch, permanent, observation)
+            observation.hydrated += len(payload)
+            observation.struck_out += len(struck)
+            observation.people += len(
+                {person.provider_id for movie in payload for person in movie.people}
+            )
+            observation.credits += len(
+                {
+                    credit.provider_credit_id
+                    for movie in payload
+                    for credit in movie.credits
+                }
+            )
+            for movie in (*(pending for pending, _ in hydrated), *permanent, *struck):
+                self._strikes.pop(movie.movie_id, None)
+        for movie in temporary:
+            self._strike(movie.movie_id)
+
+        if temporary:
+            observation.outcome = "stopped"
+            return False
+        return self._continues(batch, observation)
+
+    async def _after_failed_write(
+        self,
+        batch: Sequence[PendingMovie],
+        permanent: Sequence[PendingMovie],
+        observation: MovieCreditsPassObservation,
+    ) -> bool:
+        """Stamp, without data, the movies this failure gives a third strike.
+
+        Data the database rejects cannot jam a batch forever: the stamp-only
+        write carries no TMDB data, so it cannot be rejected for it.
+        """
+        struck = [movie for movie in batch if self._at_strike_limit(movie)]
+        stamp = [*permanent, *(movie for movie in struck if movie not in permanent)]
+        if not struck or not await self._write([], stamp):
+            for movie in batch:
+                self._strike(movie.movie_id)
+            observation.outcome = "stopped"
+            return False
+        observation.struck_out += len(struck)
+        for movie in stamp:
+            self._strikes.pop(movie.movie_id, None)
+        remaining = [movie for movie in batch if movie not in stamp]
+        for movie in remaining:
+            self._strike(movie.movie_id)
+        if remaining:
+            observation.outcome = "stopped"
+            return False
+        return self._continues(batch, observation)
+
+    @staticmethod
+    def _continues(
+        batch: Sequence[PendingMovie], observation: MovieCreditsPassObservation
+    ) -> bool:
+        if len(batch) < MOVIES_PER_BATCH:
+            observation.outcome = "succeeded"
+            return False
+        return True
+
+    def _at_strike_limit(self, movie: PendingMovie) -> bool:
+        return self._strikes.get(movie.movie_id, 0) + 1 >= STRIKE_LIMIT
+
+    async def _fetch_all(
+        self, batch: Sequence[PendingMovie]
+    ) -> list[HydratedMovie | _Failure]:
+        tasks = [asyncio.create_task(self._fetch(movie)) for movie in batch]
+        try:
+            return await asyncio.gather(*tasks)
+        except BaseException:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
+
+    async def _fetch(self, movie: PendingMovie) -> HydratedMovie | _Failure:
+        for attempt in range(1, self._max_attempts + 1):
+            try:
+                return await self._gate.run(
+                    None, lambda: self._fetch_once(movie.provider_id)
+                )
+            except HydrationFailed as error:
+                if error.retryable and attempt < self._max_attempts:
+                    await self._clock.sleep(self._retry_delay)
+                    continue
+                if error.category in PERMANENT_CATEGORIES:
+                    return _Failure.PERMANENT
+                return _Failure.TEMPORARY
+            except Exception:  # noqa: BLE001 — an unknown failure may pass; retry next run
+                return _Failure.TEMPORARY
+        return _Failure.TEMPORARY
+
+    async def _fetch_once(self, provider_id: int) -> HydratedMovie:
+        try:
+            async with asyncio.timeout(self._attempt_timeout):
+                return await self._catalog.fetch(provider_id)
+        except TimeoutError:
+            raise HydrationFailed("provider_transport", retryable=True) from None
+
+    async def _write(
+        self, hydrated: Sequence[HydratedMovie], stamp: Sequence[PendingMovie]
+    ) -> bool:
+        stamp_only = [movie.provider_id for movie in stamp]
+        for attempt in range(1, self._max_attempts + 1):
+            try:
+                async with asyncio.timeout(self._transaction_timeout):
+                    async with self.factory() as uow:
+                        await uow.movie_credits.write(hydrated, stamp_only)
+                        await uow.commit()
+            except Exception:  # noqa: BLE001 — bounded storage retry
+                if attempt == self._max_attempts:
+                    return False
+                await self._clock.sleep(self._retry_delay)
+            else:
+                return True
+        return False
+
+    def _strike(self, movie_id: int) -> None:
+        strikes = self._strikes.pop(movie_id, 0) + 1
+        if len(self._strikes) >= MOVIES_PER_BATCH * STRIKE_LIMIT:
+            del self._strikes[next(iter(self._strikes))]
+        self._strikes[movie_id] = strikes
