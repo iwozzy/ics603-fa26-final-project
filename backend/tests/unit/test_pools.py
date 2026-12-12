@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from lumiere.adapters.outbound.persistence import pools
+from lumiere.adapters.outbound.persistence import pools, session
 
 
 async def test_register_creates_independent_lazy_pools() -> None:
@@ -70,3 +70,18 @@ async def test_close_disposes_all_pools_even_after_one_failure(
         await registry.close()
     await registry.close()
     assert [engine.dispose.await_count for engine in engines] == [1, 1]
+
+
+def test_create_sessions_reuses_newest_connection_and_keeps_pre_ping(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    received: dict[str, object] = {}
+
+    def fake_engine(url: str, **kwargs: object) -> AsyncEngine:
+        received.update(kwargs)
+        return cast(AsyncEngine, AsyncMock())
+
+    monkeypatch.setattr(session, "create_async_engine", fake_engine)
+    session.create_sessions("postgresql+psycopg://unused@127.0.0.1:1/unused")
+    assert received["pool_use_lifo"] is True
+    assert received["pool_pre_ping"] is True

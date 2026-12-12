@@ -14,6 +14,7 @@ def create_sessions(
         pool_size=pool_size,
         max_overflow=max_overflow,
         pool_pre_ping=True,
+        pool_use_lifo=True,
         hide_parameters=True,
         echo=False,
     )
