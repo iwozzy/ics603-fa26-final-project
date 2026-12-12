@@ -222,5 +222,5 @@ it('draws the sampled palette as a gradient, sampled once', async () => {
   const { resolve } = await setup({ poster: {} });
   await resolve();
   expect(sample).toHaveBeenCalledTimes(1);
-  expect(drawn.mock.calls.at(-1)![0]).toEqual({ gradient: 'linear-gradient(90deg, #111111, #222222, #222222)' });
+  expect(drawn.mock.calls.at(-1)![0]).toEqual({ gradient: 'linear-gradient(90deg, #111111, #222222)' });
 });

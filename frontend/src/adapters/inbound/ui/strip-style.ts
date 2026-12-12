@@ -5,12 +5,9 @@
 
 export const STRIP_HEIGHT = 48;
 
-/** Colours sampled from the poster, and stops in the strip's gradient. */
-export const PALETTE_SIZE = 3;
-
-/** `PALETTE_SIZE` stops of `linear-gradient(90deg, …)` in palette order; a short palette repeats its last colour. */
+/** One stop per colour, in order; a single colour is drawn flat. */
 export function posterGradient(colors: readonly string[]): string | null {
   if (!colors.length) return null;
-  const stops = Array.from({ length: PALETTE_SIZE }, (_, i) => colors[Math.min(i, colors.length - 1)]);
+  const stops = colors.length === 1 ? [colors[0], colors[0]] : colors;
   return `linear-gradient(90deg, ${stops.join(', ')})`;
 }

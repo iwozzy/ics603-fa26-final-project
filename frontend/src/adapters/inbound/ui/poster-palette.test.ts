@@ -3,58 +3,80 @@
 import { posterGradient as nativeGradient, samplePosterPalette as sampleNative } from './poster-palette';
 // eslint-disable-next-line import/no-duplicates
 import { posterGradient, samplePosterPalette } from './poster-palette.web';
-import { pickStripColors } from './strip-colors';
 
-const mockGetPaletteSync = jest.fn();
-jest.mock('colorthief', () => ({ getPaletteSync: (...args: unknown[]) => mockGetPaletteSync(...args) }));
+const mockExtract = jest.fn();
+jest.mock('extract-colors', () => ({ extractColorsFromImageData: (...args: unknown[]) => mockExtract(...args) }));
 
-class FakeImage { complete = true; naturalWidth = 100; }
+class FakeImage { complete = true; naturalWidth = 500; naturalHeight = 750; width = 112; height = 160; }
 const image = (fields: Partial<FakeImage> = {}) => Object.assign(new FakeImage(), fields);
-const color = (hex: string) => ({ hex: () => hex });
-const globals = globalThis as { HTMLImageElement?: unknown };
-let original: unknown;
-beforeAll(() => { original = globals.HTMLImageElement; globals.HTMLImageElement = FakeImage; });
-afterAll(() => { globals.HTMLImageElement = original; });
-beforeEach(() => { mockGetPaletteSync.mockReset(); });
+const color = (hex: string, area: number) => ({ hex, area });
 
-it('pads a short palette to three stops', () =>
-  expect(posterGradient(['#111111', '#222222'])).toBe('linear-gradient(90deg, #111111, #222222, #222222)'));
+const pixels = { data: new Uint8ClampedArray(4), width: 500, height: 750 };
+const context = { drawImage: jest.fn(), getImageData: jest.fn() };
+const canvas = { width: 0, height: 0, getContext: jest.fn() };
+const globals = globalThis as { HTMLImageElement?: unknown; document?: unknown };
+let originals: [unknown, unknown];
+beforeAll(() => {
+  originals = [globals.HTMLImageElement, globals.document];
+  globals.HTMLImageElement = FakeImage;
+  globals.document = { createElement: (tag: string) => tag === 'canvas' ? canvas : null };
+});
+afterAll(() => { [globals.HTMLImageElement, globals.document] = originals; });
+beforeEach(() => {
+  mockExtract.mockReset();
+  context.drawImage.mockReset();
+  context.getImageData.mockReset().mockReturnValue(pixels);
+  canvas.getContext.mockReset().mockReturnValue(context);
+});
 
-it('uses exactly three stops in palette order', () =>
-  expect(posterGradient(['#1', '#2', '#3', '#4', '#5'])).toBe('linear-gradient(90deg, #1, #2, #3)'));
+it('makes one stop per colour, in order', () =>
+  expect(posterGradient(['#111111', '#222222', '#333333', '#444444'])).toBe('linear-gradient(90deg, #111111, #222222, #333333, #444444)'));
+
+it('makes a single colour a flat two-stop gradient', () =>
+  expect(posterGradient(['#111111'])).toBe('linear-gradient(90deg, #111111, #111111)'));
 
 it('returns null for no colours', () => expect(posterGradient([])).toBeNull());
+
+it('passes the whole poster, at its natural size, to extract-colors with its defaults', () => {
+  const element = image();
+  mockExtract.mockReturnValue([color('#aa0000', 0.5), color('#00bb00', 0.3)]);
+  expect(samplePosterPalette(element)).toEqual(['#aa0000', '#00bb00']);
+  // The displayed size (width/height) would crop the poster: draw its natural size.
+  expect([canvas.width, canvas.height]).toEqual([500, 750]);
+  expect(context.drawImage).toHaveBeenCalledWith(element, 0, 0);
+  expect(context.getImageData).toHaveBeenCalledWith(0, 0, 500, 750);
+  expect(mockExtract).toHaveBeenCalledWith(pixels);
+});
+
+it('drops colours covering less than 2% of the poster', () => {
+  mockExtract.mockReturnValue([color('#aa0000', 0.6), color('#00bb00', 0.02), color('#0000cc', 0.0199)]);
+  expect(samplePosterPalette(image())).toEqual(['#aa0000', '#00bb00']);
+});
+
+it('returns null when no colour covers 2% of the poster', () => {
+  mockExtract.mockReturnValue([color('#aa0000', 0.01)]);
+  expect(samplePosterPalette(image())).toBeNull();
+  mockExtract.mockReturnValue([]);
+  expect(samplePosterPalette(image())).toBeNull();
+});
 
 it('returns null for an image that has not loaded', () => {
   expect(samplePosterPalette(image({ complete: false }))).toBeNull();
   expect(samplePosterPalette(image({ naturalWidth: 0 }))).toBeNull();
-  expect(mockGetPaletteSync).not.toHaveBeenCalled();
+  expect(mockExtract).not.toHaveBeenCalled();
 });
 
 it('returns null for anything that is not an image element', () => {
   for (const element of [null, undefined, {}, { complete: true, naturalWidth: 10 }]) expect(samplePosterPalette(element)).toBeNull();
-  expect(mockGetPaletteSync).not.toHaveBeenCalled();
+  expect(mockExtract).not.toHaveBeenCalled();
 });
 
-it('returns null when sampling throws (tainted canvas)', () => {
-  mockGetPaletteSync.mockImplementation(() => { throw new Error('SecurityError'); });
+it('returns null when the pixels cannot be read (tainted canvas)', () => {
+  context.getImageData.mockImplementation(() => { throw new Error('SecurityError'); });
   expect(samplePosterPalette(image())).toBeNull();
-});
-
-it('returns null when Color Thief finds no palette', () => {
-  mockGetPaletteSync.mockReturnValue(null);
+  canvas.getContext.mockReturnValue(null);
   expect(samplePosterPalette(image())).toBeNull();
-});
-
-it('samples nine colours from Color Thief and keeps the three it picks', () => {
-  const element = image();
-  const nine = ['#aa0000', '#00bb00', '#0000cc', '#b00505', '#777777', '#cc9900', '#003300', '#ffeeee', '#5500aa'];
-  mockGetPaletteSync.mockReturnValue(nine.map(color));
-  const picked = samplePosterPalette(element);
-  expect(picked).toEqual(pickStripColors(nine));
-  expect(picked).toHaveLength(3);
-  // Grey, black and washed-out pixels are left out, so the strip isn't muddy.
-  expect(mockGetPaletteSync).toHaveBeenCalledWith(element, { colorCount: 9, minSaturation: 0.15, ignoreWhite: false });
+  expect(mockExtract).not.toHaveBeenCalled();
 });
 
 it('native sampling is always null', () => {
