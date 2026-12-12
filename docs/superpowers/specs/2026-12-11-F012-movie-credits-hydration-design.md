@@ -2,7 +2,7 @@
 
 Date: 2026-12-11
 
-Status: Draft, awaiting project owner approval.
+Status: Approved by the project owner on 2026-12-11.
 
 ## Intent
 
