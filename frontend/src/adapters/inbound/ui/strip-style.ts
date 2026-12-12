@@ -5,31 +5,23 @@
 
 export const STRIP_HEIGHT = 48;
 
-/** A colour sampled from the poster: `area` is its share of the image, `lightness` its HSL lightness, both 0 to 1. */
-export interface PosterColor { readonly hex: string; readonly area: number; readonly lightness: number }
-/** A colour drawn in the strip, weighted by its area. */
+/** A colour sampled from the poster; `area` is its share of the image, 0 to 1. */
 export interface StripColor { readonly hex: string; readonly area: number }
 
 const KEEP_ALL = 3; // this many colours or fewer are all kept
 const MIN_AREA = 0.01;
-const LEADERS = 2; // the largest colours, of which one dark colour is dropped
-const MIN_LEADER_LIGHTNESS = 0.26;
 const MAX_COLORS = 4;
 // Area is raised to this power to weight the strip: larger colours get more, but less than in proportion.
 const WEIGHT_EXPONENT = 0.7;
 
 /**
  * Largest area first. Three or fewer colours are all kept. Otherwise colours under 1% area
- * go, then the larger of the two largest left if darker than 26% lightness (only one), and
- * at most the four largest stay.
+ * go, and at most the four largest stay.
  */
-export function pickPosterColors(colors: readonly PosterColor[]): PosterColor[] {
+export function pickPosterColors(colors: readonly StripColor[]): StripColor[] {
   const byArea = [...colors].sort((x, y) => y.area - x.area);
   if (byArea.length <= KEEP_ALL) return byArea;
-  const kept = byArea.filter(color => color.area >= MIN_AREA);
-  const dark = kept.slice(0, LEADERS).findIndex(color => color.lightness < MIN_LEADER_LIGHTNESS);
-  if (dark >= 0) kept.splice(dark, 1);
-  return kept.slice(0, MAX_COLORS);
+  return byArea.filter(color => color.area >= MIN_AREA).slice(0, MAX_COLORS);
 }
 
 /**

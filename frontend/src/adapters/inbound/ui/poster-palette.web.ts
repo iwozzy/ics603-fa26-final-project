@@ -26,8 +26,8 @@ export function samplePosterPalette(element: unknown): readonly StripColor[] | n
     const context = canvas.getContext('2d');
     if (!context) return null;
     context.drawImage(element, 0, 0);
-    const colors = pickPosterColors(extractColorsFromImageData(context.getImageData(0, 0, width, height), OPTIONS))
-      .map(({ hex, area }) => ({ hex, area }));
+    const extracted = extractColorsFromImageData(context.getImageData(0, 0, width, height), OPTIONS);
+    const colors = pickPosterColors(extracted.map(({ hex, area }) => ({ hex, area })));
     return colors.length ? colors : null;
   } catch {
     return null;

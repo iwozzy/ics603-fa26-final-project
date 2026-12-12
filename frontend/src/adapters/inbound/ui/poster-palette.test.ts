@@ -10,7 +10,7 @@ jest.mock('extract-colors', () => ({ extractColorsFromImageData: (...args: unkno
 
 class FakeImage { complete = true; naturalWidth = 500; naturalHeight = 750; width = 112; height = 160; }
 const image = (fields: Partial<FakeImage> = {}) => Object.assign(new FakeImage(), fields);
-const color = (hex: string, area: number, lightness = 0.5) => ({ hex, area, lightness, red: 0, green: 0, blue: 0, hue: 0, saturation: 0, intensity: 0 });
+const color = (hex: string, area: number) => ({ hex, area, lightness: 0.5, red: 0, green: 0, blue: 0, hue: 0, saturation: 0, intensity: 0 });
 
 const pixels = { data: new Uint8ClampedArray(4), width: 500, height: 750 };
 const context = { drawImage: jest.fn(), getImageData: jest.fn() };
@@ -42,10 +42,10 @@ it('passes the whole poster, at its natural size, to extract-colors with distanc
 });
 
 it('keeps the colours pickPosterColors picks, with their areas', () => {
-  const extracted = [color('#111111', 0.4, 0.1), color('#aa0000', 0.3), color('#00bb00', 0.2), color('#0000cc', 0.005)];
+  const extracted = [color('#111111', 0.4), color('#aa0000', 0.3), color('#00bb00', 0.2), color('#0000cc', 0.005)];
   mockExtract.mockReturnValue(extracted);
-  expect(samplePosterPalette(image())).toEqual(pickPosterColors(extracted).map(({ hex, area }) => ({ hex, area })));
-  expect(samplePosterPalette(image())).toEqual([{ hex: '#aa0000', area: 0.3 }, { hex: '#00bb00', area: 0.2 }]);
+  expect(samplePosterPalette(image())).toEqual(pickPosterColors(extracted.map(({ hex, area }) => ({ hex, area }))));
+  expect(samplePosterPalette(image())).toEqual([{ hex: '#111111', area: 0.4 }, { hex: '#aa0000', area: 0.3 }, { hex: '#00bb00', area: 0.2 }]);
 });
 
 it('returns null when no colour is left', () => {
