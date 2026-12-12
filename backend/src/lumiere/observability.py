@@ -19,7 +19,11 @@ from sqlalchemy.engine import ExceptionContext, ExecutionContext
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from lumiere.adapters.inbound.http.deps import HttpServices
-from lumiere.adapters.inbound.http.errors import TIMELINE_FAILURE_CATEGORIES
+from lumiere.adapters.inbound.http.errors import (
+    MOVIE_DETAILS_PREFIX,
+    MOVIE_SEARCH_PATH,
+    TIMELINE_FAILURE_CATEGORIES,
+)
 from lumiere.application.ports.filmography import FilmographyCatalog, HydrationEvent
 from lumiere.application.ports.following import (
     FollowPersonPort,
@@ -103,6 +107,7 @@ _CATEGORIES = {
     "missing_movie",
     "watchlist_limit",
     "payload_too_large",
+    "not_found",
 } | TIMELINE_FAILURE_CATEGORIES
 
 _HYDRATION_PROVIDER_CATEGORIES = {
@@ -336,6 +341,12 @@ class HttpTelemetry:
         }.get(scope["path"], "http.other")
         if scope["path"] == "/api/v1/movies/search" and scope["method"] == "POST":
             name = "http.movies.search_photo"
+        if (
+            scope["method"] == "GET"
+            and scope["path"].startswith(MOVIE_DETAILS_PREFIX)
+            and scope["path"] != MOVIE_SEARCH_PATH
+        ):
+            name = "http.movies.details"
         if scope["path"] == "/api/v1/following":
             name = {
                 "GET": "http.following.list",
