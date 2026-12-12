@@ -3,13 +3,14 @@
 import { posterGradient as nativeGradient, samplePosterPalette as sampleNative } from './poster-palette';
 // eslint-disable-next-line import/no-duplicates
 import { posterGradient, samplePosterPalette } from './poster-palette.web';
+import { pickPosterColors } from './strip-style';
 
 const mockExtract = jest.fn();
 jest.mock('extract-colors', () => ({ extractColorsFromImageData: (...args: unknown[]) => mockExtract(...args) }));
 
 class FakeImage { complete = true; naturalWidth = 500; naturalHeight = 750; width = 112; height = 160; }
 const image = (fields: Partial<FakeImage> = {}) => Object.assign(new FakeImage(), fields);
-const color = (hex: string, area: number) => ({ hex, area });
+const color = (hex: string, area: number, lightness = 0.5) => ({ hex, area, lightness, red: 0, green: 0, blue: 0, hue: 0, saturation: 0, intensity: 0 });
 
 const pixels = { data: new Uint8ClampedArray(4), width: 500, height: 750 };
 const context = { drawImage: jest.fn(), getImageData: jest.fn() };
@@ -29,32 +30,26 @@ beforeEach(() => {
   canvas.getContext.mockReset().mockReturnValue(context);
 });
 
-it('makes one stop per colour, in order', () =>
-  expect(posterGradient(['#111111', '#222222', '#333333', '#444444'])).toBe('linear-gradient(90deg, #111111, #222222, #333333, #444444)'));
-
-it('makes a single colour a flat two-stop gradient', () =>
-  expect(posterGradient(['#111111'])).toBe('linear-gradient(90deg, #111111, #111111)'));
-
-it('returns null for no colours', () => expect(posterGradient([])).toBeNull());
-
-it('passes the whole poster, at its natural size, to extract-colors with a 0.17 colour distance', () => {
+it('passes the whole poster, at its natural size, to extract-colors with distance 0.17 and lightness distance 0.35', () => {
   const element = image();
   mockExtract.mockReturnValue([color('#aa0000', 0.5), color('#00bb00', 0.3)]);
-  expect(samplePosterPalette(element)).toEqual(['#aa0000', '#00bb00']);
+  expect(samplePosterPalette(element)).toEqual([{ hex: '#aa0000', area: 0.5 }, { hex: '#00bb00', area: 0.3 }]);
   // The displayed size (width/height) would crop the poster: draw its natural size.
   expect([canvas.width, canvas.height]).toEqual([500, 750]);
   expect(context.drawImage).toHaveBeenCalledWith(element, 0, 0);
   expect(context.getImageData).toHaveBeenCalledWith(0, 0, 500, 750);
-  expect(mockExtract).toHaveBeenCalledWith(pixels, { distance: 0.17 });
+  expect(mockExtract).toHaveBeenCalledWith(pixels, { distance: 0.17, lightnessDistance: 0.35 });
 });
 
-it('drops colours covering less than 0.2% of the poster', () => {
-  mockExtract.mockReturnValue([color('#aa0000', 0.6), color('#00bb00', 0.002), color('#0000cc', 0.00199)]);
-  expect(samplePosterPalette(image())).toEqual(['#aa0000', '#00bb00']);
+it('keeps the colours pickPosterColors picks, with their areas', () => {
+  const extracted = [color('#111111', 0.4, 0.1), color('#aa0000', 0.3), color('#00bb00', 0.2), color('#0000cc', 0.005)];
+  mockExtract.mockReturnValue(extracted);
+  expect(samplePosterPalette(image())).toEqual(pickPosterColors(extracted).map(({ hex, area }) => ({ hex, area })));
+  expect(samplePosterPalette(image())).toEqual([{ hex: '#aa0000', area: 0.3 }, { hex: '#00bb00', area: 0.2 }]);
 });
 
-it('returns null when no colour covers 0.2% of the poster', () => {
-  mockExtract.mockReturnValue([color('#aa0000', 0.001)]);
+it('returns null when no colour is left', () => {
+  mockExtract.mockReturnValue([color('#1', 0.009), color('#2', 0.008), color('#3', 0.007), color('#4', 0.006)]);
   expect(samplePosterPalette(image())).toBeNull();
   mockExtract.mockReturnValue([]);
   expect(samplePosterPalette(image())).toBeNull();

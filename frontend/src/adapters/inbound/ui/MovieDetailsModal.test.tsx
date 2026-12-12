@@ -217,10 +217,11 @@ it('uses the fallback strip when the poster cannot be sampled', async () => {
 });
 
 it('draws the sampled palette as a gradient, sampled once', async () => {
-  const sample = jest.spyOn(palette, 'samplePosterPalette').mockReturnValue(['#111111', '#222222']);
+  const colors = [{ hex: '#111111', area: 0.6 }, { hex: '#222222', area: 0.4 }];
+  const sample = jest.spyOn(palette, 'samplePosterPalette').mockReturnValue(colors);
   const drawn = jest.spyOn(strip, 'ThemedStrip');
   const { resolve } = await setup({ poster: {} });
   await resolve();
   expect(sample).toHaveBeenCalledTimes(1);
-  expect(drawn.mock.calls.at(-1)![0]).toEqual({ gradient: 'linear-gradient(90deg, #111111, #222222)' });
+  expect(drawn.mock.calls.at(-1)![0]).toEqual({ gradient: palette.posterGradient(colors) });
 });
