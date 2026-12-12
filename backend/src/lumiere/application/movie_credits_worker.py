@@ -28,6 +28,25 @@ class _Failure(Enum):
     TEMPORARY = auto()
 
 
+def _classify(
+    batch: Sequence[PendingMovie], results: Sequence[HydratedMovie | _Failure]
+) -> tuple[
+    list[tuple[PendingMovie, HydratedMovie]], list[PendingMovie], list[PendingMovie]
+]:
+    """Split a batch into (successes, permanent failures, temporary failures)."""
+    hydrated: list[tuple[PendingMovie, HydratedMovie]] = []
+    permanent: list[PendingMovie] = []
+    temporary: list[PendingMovie] = []
+    for movie, result in zip(batch, results, strict=True):
+        if isinstance(result, HydratedMovie):
+            hydrated.append((movie, result))
+        elif result is _Failure.PERMANENT:
+            permanent.append(movie)
+        else:
+            temporary.append(movie)
+    return hydrated, permanent, temporary
+
+
 class MovieCreditsWorker:
     """One "run requested" flag drives one loop of batches.
 
@@ -115,20 +134,17 @@ class MovieCreditsWorker:
             return False
         observation.batches += 1
 
-        results = await self._fetch_all(batch)
-        hydrated: list[tuple[PendingMovie, HydratedMovie]] = []
-        permanent: list[PendingMovie] = []
-        temporary: list[PendingMovie] = []
-        for movie, result in zip(batch, results, strict=True):
-            if isinstance(result, HydratedMovie):
-                hydrated.append((movie, result))
-            elif result is _Failure.PERMANENT:
-                permanent.append(movie)
-            else:
-                temporary.append(movie)
+        hydrated, permanent, temporary = _classify(batch, await self._fetch_all(batch))
         observation.permanent_failures += len(permanent)
         observation.temporary_failures += len(temporary)
-        struck = [movie for movie in temporary if self._at_strike_limit(movie)]
+        # A strike means "this movie fails while others succeed". With no
+        # success in the batch, the provider (token, outage, base URL) is the
+        # suspect, so no movie is struck.
+        struck = (
+            [movie for movie in temporary if self._at_strike_limit(movie)]
+            if hydrated
+            else []
+        )
         temporary = [movie for movie in temporary if movie not in struck]
 
         if hydrated or permanent or struck:
@@ -150,10 +166,13 @@ class MovieCreditsWorker:
             )
             for movie in (*(pending for pending, _ in hydrated), *permanent, *struck):
                 self._strikes.pop(movie.movie_id, None)
-        for movie in temporary:
-            self._strike(movie.movie_id)
+        if hydrated:
+            for movie in temporary:
+                self._strike(movie.movie_id)
 
-        if temporary:
+        # A full batch with no success ends the run, so a misconfiguration that
+        # makes every answer permanent stamps at most one batch per wake-up.
+        if temporary or (not hydrated and len(batch) == MOVIES_PER_BATCH):
             observation.outcome = "stopped"
             return False
         return self._continues(batch, observation)

@@ -89,6 +89,9 @@ def map_movie_credits(dto: MovieDetailsDTO, provider_id: int) -> HydratedMovie:
     )
     for credit_type, group in groups:
         for item in group:
+            if "\x00" in item.credit_id:
+                # Stripping it would change the credit's identity; JSONB rejects it.
+                raise HydrationFailed("provider_response")
             name = _text(item.name)
             person = (
                 None

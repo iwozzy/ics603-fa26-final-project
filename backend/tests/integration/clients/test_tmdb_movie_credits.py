@@ -349,3 +349,9 @@ async def test_transport_failure_is_retryable() -> None:
             ).fetch(PROVIDER_ID)
     assert failure.value.category == "provider_transport"
     assert failure.value.retryable
+
+
+async def test_nul_in_credit_id_is_provider_response() -> None:
+    with pytest.raises(HydrationFailed) as failure:
+        await fetch_json(movie_response(cast=[cast_credit(0, credit_id="ab\u0000c")]))
+    assert failure.value.category == "provider_response"

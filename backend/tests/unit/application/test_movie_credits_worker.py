@@ -221,31 +221,60 @@ async def test_third_consecutive_strike_stamps_movie() -> None:
     assert h.store.fresh == {movie.provider_id for movie in h.store.movies}
 
 
+async def run_with_neighbour(h: Harness) -> MovieCreditsPassObservation:
+    """A run where movie 1002 succeeds beside 1001, so 1001's failures strike."""
+    h.store.stale(1002)
+    return await h.run()
+
+
 async def test_success_clears_strikes() -> None:
-    async with Harness(1) as h:
+    async with Harness(2) as h:
         h.catalog.script[1001] = [temporary()]
-        await h.run()
-        assert written(h.store) == []
-        await h.run()
-        assert written(h.store) == [[1001]]
+        await run_with_neighbour(h)
+        assert [1001 in batch for batch in written(h.store)] == [False]
+        await run_with_neighbour(h)
+        assert 1001 in written(h.store)[-1]
         h.store.stale(1001)
         h.catalog.script[1001] = [temporary(), temporary()]
-        await h.run()
-        fourth = await h.run()
+        await run_with_neighbour(h)
+        fourth = await run_with_neighbour(h)
     assert (fourth.outcome, fourth.struck_out) == ("stopped", 0)
-    assert len(h.store.writes) == 1
+    assert all(stamp == [] for stamp in stamped(h.store))
 
 
 async def test_permanent_failure_clears_strikes() -> None:
-    async with Harness(1) as h:
+    async with Harness(2) as h:
         h.catalog.script[1001] = [temporary(), HydrationFailed("provider_response")]
-        await h.run()
-        await h.run()
-        assert stamped(h.store) == [[1001]]
+        await run_with_neighbour(h)
+        await run_with_neighbour(h)
+        assert stamped(h.store)[-1] == [1001]
         h.store.stale(1001)
         h.catalog.script[1001] = [temporary()]
-        third = await h.run()
+        third = await run_with_neighbour(h)
     assert (third.outcome, third.struck_out) == ("stopped", 0)
+
+
+async def test_provider_wide_temporary_failure_never_strikes() -> None:
+    async with Harness(10) as h:
+        for movie in h.store.movies:
+            h.catalog.always[movie.provider_id] = HydrationFailed("provider_status")
+        events = [await h.run() for _ in range(5)]
+    assert [event.outcome for event in events] == ["stopped"] * 5
+    assert h.store.write_attempts == []
+    assert h.worker._strikes == {}
+
+
+async def test_full_batch_without_success_stops_after_stamping() -> None:
+    async with Harness(25) as h:
+        for movie in h.store.movies:
+            h.catalog.always[movie.provider_id] = HydrationFailed("provider_not_found")
+        event = await h.run()
+    assert h.store.writes == [([], list(range(1001, 1011)))]
+    assert (event.outcome, event.batches, event.permanent_failures) == (
+        "stopped",
+        1,
+        10,
+    )
 
 
 def fail_unless_stamp_only(
@@ -288,7 +317,8 @@ async def test_write_retries_then_succeeds() -> None:
 async def test_strike_map_is_bounded() -> None:
     async with Harness(40) as h:
         for movie in h.store.movies:
-            h.catalog.always[movie.provider_id] = temporary()
+            if movie.provider_id % 10:  # One success per batch makes failures strike.
+                h.catalog.always[movie.provider_id] = temporary()
         for _ in range(4):
             await h.run()
             # Another writer refreshes this batch, so the next run fails new movies.
