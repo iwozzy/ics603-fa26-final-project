@@ -115,7 +115,10 @@ class MovieRow(Base):
         DateTime(timezone=True)
     )
     embedding: Mapped[list[float] | None] = mapped_column(
-        Vector(EMBEDDING_DIMENSIONS), nullable=True
+        Vector(EMBEDDING_DIMENSIONS),
+        nullable=True,
+        deferred=True,
+        deferred_raiseload=True,
     )
 
     __table_args__ = (

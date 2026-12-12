@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import select, text
+from sqlalchemy.exc import InvalidRequestError
 
 from lumiere.adapters.outbound.persistence.models import (
     CreditRow,
@@ -457,3 +458,27 @@ async def test_remove_and_set_seen_by_id_touch_only_own_rows(
     assert sorted((m.id, m.seen) for m in theirs) == sorted(
         [(ids[1], False), (ids[2], False)]
     )
+
+
+async def test_embedded_movie_lists_unchanged_and_embedding_is_not_loadable(
+    watchlist_uows: Factory,
+) -> None:
+    context = await seed(watchlist_uows, count=2)
+    await SaveMovie(watchlist_uows).execute(identity(1), False, context)
+    async with watchlist_uows() as uow:
+        await uow.session.execute(
+            text(
+                "UPDATE movies SET embedding = "
+                "array_fill(0.01::real, ARRAY[1536])::vector WHERE tmdb_id = 1"
+            )
+        )
+        await uow.commit()
+    async with watchlist_uows() as uow:
+        listed = await uow.watchlist.list_movies(context.profile_id)
+        assert [(m.provider_id, m.title, m.release_date) for m in listed] == [
+            (1, "Movie 1", date(2013, 1, 1))
+        ]
+        movie = await uow.session.scalar(select(MovieRow).where(MovieRow.tmdb_id == 1))
+        assert movie is not None
+        with pytest.raises(InvalidRequestError):
+            movie.embedding
