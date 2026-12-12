@@ -1,9 +1,11 @@
 import { getPaletteSync } from 'colorthief';
 
-import { PALETTE_SIZE } from './strip-style';
+import { pickStripColors } from './strip-colors';
 
 export { posterGradient } from './strip-style';
 
+// Colours sampled from the poster; the strip keeps the three that pickStripColors chooses.
+const SAMPLE_SIZE = 9;
 // Pixels below this HSV saturation (grey, black, washed out) are left out of the palette.
 // Light but tinted pixels count: Color Thief's own near-white filter is off (ignoreWhite: false).
 const MIN_SATURATION = 0.15;
@@ -17,7 +19,8 @@ export function samplePosterPalette(element: unknown): readonly string[] | null 
   if (typeof HTMLImageElement === 'undefined' || !(element instanceof HTMLImageElement)) return null;
   if (!element.complete || element.naturalWidth <= 0) return null;
   try {
-    return getPaletteSync(element, { colorCount: PALETTE_SIZE, minSaturation: MIN_SATURATION, ignoreWhite: false })?.map(color => color.hex()) ?? null;
+    const palette = getPaletteSync(element, { colorCount: SAMPLE_SIZE, minSaturation: MIN_SATURATION, ignoreWhite: false });
+    return palette ? pickStripColors(palette.map(color => color.hex())) : null;
   } catch {
     return null;
   }

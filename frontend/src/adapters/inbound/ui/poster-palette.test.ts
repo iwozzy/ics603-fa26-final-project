@@ -3,6 +3,7 @@
 import { posterGradient as nativeGradient, samplePosterPalette as sampleNative } from './poster-palette';
 // eslint-disable-next-line import/no-duplicates
 import { posterGradient, samplePosterPalette } from './poster-palette.web';
+import { pickStripColors } from './strip-colors';
 
 const mockGetPaletteSync = jest.fn();
 jest.mock('colorthief', () => ({ getPaletteSync: (...args: unknown[]) => mockGetPaletteSync(...args) }));
@@ -45,12 +46,15 @@ it('returns null when Color Thief finds no palette', () => {
   expect(samplePosterPalette(image())).toBeNull();
 });
 
-it('returns hex colours from Color Thief', () => {
+it('samples nine colours from Color Thief and keeps the three it picks', () => {
   const element = image();
-  mockGetPaletteSync.mockReturnValue([color('#aa0000'), color('#00bb00'), color('#0000cc')]);
-  expect(samplePosterPalette(element)).toEqual(['#aa0000', '#00bb00', '#0000cc']);
+  const nine = ['#aa0000', '#00bb00', '#0000cc', '#b00505', '#777777', '#cc9900', '#003300', '#ffeeee', '#5500aa'];
+  mockGetPaletteSync.mockReturnValue(nine.map(color));
+  const picked = samplePosterPalette(element);
+  expect(picked).toEqual(pickStripColors(nine));
+  expect(picked).toHaveLength(3);
   // Grey, black and washed-out pixels are left out, so the strip isn't muddy.
-  expect(mockGetPaletteSync).toHaveBeenCalledWith(element, { colorCount: 3, minSaturation: 0.15, ignoreWhite: false });
+  expect(mockGetPaletteSync).toHaveBeenCalledWith(element, { colorCount: 9, minSaturation: 0.15, ignoreWhite: false });
 });
 
 it('native sampling is always null', () => {
