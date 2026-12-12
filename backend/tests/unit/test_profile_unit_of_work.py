@@ -11,17 +11,22 @@ from lumiere.adapters.outbound.persistence.profile_unit_of_work import (
 from lumiere.domain.errors import SearchFailed
 
 
-class FailingSession:
-    def __init__(self, error: BaseException) -> None:
-        self.error = error
+class RecordingSession:
+    def __init__(self) -> None:
         self.calls: list[str] = []
+        self.options: dict[str, Any] | None = None
 
     async def begin(self) -> None:
         self.calls.append("begin")
 
+    async def connection(
+        self, execution_options: dict[str, Any] | None = None
+    ) -> None:
+        self.calls.append("connection")
+        self.options = execution_options
+
     async def execute(self, statement: Any) -> None:
         self.calls.append("execute")
-        raise self.error
 
     def in_transaction(self) -> bool:
         return "rollback" not in self.calls
@@ -36,25 +41,46 @@ class FailingSession:
         self.calls.append("invalidate")
 
 
-def factory(session: FailingSession) -> async_sessionmaker[AsyncSession]:
+class FailingSession(RecordingSession):
+    def __init__(self, error: BaseException) -> None:
+        super().__init__()
+        self.error = error
+
+    async def connection(
+        self, execution_options: dict[str, Any] | None = None
+    ) -> None:
+        await super().connection(execution_options)
+        raise self.error
+
+
+def factory(session: RecordingSession) -> async_sessionmaker[AsyncSession]:
     return cast(async_sessionmaker[AsyncSession], lambda: session)
 
 
-async def test_failed_isolation_statement_rolls_back_closes_and_reports_storage() -> (
-    None
-):
+async def test_failed_connection_rolls_back_closes_and_reports_storage() -> None:
     session = FailingSession(
-        OperationalError("SET TRANSACTION", {}, Exception("db down"))
+        OperationalError("BEGIN", {}, Exception("db down"))
     )
     with pytest.raises(SearchFailed, match="storage"):
         async with PostgresProfileUnitOfWork(factory(session)):
             pytest.fail("body must not run")
-    assert session.calls == ["begin", "execute", "rollback", "close"]
+    assert session.calls == ["begin", "connection", "rollback", "close"]
 
 
-async def test_cancelled_isolation_statement_invalidates_connection() -> None:
+async def test_cancelled_connection_invalidates_connection() -> None:
     session = FailingSession(asyncio.CancelledError())
     with pytest.raises(asyncio.CancelledError):
         async with PostgresProfileUnitOfWork(factory(session)):
             pytest.fail("body must not run")
-    assert session.calls == ["begin", "execute", "invalidate"]
+    assert session.calls == ["begin", "connection", "invalidate"]
+
+
+async def test_opens_connection_with_snapshot_options_and_runs_no_statement() -> None:
+    session = RecordingSession()
+    async with PostgresProfileUnitOfWork(factory(session)):
+        pass
+    assert session.options == {
+        "isolation_level": "REPEATABLE READ",
+        "postgresql_readonly": True,
+    }
+    assert "execute" not in session.calls

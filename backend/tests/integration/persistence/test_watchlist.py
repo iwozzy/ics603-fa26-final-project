@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import InvalidRequestError
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from lumiere.adapters.outbound.persistence.models import (
     CreditRow,
@@ -21,6 +22,7 @@ from lumiere.adapters.outbound.persistence.movies_repository import (
 from lumiere.adapters.outbound.persistence.profile_unit_of_work import (
     PostgresProfileUnitOfWork,
 )
+from lumiere.adapters.outbound.persistence.unit_of_work import PostgresAccessUnitOfWork
 from lumiere.adapters.outbound.persistence.watchlist_unit_of_work import (
     PostgresWatchlistUnitOfWork,
 )
@@ -35,6 +37,7 @@ from lumiere.domain.watchlist import (
     WatchlistSnapshot,
 )
 from tests.fakes.movie_search import sample_movie
+from tests.integration.persistence.conftest import TEST_DATABASE_URL
 
 Factory = Callable[[], PostgresWatchlistUnitOfWork]
 
@@ -482,3 +485,25 @@ async def test_embedded_movie_lists_unchanged_and_embedding_is_not_loadable(
         assert movie is not None
         with pytest.raises(InvalidRequestError):
             movie.embedding
+
+
+async def test_profile_snapshot_does_not_leak_to_next_checkout(
+    uows: Callable[[], PostgresAccessUnitOfWork],
+) -> None:
+    engine = create_async_engine(TEST_DATABASE_URL, pool_size=1, max_overflow=0)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with PostgresProfileUnitOfWork(factory) as profile:
+            pid = await profile.session.scalar(text("SELECT pg_backend_pid()"))
+        async with PostgresAccessUnitOfWork(factory) as access:
+            assert await access.session.scalar(text("SELECT pg_backend_pid()")) == pid
+            assert (
+                await access.session.scalar(text("SHOW transaction_isolation"))
+                == "read committed"
+            )
+            assert (
+                await access.session.scalar(text("SHOW transaction_read_only"))
+                == "off"
+            )
+    finally:
+        await engine.dispose()
