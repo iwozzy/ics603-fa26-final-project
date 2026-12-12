@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import override
@@ -223,3 +224,24 @@ async def test_provider_attempt_timeout_retries_with_a_new_charge() -> None:
     assert env.catalog.calls == [IDENTITY, IDENTITY]
     assert env.admission.charged_contexts == [GUEST, GUEST]
     assert env.store.timestamps[IDENTITY] == env.clock.now()
+
+
+async def test_hydrate_filmography_passes_guest_context_to_gate() -> None:
+    clock = ControlledHydrationClock()
+    contexts: list[GuestContext | None] = []
+
+    class RecordingDispatch(ProviderDispatch):
+        @override
+        async def run[T](
+            self, context: GuestContext | None, operation: Callable[[], Awaitable[T]]
+        ) -> T:
+            contexts.append(context)
+            return await super().run(context, operation)
+
+    await HydrateFilmography(
+        ControlledFilmography(clock),
+        ControlledFilmographyCatalog(),
+        RecordingDispatch(RecordingAdmission(), clock),
+        clock,
+    ).execute(IDENTITY, GUEST)
+    assert contexts == [GUEST]

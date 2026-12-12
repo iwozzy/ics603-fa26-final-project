@@ -13,7 +13,7 @@ from lumiere.domain.errors import SearchFailed
 from lumiere.domain.movie_note import SearchMovieExtractResult
 from lumiere.domain.movie_photo import MoviePhoto
 from lumiere.domain.movie_search import MovieSearchCandidate
-from tests.fakes.gate import AdmittingGate
+from tests.fakes.gate import AdmittingGate, RecordingGate
 from tests.fakes.movie_note import FakeTitleExtractor
 from tests.fakes.movie_search import FakeMovieCatalog, FakeMoviesQueue, sample_movie
 from tests.fakes.search import FakeAdmission, FakeClock
@@ -387,3 +387,17 @@ async def test_photo_extraction_failure_is_provider_failure() -> None:
     assert error.value.category == "provider"
     assert admission.budgets == ["llm_provider"]
     assert extractor.photos == [PHOTO]
+
+
+async def test_search_movie_extract_passes_guest_context_to_gate() -> None:
+    gate = RecordingGate()
+    admission = FakeAdmission()
+    await SearchMovieExtract(
+        FakeTitleExtractor(("Whiplash",)),
+        admission,
+        FakeClock(),
+        FakeMovieCatalog((sample_movie(),)),
+        gate,
+        FakeMoviesQueue(),
+    ).execute(NOTE, CONTEXT)
+    assert gate.contexts == [CONTEXT]
