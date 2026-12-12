@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Sequence
 from enum import Enum, auto
 from time import monotonic
+from typing import Literal
 
 from lumiere.application.observation import observed
 from lumiere.application.ports.hydration_clock import HydrationClock
@@ -12,9 +13,11 @@ from lumiere.application.ports.movie_credits import (
     PERMANENT_CATEGORIES,
     REFRESH_AFTER_DAYS,
     STRIKE_LIMIT,
+    MovieCreditsBatchObservation,
     MovieCreditsCatalog,
     MovieCreditsPassObservation,
     MovieCreditsUnitOfWorkFactory,
+    ObserveMovieCreditsBatch,
     ObserveMovieCreditsPass,
     PendingMovie,
 )
@@ -56,6 +59,33 @@ def _write_failure(error: Exception) -> str:
     return "internal"
 
 
+type _RunEnd = Literal["empty", "succeeded", "stopped"]
+
+
+def _continues(batch: Sequence[PendingMovie]) -> _RunEnd | None:
+    """A full batch may have more behind it; a short one was the last."""
+    return None if len(batch) == MOVIES_PER_BATCH else "succeeded"
+
+
+def _ms_since(started: float) -> int:
+    return int((monotonic() - started) * 1000)
+
+
+def _fold(
+    run: MovieCreditsPassObservation, batch: MovieCreditsBatchObservation
+) -> None:
+    """Add one batch's counts to its run's."""
+    run.batches += 1 if batch.movies else 0
+    run.hydrated += batch.hydrated
+    run.permanent_failures += batch.permanent_failures
+    run.temporary_failures += batch.temporary_failures
+    run.struck_out += batch.struck_out
+    run.people += batch.people
+    run.credits += batch.credits
+    run.write_failures += batch.write_failures
+    run.write_failure = batch.write_failure or run.write_failure
+
+
 class MovieCreditsWorker:
     """One "run requested" flag drives one loop of batches.
 
@@ -79,6 +109,7 @@ class MovieCreditsWorker:
         transaction_timeout: float = 5,
         write_timeout: float = 30,
         observe: ObserveMovieCreditsPass | None = None,
+        observe_batch: ObserveMovieCreditsBatch | None = None,
     ) -> None:
         self.factory = factory
         self._catalog = catalog
@@ -92,6 +123,7 @@ class MovieCreditsWorker:
         # seconds for what runs in milliseconds locally.
         self._write_timeout = write_timeout
         self._observe = observe
+        self._observe_batch = observe_batch
         # Consecutive temporary-failure runs per movie id, oldest first.
         self._strikes: dict[int, int] = {}
         self._requested = asyncio.Event()
@@ -125,31 +157,66 @@ class MovieCreditsWorker:
         started = monotonic()
         with observed(self._observe, observation):
             try:
-                while await self._batch(observation):
-                    pass
+                while True:
+                    batch = MovieCreditsBatchObservation()
+                    try:
+                        ended = await self._observed_batch(batch)
+                    finally:
+                        _fold(observation, batch)
+                    if ended is not None:
+                        observation.outcome = (
+                            "succeeded"
+                            if ended == "empty" and observation.batches
+                            else ended
+                        )
+                        break
             except asyncio.CancelledError:
                 observation.outcome = "cancelled"
                 raise
             except Exception:  # noqa: BLE001 — one failed run cannot stop the loop
                 observation.outcome = "failed"
             finally:
-                observation.duration_ms = int((monotonic() - started) * 1000)
+                observation.duration_ms = _ms_since(started)
 
-    async def _batch(self, observation: MovieCreditsPassObservation) -> bool:
-        """Hydrate one batch; return whether the run goes on to another."""
+    async def _observed_batch(
+        self, batch: MovieCreditsBatchObservation
+    ) -> _RunEnd | None:
+        # The observation encloses the batch, so its queries and provider
+        # calls are traced as its children, and it is sent when it ends.
+        started = monotonic()
+        with observed(self._observe_batch, batch):
+            try:
+                return await self._batch(batch)
+            except asyncio.CancelledError:
+                batch.outcome = "cancelled"
+                raise
+            except Exception:
+                batch.outcome = "failed"
+                raise
+            finally:
+                batch.duration_ms = _ms_since(started)
+
+    async def _batch(self, observation: MovieCreditsBatchObservation) -> _RunEnd | None:
+        """Hydrate one batch; return how the run ends, or None to go on."""
+        started = monotonic()
         async with asyncio.timeout(self._transaction_timeout):
             async with self.factory() as uow:
                 batch = await uow.movie_credits.pending(
                     MOVIES_PER_BATCH, REFRESH_AFTER_DAYS
                 )
+        observation.select_ms = _ms_since(started)
         if not batch:
-            observation.outcome = "succeeded" if observation.batches else "empty"
-            return False
-        observation.batches += 1
+            observation.outcome = "empty"
+            return "empty"
+        observation.outcome = "unwritten"
+        observation.movies = len(batch)
 
-        hydrated, permanent, temporary = _classify(batch, await self._fetch_all(batch))
-        observation.permanent_failures += len(permanent)
-        observation.temporary_failures += len(temporary)
+        started = monotonic()
+        results = await self._fetch_all(batch)
+        observation.fetch_ms = _ms_since(started)
+        hydrated, permanent, temporary = _classify(batch, results)
+        observation.permanent_failures = len(permanent)
+        observation.temporary_failures = len(temporary)
         # A strike means "this movie fails while others succeed". With no
         # success in the batch, the provider (token, outage, base URL) is the
         # suspect, so no movie is struck.
@@ -165,12 +232,12 @@ class MovieCreditsWorker:
             if not await self._write(payload, [*permanent, *struck], observation):
                 # The failed write is a temporary failure for every movie in it.
                 return await self._after_failed_write(batch, permanent, observation)
-            observation.hydrated += len(payload)
-            observation.struck_out += len(struck)
-            observation.people += len(
+            observation.hydrated = len(payload)
+            observation.struck_out = len(struck)
+            observation.people = len(
                 {person.provider_id for movie in payload for person in movie.people}
             )
-            observation.credits += len(
+            observation.credits = len(
                 {
                     credit.provider_credit_id
                     for movie in payload
@@ -186,16 +253,15 @@ class MovieCreditsWorker:
         # A full batch with no success ends the run, so a misconfiguration that
         # makes every answer permanent stamps at most one batch per wake-up.
         if temporary or (not hydrated and len(batch) == MOVIES_PER_BATCH):
-            observation.outcome = "stopped"
-            return False
-        return self._continues(batch, observation)
+            return "stopped"
+        return _continues(batch)
 
     async def _after_failed_write(
         self,
         batch: Sequence[PendingMovie],
         permanent: Sequence[PendingMovie],
-        observation: MovieCreditsPassObservation,
-    ) -> bool:
+        observation: MovieCreditsBatchObservation,
+    ) -> _RunEnd | None:
         """Stamp, without data, the movies this failure gives a third strike.
 
         Data the database rejects cannot jam a batch forever: the stamp-only
@@ -206,27 +272,16 @@ class MovieCreditsWorker:
         if not struck or not await self._write([], stamp, observation):
             for movie in batch:
                 self._strike(movie.movie_id)
-            observation.outcome = "stopped"
-            return False
-        observation.struck_out += len(struck)
+            return "stopped"
+        observation.struck_out = len(struck)
         for movie in stamp:
             self._strikes.pop(movie.movie_id, None)
         remaining = [movie for movie in batch if movie not in stamp]
         for movie in remaining:
             self._strike(movie.movie_id)
         if remaining:
-            observation.outcome = "stopped"
-            return False
-        return self._continues(batch, observation)
-
-    @staticmethod
-    def _continues(
-        batch: Sequence[PendingMovie], observation: MovieCreditsPassObservation
-    ) -> bool:
-        if len(batch) < MOVIES_PER_BATCH:
-            observation.outcome = "succeeded"
-            return False
-        return True
+            return "stopped"
+        return _continues(batch)
 
     def _at_strike_limit(self, movie: PendingMovie) -> bool:
         return self._strikes.get(movie.movie_id, 0) + 1 >= STRIKE_LIMIT
@@ -271,22 +326,26 @@ class MovieCreditsWorker:
         self,
         hydrated: Sequence[HydratedMovie],
         stamp: Sequence[PendingMovie],
-        observation: MovieCreditsPassObservation,
+        observation: MovieCreditsBatchObservation,
     ) -> bool:
         stamp_only = [movie.provider_id for movie in stamp]
         for attempt in range(1, self._max_attempts + 1):
+            started = monotonic()
             try:
                 async with asyncio.timeout(self._write_timeout):
                     async with self.factory() as uow:
                         await uow.movie_credits.write(hydrated, stamp_only)
                         await uow.commit()
             except Exception as error:  # noqa: BLE001 — bounded storage retry
+                observation.write_ms += _ms_since(started)
                 observation.write_failures += 1
                 observation.write_failure = _write_failure(error)
                 if attempt == self._max_attempts:
                     return False
                 await self._clock.sleep(self._retry_delay)
             else:
+                observation.write_ms += _ms_since(started)
+                observation.outcome = "written"
                 return True
         return False
 

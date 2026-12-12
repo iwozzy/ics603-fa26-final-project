@@ -15,7 +15,12 @@ from lumiere.application.use_cases.following import FollowPerson
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
 from lumiere.application.use_cases.watchlist import SaveMovie
 from lumiere.application.wakeups import Wakeups
-from lumiere.observability import ObservedFollowPerson, ObservedSaveMovie
+from lumiere.observability import (
+    ObservedFollowPerson,
+    ObservedSaveMovie,
+    observe_movie_credits_batch,
+    observe_movie_credits_pass,
+)
 from tests.fakes.embeddings import recording
 from tests.fakes.gate import RecordingGate
 from tests.fakes.hydration import ControlledHydrationClock
@@ -152,3 +157,13 @@ async def test_close_stops_worker_before_pools_dispose() -> None:
     finally:
         await asyncio.wait_for(container.close(), 1)
     assert store.write_cancelled and probe.disposed
+
+
+async def test_worker_observes_runs_and_batches() -> None:
+    container = bootstrap.build_container(runtime_settings())
+    try:
+        worker = container.movie_credits_worker
+        assert worker._observe is observe_movie_credits_pass
+        assert worker._observe_batch is observe_movie_credits_batch
+    finally:
+        await container.close()

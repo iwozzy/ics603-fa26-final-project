@@ -1,12 +1,15 @@
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Sequence
+from contextlib import contextmanager
 from typing import Self, override
 
 from lumiere.application.movie_credits_worker import MovieCreditsWorker
 from lumiere.application.ports.movie_credits import (
     MOVIES_PER_BATCH,
     STRIKE_LIMIT,
+    MovieCreditsBatchObservation,
     MovieCreditsPassObservation,
+    ObserveMovieCreditsBatch,
 )
 from lumiere.application.provider_dispatch import ProviderGateClosed
 from lumiere.domain.access import GuestContext
@@ -43,12 +46,14 @@ class Harness:
         gate: RecordingGate | ClosedGate | None = None,
         transaction_timeout: float = 5,
         write_timeout: float = 30,
+        observe_batch: ObserveMovieCreditsBatch | None = None,
     ) -> None:
         self.clock = ControlledHydrationClock()
         self.store = MemoryMovieCredits(pending_movies(count))
         self.catalog = ScriptedMovieCreditsCatalog(self.clock)
         self.gate = gate or RecordingGate()
         self.events: list[MovieCreditsPassObservation] = []
+        self.batches: list[MovieCreditsBatchObservation] = []
         self.worker = MovieCreditsWorker(
             self.store,
             self.catalog,
@@ -57,6 +62,7 @@ class Harness:
             transaction_timeout=transaction_timeout,
             write_timeout=write_timeout,
             observe=recording(self.events),
+            observe_batch=observe_batch or recording(self.batches),
         )
 
     async def run(self) -> MovieCreditsPassObservation:
@@ -444,3 +450,109 @@ async def test_retried_write_failures_are_counted_on_success() -> None:
         1,
         "storage",
     )
+
+
+def batch_counts(batch: MovieCreditsBatchObservation) -> tuple[object, ...]:
+    return (
+        batch.outcome,
+        batch.movies,
+        batch.hydrated,
+        batch.permanent_failures,
+        batch.temporary_failures,
+        batch.people,
+        batch.credits,
+    )
+
+
+async def test_each_batch_is_observed_with_its_own_counts() -> None:
+    async with Harness(23) as h:
+        h.catalog.always[1012] = HydrationFailed("provider_not_found")
+        run = await h.run()
+    assert [batch_counts(batch) for batch in h.batches] == [
+        ("written", 10, 10, 0, 0, 10, 10),
+        ("written", 10, 9, 1, 0, 9, 9),
+        ("written", 3, 3, 0, 0, 3, 3),
+    ]
+    assert (run.outcome, run.batches, run.hydrated, run.permanent_failures) == (
+        "succeeded",
+        3,
+        22,
+        1,
+    )
+    assert (run.people, run.credits) == (22, 22)
+
+
+async def test_final_empty_select_is_an_empty_batch() -> None:
+    async with Harness(10) as h:
+        run = await h.run()
+    assert [batch_counts(batch) for batch in h.batches] == [
+        ("written", 10, 10, 0, 0, 10, 10),
+        ("empty", 0, 0, 0, 0, 0, 0),
+    ]
+    assert (run.outcome, run.batches) == ("succeeded", 1)
+
+
+async def test_batch_observation_encloses_select_fetch_and_write() -> None:
+    seen: list[tuple[str, int, int, int]] = []
+    h: Harness
+
+    @contextmanager
+    def observe(batch: MovieCreditsBatchObservation) -> Iterator[None]:
+        seen.append(
+            ("enter", len(h.store.selects), len(h.catalog.calls), len(h.store.writes))
+        )
+        yield
+        seen.append(
+            ("exit", len(h.store.selects), len(h.catalog.calls), len(h.store.writes))
+        )
+
+    h = Harness(2, observe_batch=observe)
+    async with h:
+        await h.run()
+    assert seen == [("enter", 0, 0, 0), ("exit", 1, 2, 1)]
+
+
+async def test_failed_write_batch_is_unwritten_with_its_failure() -> None:
+    async with Harness(2) as h:
+        h.store.write_error = lambda hydrated, stamp_only: SearchFailed("storage")
+        run = await h.run()
+    (batch,) = h.batches
+    assert (batch.outcome, batch.movies, batch.hydrated) == ("unwritten", 2, 0)
+    assert (batch.write_failures, batch.write_failure) == (3, "storage")
+    assert (run.write_failures, run.write_failure) == (3, "storage")
+
+
+async def test_batch_with_only_temporary_failures_is_unwritten() -> None:
+    async with Harness(2) as h:
+        for movie in h.store.movies:
+            h.catalog.always[movie.provider_id] = temporary()
+        await h.run()
+    assert [batch_counts(batch) for batch in h.batches] == [
+        ("unwritten", 2, 0, 0, 2, 0, 0)
+    ]
+
+
+async def test_select_failure_is_a_failed_batch() -> None:
+    async with Harness(2) as h:
+        h.store.read_error = RuntimeError("storage down")
+        run = await h.run()
+    assert [batch.outcome for batch in h.batches] == ["failed"]
+    assert run.outcome == "failed"
+
+
+async def test_close_during_write_is_a_cancelled_batch() -> None:
+    async with Harness(1) as h:
+        h.store.write_gate.clear()
+        h.worker.request()
+        await asyncio.wait_for(h.store.write_started.wait(), 1)
+    assert [batch.outcome for batch in h.batches] == ["cancelled"]
+
+
+async def test_batch_records_phase_durations() -> None:
+    async with Harness(2) as h:
+        h.store.write_delay = 0.05
+        await h.run_in_real_time()
+    (batch,) = h.batches
+    assert batch.write_ms >= 50
+    assert batch.duration_ms >= batch.write_ms
+    assert batch.select_ms >= 0 and batch.fetch_ms >= 0

@@ -1186,6 +1186,67 @@ def test_movie_credits_pass_span_records_counts_outcome_and_duration(
         telemetry.configure_observability(False)
 
 
+def test_movie_credits_batch_span_records_counts_outcome_and_durations(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import lumiere.observability as telemetry
+    from lumiere.application.ports.movie_credits import MovieCreditsBatchObservation
+
+    exporter = InMemorySpanExporter()
+    logfire.configure(
+        send_to_logfire=False,
+        console=False,
+        inspect_arguments=False,
+        additional_span_processors=[SimpleSpanProcessor(exporter)],
+    )
+    monkeypatch.setattr(telemetry, "_configure_export", lambda: True)
+    telemetry.configure_observability(True)
+    counts = {
+        "movies": 10,
+        "hydrated": 9,
+        "permanent_failures": 1,
+        "temporary_failures": 0,
+        "struck_out": 0,
+        "people": 230,
+        "credits": 240,
+        "write_failures": 1,
+        "select_ms": 220,
+        "fetch_ms": 1300,
+        "write_ms": 4100,
+        "duration_ms": 5650,
+    }
+    try:
+        for observation in (
+            MovieCreditsBatchObservation(
+                outcome="written", write_failure="timeout", **counts
+            ),
+            MovieCreditsBatchObservation(outcome="empty"),
+            MovieCreditsBatchObservation(
+                outcome="bogus",  # type: ignore[arg-type]
+                write_failure="secret detail",
+            ),
+        ):
+            with telemetry.observe_movie_credits_batch(observation):
+                pass
+        ours = [
+            {
+                key: value
+                for key, value in dict(span.attributes or {}).items()
+                if not key.startswith(("logfire.", "code."))
+            }
+            for span in exporter.get_finished_spans()
+            if span.name == "movie_credits.batch"
+        ]
+        zeros = dict.fromkeys(counts, 0)
+        assert ours == [
+            {"outcome": "written", **counts, "write_failure": "timeout"},
+            {"outcome": "empty", **zeros},
+            {"outcome": "internal", **zeros, "write_failure": "internal"},
+        ]
+    finally:
+        telemetry.configure_observability(False)
+
+
 EMBEDDING_MODEL = "fixture-embedding-model"
 
 

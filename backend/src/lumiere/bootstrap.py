@@ -86,6 +86,7 @@ from lumiere.observability import (
     configure_observability,
     instrument_database,
     observe_embedding_pass,
+    observe_movie_credits_batch,
     observe_movie_credits_pass,
     observe_movies_write,
     observe_people_write,
@@ -276,6 +277,7 @@ def build_container(settings: Settings) -> AppContainer:
         dispatch,
         clock,
         observe=observe_movie_credits_pass,
+        observe_batch=observe_movie_credits_batch,
     )
     # Movie search writes deliberately wake neither worker.
     hydrator = FilmographyHydrator(

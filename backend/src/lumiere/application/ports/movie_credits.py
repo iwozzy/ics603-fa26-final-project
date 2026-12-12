@@ -79,6 +79,35 @@ class MovieCreditsPassObservation:
     write_failure: str | None = None
 
 
+@dataclass
+class MovieCreditsBatchObservation:
+    """One batch of a run; final when the batch's observation exits.
+
+    outcome: "empty" (nothing selected), "written" (a write committed),
+    "unwritten" (nothing written: nothing to write, or the write failed),
+    "failed" (an error ended the run) or "cancelled".
+    """
+
+    outcome: Literal["empty", "written", "unwritten", "failed", "cancelled"] = "failed"
+    movies: int = 0
+    hydrated: int = 0
+    permanent_failures: int = 0
+    temporary_failures: int = 0
+    struck_out: int = 0
+    people: int = 0
+    credits: int = 0
+    write_failures: int = 0
+    write_failure: str | None = None
+    select_ms: int = 0
+    fetch_ms: int = 0
+    write_ms: int = 0
+    duration_ms: int = 0
+
+
+type ObserveMovieCreditsBatch = Callable[
+    [MovieCreditsBatchObservation], AbstractContextManager[None]
+]
+
 type ObserveMovieCreditsPass = Callable[
     [MovieCreditsPassObservation], AbstractContextManager[None]
 ]

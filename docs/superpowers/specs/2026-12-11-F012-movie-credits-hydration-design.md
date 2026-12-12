@@ -258,6 +258,10 @@ on `tmdb_id` as the owner specified, which also makes it safe if a row's identit
   hydrated, permanent failures, temporary failures, movies stamped by strike, people and credits written,
   duration, failed write attempts and the last write failure's category (`timeout`, `storage` or
   `internal`; never error text).
+  Each batch also gets a `movie_credits.batch` child span enclosing its select, TMDB requests and write
+  (so those are grouped under it), with the batch's counts, its write failures and the select, fetch
+  and write times. A span is exported only when it ends, so a long run shows progress batch by batch
+  instead of only at its end. Batch outcome: `empty`, `written`, `unwritten`, `failed` or `cancelled`.
 
 ## Testing
 
