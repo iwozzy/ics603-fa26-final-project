@@ -484,7 +484,7 @@ async def test_embedded_movie_lists_unchanged_and_embedding_is_not_loadable(
         movie = await uow.session.scalar(select(MovieRow).where(MovieRow.tmdb_id == 1))
         assert movie is not None
         with pytest.raises(InvalidRequestError):
-            movie.embedding
+            _ = movie.embedding
 
 
 async def test_profile_snapshot_does_not_leak_to_next_checkout(
@@ -502,8 +502,7 @@ async def test_profile_snapshot_does_not_leak_to_next_checkout(
                 == "read committed"
             )
             assert (
-                await access.session.scalar(text("SHOW transaction_read_only"))
-                == "off"
+                await access.session.scalar(text("SHOW transaction_read_only")) == "off"
             )
     finally:
         await engine.dispose()

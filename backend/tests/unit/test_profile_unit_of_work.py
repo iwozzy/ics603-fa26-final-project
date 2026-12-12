@@ -1,5 +1,5 @@
 import asyncio
-from typing import Any, cast
+from typing import Any, cast, override
 
 import pytest
 from sqlalchemy.exc import OperationalError
@@ -19,9 +19,7 @@ class RecordingSession:
     async def begin(self) -> None:
         self.calls.append("begin")
 
-    async def connection(
-        self, execution_options: dict[str, Any] | None = None
-    ) -> None:
+    async def connection(self, execution_options: dict[str, Any] | None = None) -> None:
         self.calls.append("connection")
         self.options = execution_options
 
@@ -46,9 +44,8 @@ class FailingSession(RecordingSession):
         super().__init__()
         self.error = error
 
-    async def connection(
-        self, execution_options: dict[str, Any] | None = None
-    ) -> None:
+    @override
+    async def connection(self, execution_options: dict[str, Any] | None = None) -> None:
         await super().connection(execution_options)
         raise self.error
 
@@ -58,9 +55,7 @@ def factory(session: RecordingSession) -> async_sessionmaker[AsyncSession]:
 
 
 async def test_failed_connection_rolls_back_closes_and_reports_storage() -> None:
-    session = FailingSession(
-        OperationalError("BEGIN", {}, Exception("db down"))
-    )
+    session = FailingSession(OperationalError("BEGIN", {}, Exception("db down")))
     with pytest.raises(SearchFailed, match="storage"):
         async with PostgresProfileUnitOfWork(factory(session)):
             pytest.fail("body must not run")
