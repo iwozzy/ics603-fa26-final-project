@@ -49,7 +49,8 @@ it('returns hex colours from Color Thief', () => {
   const element = image();
   mockGetPaletteSync.mockReturnValue([color('#aa0000'), color('#00bb00'), color('#0000cc')]);
   expect(samplePosterPalette(element)).toEqual(['#aa0000', '#00bb00', '#0000cc']);
-  expect(mockGetPaletteSync).toHaveBeenCalledWith(element, { colorCount: 5 });
+  // Grey, black and washed-out pixels are left out, so the strip isn't muddy.
+  expect(mockGetPaletteSync).toHaveBeenCalledWith(element, { colorCount: 5, minSaturation: 0.15 });
 });
 
 it('native sampling is always null', () => {

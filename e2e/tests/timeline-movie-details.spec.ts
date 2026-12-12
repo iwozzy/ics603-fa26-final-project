@@ -41,10 +41,10 @@ test('a timeline movie opens its details, toggles the watchlist and dismisses', 
   await expect(details(page).getByRole('tab', { name: 'FOLLOWING' })).toHaveAttribute('aria-selected', 'true');
   await expect(details(page).getByText('Fixture person ' + person, { exact: true })).toBeVisible();
   await expect(details(page).getByText('Visitor · Director · Writer', { exact: true })).toBeVisible();
-  // The list fits about four people (8 px padding above and below) before it scrolls.
+  // The list shows 3.6 people (8 px padding above and below) before it scrolls.
   const panel = (await details(page).getByTestId('movie-details-panel').boundingBox())!;
   const credit = (await details(page).getByTestId(/^credit-row-/).first().boundingBox())!;
-  expect((panel.height - 16) / credit.height).toBeCloseTo(4, 1);
+  expect((panel.height - 16) / credit.height).toBeCloseTo(3.6, 1);
 
   // 2. CAST and CREW.
   await details(page).getByRole('tab', { name: 'CAST' }).click();

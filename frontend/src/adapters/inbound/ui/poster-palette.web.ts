@@ -2,6 +2,9 @@ import { getPaletteSync } from 'colorthief';
 
 export { posterGradient } from './strip-style';
 
+// Pixels below this HSV saturation (grey, black, washed out) are left out of the palette.
+const MIN_SATURATION = 0.15;
+
 /**
  * Samples the poster the timeline row already loaded; nothing is fetched again.
  * Any element that is not a loaded image, and any sampling error (a canvas
@@ -11,7 +14,7 @@ export function samplePosterPalette(element: unknown): readonly string[] | null 
   if (typeof HTMLImageElement === 'undefined' || !(element instanceof HTMLImageElement)) return null;
   if (!element.complete || element.naturalWidth <= 0) return null;
   try {
-    return getPaletteSync(element, { colorCount: 5 })?.map(color => color.hex()) ?? null;
+    return getPaletteSync(element, { colorCount: 5, minSaturation: MIN_SATURATION })?.map(color => color.hex()) ?? null;
   } catch {
     return null;
   }

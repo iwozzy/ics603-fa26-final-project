@@ -8,22 +8,22 @@ import { ThemedStrip as WebStrip } from './ThemedStrip.web';
 
 const GRADIENT = 'linear-gradient(90deg, #111111, #222222, #333333, #444444, #555555)';
 
-it('draws a prominent 24 px band on web', async () => {
+it('draws a prominent 48 px band on web', async () => {
   const view = await render(<WebStrip gradient={GRADIENT} />);
   const strip = view.toJSON();
   if (strip === null || Array.isArray(strip)) throw new Error('expected one element');
-  expect(strip.props.style).toMatchObject({ height: 24, backgroundImage: GRADIENT });
+  expect(strip.props.style).toMatchObject({ height: 48, backgroundImage: GRADIENT });
 });
 
 it('fades its lower edge into the modal below on web', async () => {
   const view = await render(<WebStrip gradient={GRADIENT} />);
   const strip = view.toJSON();
   if (strip === null || Array.isArray(strip)) throw new Error('expected one element');
-  const fade = 'linear-gradient(to bottom, #000 40%, transparent)';
+  const fade = 'linear-gradient(to bottom, #000 80%, transparent)';
   expect(strip.props.style).toMatchObject({ maskImage: fade, WebkitMaskImage: fade });
 });
 
-it('draws the same 24 px band natively', async () => {
+it('draws the same 48 px band natively', async () => {
   await render(<NativeStrip gradient={null} />);
-  expect(StyleSheet.flatten(screen.getByTestId('movie-details-strip').props.style)).toMatchObject({ height: 24 });
+  expect(StyleSheet.flatten(screen.getByTestId('movie-details-strip').props.style)).toMatchObject({ height: 48 });
 });

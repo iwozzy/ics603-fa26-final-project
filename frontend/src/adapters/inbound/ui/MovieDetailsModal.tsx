@@ -15,8 +15,8 @@ const TABS_HEIGHT = 12 + 44; // the tabs' top padding and a 44 px tab
 const LIST_PADDING = 8;
 const ACTIONS_PADDING = 16;
 const ACTIONS_HEIGHT = 2 * ACTIONS_PADDING + 44; // a 44 px button
-const VISIBLE_PEOPLE = 4;
-/** Tall enough for four people before the list scrolls. */
+const VISIBLE_PEOPLE = 3.6;
+/** Shows 3.6 people before the list scrolls; the cut-off row hints that it does. */
 const CARD_HEIGHT = STRIP_HEIGHT + TABS_HEIGHT + 2 * LIST_PADDING + VISIBLE_PEOPLE * CREDIT_ROW_HEIGHT + ACTIONS_HEIGHT;
 
 type DetailsTab = 'following' | 'cast' | 'crew';

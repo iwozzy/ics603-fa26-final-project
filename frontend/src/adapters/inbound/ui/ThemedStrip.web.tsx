@@ -4,7 +4,7 @@ import { STRIP_HEIGHT } from './strip-style';
 export { STRIP_HEIGHT };
 
 // The lower edge fades into whatever is below the strip, so it blends into the modal in either theme.
-const FADE = 'linear-gradient(to bottom, #000 40%, transparent)';
+const FADE = 'linear-gradient(to bottom, #000 80%, transparent)';
 
 export function ThemedStrip({ gradient }: { gradient: string | null }) {
   const colors = useTheme();
