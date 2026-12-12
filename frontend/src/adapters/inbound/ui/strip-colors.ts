@@ -2,8 +2,8 @@ import { PALETTE_SIZE } from './strip-style';
 
 type Lab = readonly [l: number, a: number, b: number];
 
-// OKLab distance at which two colours read as clearly different.
-const MIN_DIFFERENCE = 0.1;
+// OKLCH chroma a colour needs to be picked after the first: keeps out near-greys and faint tints.
+const MIN_CHROMA = 0.05;
 
 function linear(channel: number): number {
   const c = channel / 255;
@@ -30,17 +30,18 @@ const distance = (x: Lab, y: Lab) => Math.hypot(x[0] - y[0], x[1] - y[1], x[2] -
 
 /**
  * Up to `PALETTE_SIZE` colours for the strip, in the order picked: the most vivid colour,
- * then each time the most vivid one that differs clearly from those already picked. When
- * none does, the one most different from them.
+ * then each time the one most different from those already picked among colours at least
+ * `MIN_CHROMA` vivid. When none is that vivid, the most different of the rest.
  */
 export function pickStripColors(colors: readonly string[]): string[] {
   const remaining = colors.map(hex => ({ hex, lab: oklab(hex) })).sort((x, y) => chroma(y.lab) - chroma(x.lab));
   const picked: typeof remaining = [];
   while (picked.length < PALETTE_SIZE && remaining.length) {
-    const nearest = remaining.map(c => Math.min(...picked.map(p => distance(c.lab, p.lab))));
-    let index = nearest.findIndex(d => d >= MIN_DIFFERENCE);
-    if (index < 0) index = nearest.indexOf(Math.max(...nearest));
-    picked.push(...remaining.splice(index, 1));
+    const vivid = remaining.some(c => chroma(c.lab) >= MIN_CHROMA);
+    // How far each candidate is from its nearest picked colour; the first pick has none, so all tie.
+    const spread = remaining.map(c => vivid && chroma(c.lab) < MIN_CHROMA ? -1 : Math.min(...picked.map(p => distance(c.lab, p.lab))));
+    // Ties keep the more vivid colour: remaining is sorted by chroma and indexOf finds the first.
+    picked.push(...remaining.splice(spread.indexOf(Math.max(...spread)), 1));
   }
   return picked.map(c => c.hex);
 }
