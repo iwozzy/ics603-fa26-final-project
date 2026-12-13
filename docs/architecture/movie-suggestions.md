@@ -77,7 +77,7 @@ flowchart TD
 
   A ref guards the cast, so a double press or a held Enter sends one request. The request survives tab switches and screen changes. Only unmounting (a reload) aborts it.
 - **The wand and its spell.** `SpellWand` is a button named `Ask Lumière for suggestions`. It is `disabled` while casting: RN Web's Pressable derives `aria-disabled` from `disabled` and ignores one passed directly. Pressing it plays a short swish, then warm sparks (`spell-spark`) drift down from the tip in a calm loop. On a settled result, the wand and sparks fade out over 300 ms. The rows then appear, or nothing does. With reduced motion (`useReduceMotion`, moved out of `LoadingPulse`), the swish and sparks are skipped and only the tip slowly changes colour.
-- **Accessibility.** While casting, the panel is `aria-busy` and a polite live region (`suggestion-status`) says `Lumière is finding suggestions`.
+- **Accessibility.** While casting, the panel is `aria-busy` and a polite live region (`suggestion-status`) says `Lumière is finding suggestions`. A disabled button drops focus, so pressing a focused wand first moves focus to the panel (`tabIndex=-1`), where it stays through the fade and next to the rows.
 - **Rows.** Rows render through `MovieSearchResults` with `testIdPrefix="movie-suggestion-"`, so they offer **Add +** / **Seen?**, become **Added** / **Seen ✔**, and stay in place.
 
 ## Verification
