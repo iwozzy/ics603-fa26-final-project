@@ -11,6 +11,10 @@ class ProviderGate(Protocol):
     per-minute admission, but the same line, limits, cooldown and shutdown.
     """
 
+    def cooling_down(self) -> bool:
+        """True during a 429 cooldown; callers that must not wait can skip the provider."""
+        ...
+
     async def run[T](
         self, context: GuestContext | None, operation: Callable[[], Awaitable[T]]
     ) -> T: ...

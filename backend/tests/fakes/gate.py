@@ -14,6 +14,10 @@ class AdmittingGate:
         self.clock = clock or FakeClock()
         self.runs = 0
         self.error: BaseException | None = None
+        self.cooling = False
+
+    def cooling_down(self) -> bool:
+        return self.cooling
 
     async def run[T](
         self, context: GuestContext | None, operation: Callable[[], Awaitable[T]]
@@ -31,6 +35,10 @@ class RecordingGate:
 
     def __init__(self) -> None:
         self.contexts: list[GuestContext | None] = []
+        self.cooling = False
+
+    def cooling_down(self) -> bool:
+        return self.cooling
 
     async def run[T](
         self, context: GuestContext | None, operation: Callable[[], Awaitable[T]]

@@ -31,6 +31,9 @@ class ClosedGate:
     def __init__(self) -> None:
         self.runs = 0
 
+    def cooling_down(self) -> bool:
+        return False
+
     async def run[T](
         self, context: GuestContext | None, operation: Callable[[], Awaitable[T]]
     ) -> T:

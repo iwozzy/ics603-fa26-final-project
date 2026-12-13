@@ -57,6 +57,10 @@ class ProviderDispatch:
             self._cooldown_until, error.received_at_monotonic + delay
         )
 
+    def cooling_down(self) -> bool:
+        """True during a 429 cooldown; callers that must not wait can skip the provider."""
+        return self._clock.monotonic() < self._cooldown_until
+
     async def run[T](
         self,
         context: GuestContext | None,
