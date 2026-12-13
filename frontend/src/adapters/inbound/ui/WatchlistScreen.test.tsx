@@ -4,12 +4,25 @@ import WatchlistScreen from './WatchlistScreen';
 import { ProfileContext } from './ProfileContext';
 import type { WatchlistSnapshot } from '../../../domain/watchlist';
 import { DeferredFollowing, movie, profile, profileStoreFor, snapshot, watchlist } from '../../../test-utils/fakes/following';
-jest.mock('expo-router', () => ({ useFocusEffect: (effect: () => void) => { const React = jest.requireActual<typeof import('react')>('react'); React.useEffect(effect, [effect]); } }));
+const mockFocus = { focused: true, listeners: new Set<(focused: boolean) => void>() };
+jest.mock('expo-router', () => ({ useFocusEffect: (effect: () => (() => void) | void) => {
+  const React = jest.requireActual<typeof import('react')>('react');
+  React.useEffect(() => {
+    let cleanup = mockFocus.focused ? effect() : undefined;
+    const listener = (focused: boolean) => { if (focused) cleanup = effect(); else { cleanup?.(); cleanup = undefined; } };
+    mockFocus.listeners.add(listener);
+    return () => { mockFocus.listeners.delete(listener); cleanup?.(); };
+  }, [effect]);
+} }));
+const setRouteFocused = (focused: boolean) => act(() => { mockFocus.focused = focused; for (const listener of [...mockFocus.listeners]) listener(focused); });
 
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 const pointer = (pointerType = 'touch', clientX = 0) => ({ pointerType, clientX, clientY: 0, pointerId: 1 });
-const titles = () => screen.queryAllByText(/^Movie /).map(node => node.props.children);
+/** The one visible tab panel; hidden panels are excluded from queries. */
+const panel = () => within(screen.getByTestId(/^watchlist-panel-/));
+const titles = () => panel().queryAllByText(/^Movie /).map(node => node.props.children);
 const row = (id: number) => within(screen.getByTestId('watchlist-movie-tmdb:' + id));
+const selectTab = (name: 'Saved' | 'Seen' | 'Suggested') => fireEvent.press(screen.getByRole('tab', { name }));
 /** Hover the row with a mouse, then press one of its now visible actions. */
 async function press(id: number, name: string) {
   await fireEvent(screen.getByText('Movie ' + id), 'pointerEnter', pointer('mouse'));
@@ -23,7 +36,7 @@ async function loaded(saved: WatchlistSnapshot) {
   await act(() => { fake.profileCalls.at(-1)!.resolve(profile(snapshot(), saved)); });
   return { fake, store, ...view };
 }
-beforeEach(() => { jest.replaceProperty(Platform, 'OS', 'web'); });
+beforeEach(() => { jest.replaceProperty(Platform, 'OS', 'web'); mockFocus.focused = true; });
 afterEach(() => { jest.restoreAllMocks(); });
 
 test.each(['loading', 'empty', 'failed'])('Watchlist content remains blank during %s', async kind => {
@@ -32,7 +45,7 @@ test.each(['loading', 'empty', 'failed'])('Watchlist content remains blank durin
   store.start();
   const view = await render(<ProfileContext.Provider value={store}><WatchlistScreen /></ProfileContext.Provider>);
   if (kind !== 'loading') await act(() => { const call = fake.profileCalls.at(-1)!; if (kind === 'empty') call.resolve(profile()); else call.reject(new Error('offline')); });
-  expect(screen.queryByText(/./)).toBeNull();
+  expect(panel().queryByText(/./)).toBeNull();
   expect(screen.queryByRole('button')).toBeNull();
   await view.unmount(); store.stop();
 });
@@ -50,7 +63,7 @@ test('entering refreshes the profile', async () => {
 test('rows render in store order with year and one-line overview', async () => {
   const saved: WatchlistSnapshot = { limit: 10, movies: [
     { ...movie(3, null), overview: 'Undated\n overview', seen: false },
-    { ...movie(1, '2020-05-01'), overview: 'Newest', seen: true },
+    { ...movie(1, '2020-05-01'), overview: 'Newest', seen: false },
     { ...movie(2, '2013-01-01'), overview: null, seen: false },
   ] };
   const h = await loaded(saved);
@@ -65,13 +78,14 @@ test('rows render in store order with year and one-line overview', async () => {
 test('revealed row offers Remove and Seen? for unseen, Remove and Seen ✔ for seen, both as buttons', async () => {
   const h = await loaded(watchlist(1, -2));
   expect(row(1).getAllByRole('button').map(b => b.props.accessibilityLabel)).toEqual(['Remove', 'Seen?']);
-  expect(row(2).getAllByRole('button').map(b => b.props.accessibilityLabel)).toEqual(['Remove', 'Seen ✔']);
   expect(screen.queryByRole('status')).toBeNull();
   const remove = row(1).getByRole('button', { name: 'Remove' });
   expect(remove).toHaveStyle({ opacity: 0 });
   await fireEvent(screen.getByText('Movie 1'), 'pointerEnter', pointer('mouse'));
   expect(remove).toHaveStyle({ opacity: 1 });
   expect(row(1).getByRole('button', { name: 'Seen?' })).toHaveStyle({ opacity: 1 });
+  await selectTab('Seen');
+  expect(row(2).getAllByRole('button').map(b => b.props.accessibilityLabel)).toEqual(['Remove', 'Seen ✔']);
   await h.unmount(); h.store.stop();
 });
 
@@ -96,27 +110,93 @@ test('failed Remove restores the row in its position', async () => {
   await h.unmount(); h.store.stop();
 });
 
-test('Seen? flips to Seen ✔ immediately and sends setSeen true; Seen ✔ sends setSeen false', async () => {
-  const h = await loaded(watchlist(1));
+test('lands on Saved', async () => {
+  const h = await loaded(watchlist(1, -2, 3));
+  expect(screen.getByRole('tab', { name: 'Saved' })).toBeSelected();
+  expect(screen.getByRole('tab', { name: 'Seen' })).not.toBeSelected();
+  expect(screen.getByRole('tab', { name: 'Suggested' })).not.toBeSelected();
+  expect(titles()).toEqual(['Movie 1', 'Movie 3']);
+  await h.unmount(); h.store.stop();
+});
+
+test('Seen tab lists seen movies with Remove and Seen ✔', async () => {
+  const h = await loaded(watchlist(1, -2, -3));
+  await selectTab('Seen');
+  expect(screen.getByRole('tab', { name: 'Seen' })).toBeSelected();
+  expect(titles()).toEqual(['Movie 2', 'Movie 3']);
+  expect(row(2).getAllByRole('button').map(b => b.props.accessibilityLabel)).toEqual(['Remove', 'Seen ✔']);
+  await h.unmount(); h.store.stop();
+});
+
+test('Seen? on Saved moves the row to Seen', async () => {
+  const h = await loaded(watchlist(1, 2));
   await press(1, 'Seen?');
-  expect(row(1).getAllByRole('button').map(b => b.props.accessibilityLabel)).toEqual(['Remove', 'Seen ✔']);
+  expect(titles()).toEqual(['Movie 2']);
   await act(flush);
   expect(h.fake.setSeenCalls.map(c => [c.identity.providerId, c.seen])).toEqual([[1, true]]);
-  await press(1, 'Seen ✔');
-  expect(row(1).getAllByRole('button').map(b => b.props.accessibilityLabel)).toEqual(['Remove', 'Seen?']);
   await act(() => { h.fake.setSeenCalls[0].resolve(); }); await act(flush);
-  expect(h.fake.setSeenCalls.map(c => [c.identity.providerId, c.seen])).toEqual([[1, true], [1, false]]);
+  expect(titles()).toEqual(['Movie 2']);
+  await selectTab('Seen');
   expect(titles()).toEqual(['Movie 1']);
+  expect(row(1).getAllByRole('button').map(b => b.props.accessibilityLabel)).toEqual(['Remove', 'Seen ✔']);
+  await h.unmount(); h.store.stop();
+});
+
+test('failed Seen? restores the row on Saved', async () => {
+  const h = await loaded(watchlist(1, 2, 3));
+  await press(2, 'Seen?');
+  expect(titles()).toEqual(['Movie 1', 'Movie 3']);
+  await act(flush); await act(() => { h.fake.setSeenCalls[0].reject(new Error('failed')); }); await act(flush);
+  expect(titles()).toEqual(['Movie 1', 'Movie 2', 'Movie 3']);
+  await selectTab('Seen');
+  expect(titles()).toEqual([]);
+  await h.unmount(); h.store.stop();
+});
+
+test('Seen ✔ on Seen moves the row back to Saved', async () => {
+  const h = await loaded(watchlist(-1, 2));
+  await selectTab('Seen');
+  await press(1, 'Seen ✔');
+  expect(titles()).toEqual([]);
+  await act(flush);
+  expect(h.fake.setSeenCalls.map(c => [c.identity.providerId, c.seen])).toEqual([[1, false]]);
+  await act(() => { h.fake.setSeenCalls[0].resolve(); }); await act(flush);
+  await selectTab('Saved');
+  expect(titles()).toEqual(['Movie 1', 'Movie 2']);
+  expect(row(1).getAllByRole('button').map(b => b.props.accessibilityLabel)).toEqual(['Remove', 'Seen?']);
+  await h.unmount(); h.store.stop();
+});
+
+test('selected tab survives blur and refocus', async () => {
+  const h = await loaded(watchlist(1, -2));
+  await selectTab('Seen');
+  const calls = h.fake.profileCalls.length;
+  await setRouteFocused(false);
+  expect(screen.queryByTestId(/^watchlist-panel-/)).toBeNull();
+  await setRouteFocused(true);
+  expect(h.fake.profileCalls.length).toBe(calls + 1);
+  await act(() => { h.fake.profileCalls.at(-1)!.resolve(profile(snapshot(), watchlist(1, -2))); });
+  expect(screen.getByRole('tab', { name: 'Seen' })).toBeSelected();
+  expect(titles()).toEqual(['Movie 2']);
+  await h.unmount(); h.store.stop();
+});
+
+test('Suggested panel is reachable', async () => {
+  const h = await loaded(watchlist(1));
+  await selectTab('Suggested');
+  expect(screen.getByRole('tab', { name: 'Suggested' })).toBeSelected();
+  expect(screen.getByTestId('watchlist-panel-suggested')).toBeTruthy();
+  expect(titles()).toEqual([]);
   await h.unmount(); h.store.stop();
 });
 
 test('removing the last movie leaves a blank screen', async () => {
   const h = await loaded(watchlist(1));
   await press(1, 'Remove');
-  expect(screen.queryByText(/./)).toBeNull();
+  expect(panel().queryByText(/./)).toBeNull();
   expect(screen.queryByRole('button')).toBeNull();
   await act(flush); await act(() => { h.fake.removeCalls[0].resolve(); }); await act(flush);
-  expect(screen.queryByText(/./)).toBeNull();
+  expect(panel().queryByText(/./)).toBeNull();
   await h.unmount(); h.store.stop();
 });
 
