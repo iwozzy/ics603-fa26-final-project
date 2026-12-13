@@ -67,6 +67,24 @@ test('routed profile: undated movies appear first and same-date movies by title'
   await expect(watchRow(page, 4).getByTestId('movie-search-metadata')).toHaveText('2020 · Overview 4');
 });
 
+for (const [width, fontSize] of [[320, '24px'], [360, '28px'], [375, '28px']] as const) {
+  test(`at ${width}px the Watchlist tabs use Search's large style and fit`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await page.route('**/api/v1/profile', route => route.fulfill({ json: profileJson() }));
+    const style = (name: string) => page.getByRole('tab', { name, exact: true }).locator('div[dir]').first()
+      .evaluate(node => { const css = getComputedStyle(node); return { fontSize: css.fontSize, textTransform: css.textTransform, letterSpacing: css.letterSpacing }; });
+    await page.goto('/');
+    const search = await style('Movies');
+    await page.goto('/watchlist');
+    for (const name of ['Saved', 'Seen', 'Suggested'] as const) {
+      expect(await style(name)).toEqual({ ...search, fontSize });
+      const box = await tab(page, name).boundingBox();
+      expect(box!.x).toBeGreaterThanOrEqual(0); expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+    }
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  });
+}
+
 test('remove by mouse disappears immediately, is durable across reload, and Search offers Add + again', async ({ page }) => {
   const [first, second] = await seed(page, [0, 1]);
   const held = gate(), entered = gate();

@@ -11,10 +11,12 @@ export interface TabBarProps<T extends string> {
   /** Tabs get `${idPrefix}-tab-${key}` and control `${idPrefix}-panel-${key}`. */
   readonly idPrefix: string;
   readonly size: 'large' | 'compact';
+  /** Overrides the large label's 28 px font size, for screens too narrow for it. */
+  readonly fontSize?: number;
 }
 
 /** ARIA tabs with a roving tab stop: arrows wrap, Home/End jump, Space selects the focused tab. */
-export function TabBar<T extends string>({ tabs, selected, onSelect, label, idPrefix, size }: TabBarProps<T>) {
+export function TabBar<T extends string>({ tabs, selected, onSelect, label, idPrefix, size, fontSize }: TabBarProps<T>) {
   const styles = useThemedStyles(createStyles);
   const [focused, setFocused] = useState<T | null>(null);
   const refs = useRef(new Map<T, ComponentRef<typeof Pressable> | null>());
@@ -45,7 +47,7 @@ export function TabBar<T extends string>({ tabs, selected, onSelect, label, idPr
     onFocus={() => setFocused(Platform.OS !== 'web' || document.activeElement?.matches(':focus-visible') ? key : null)}
     onBlur={() => setFocused(null)}
     style={[styles.tab, compact && styles.compactTab, selected === key && styles.selected, focused === key && styles.focused]}>
-    <Text style={[compact ? styles.compactLabel : styles.label, selected === key && styles.selectedLabel]}>{text}</Text>
+    <Text style={[compact ? styles.compactLabel : styles.label, !compact && fontSize !== undefined && { fontSize }, selected === key && styles.selectedLabel]}>{text}</Text>
   </Pressable>);
   return Platform.OS === 'web'
     ? <div role="tablist" aria-label={label} onKeyDown={keyDown} onPointerDown={() => setFocused(null)} style={{ display: 'flex', gap }}>{items}</div>
