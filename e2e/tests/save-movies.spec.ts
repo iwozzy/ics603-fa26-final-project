@@ -57,7 +57,8 @@ test('keyboard Tab reaches both actions and Enter saves', async ({ page }) => {
   await open(page); await search(page); await persisted(page);
   await page.mouse.move(0, 0); await input(page).focus();
   const add = row(page).getByRole('button', { name: 'Add +' });
-  await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
+  // Input → Clear search → Search → the first row's action.
+  await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
   await expect(add).toBeFocused(); await expect(add).toBeVisible();
   await expect(row(page).getByRole('button', { name: 'Seen?' })).toBeVisible();
   let completed = watchlistResponse(page, 'POST');

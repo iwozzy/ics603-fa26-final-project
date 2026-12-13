@@ -51,7 +51,7 @@ test('follow people by mouse and keyboard; cap, newest-first and reload persiste
   const first = row(page).getByRole('button', { name: 'Follow +' });
   await row(page).hover(); await expect(first).toBeVisible(); await first.hover(); await expect(first).toBeVisible();
   // A real Tab reaches an initially invisible eligible action and reveals its ring.
-  await page.mouse.move(0, 0); await input(page).focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
+  await page.mouse.move(0, 0); await input(page).focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
   await expect(first).toBeFocused(); await expect(first).toBeVisible();
   const firstResponse = page.waitForResponse(r => r.url().endsWith('/following') && r.request().method() === 'POST');
   await page.keyboard.press('Enter');
