@@ -1,5 +1,6 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ClearSearchButton } from './ClearSearchButton';
 import { ExampleSearch } from './ExampleSearch';
 import { SearchResults } from './SearchResults';
 import { useSearchPeople } from './useSearchPeople';
@@ -21,6 +22,7 @@ export default function SearchPeopleScreen({ active = true }: { active?: boolean
   const busy = state.phase === 'loading';
   const duplicate = busy && state.draft.trim() === state.submittedQuery;
   const submit = () => { void state.submit(); if (active) input.current?.focus(); };
+  const clear = () => { state.reset(); input.current?.focus(); };
   const searchFor = (query: string) => { void state.searchFor(query); if (active) input.current?.focus(); };
   return <ScrollView style={{ backgroundColor: colors.background }} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
     <View style={styles.content}>
@@ -29,6 +31,7 @@ export default function SearchPeopleScreen({ active = true }: { active?: boolean
           const native = event.nativeEvent as { isComposing?: boolean; keyCode?: number };
           if (!native.isComposing && native.keyCode !== 229) submit();
         }} />
+        {state.draft !== '' ? <ClearSearchButton onPress={clear} /> : null}
         <Pressable accessibilityRole="button" accessibilityLabel="Search" aria-busy={busy} accessibilityState={{ busy, disabled: duplicate }} disabled={duplicate} onPress={submit} onFocus={() => setButtonFocused(true)} onBlur={() => setButtonFocused(false)} style={[styles.search, buttonFocused && styles.buttonFocused]}>
           {duplicate ? <ActivityIndicator color={colors.spinner} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" /> : <View accessible={false} style={styles.icon}><View style={styles.lens} /><View style={styles.handle} /></View>}
         </Pressable>

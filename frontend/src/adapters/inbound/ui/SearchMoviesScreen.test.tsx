@@ -1,5 +1,6 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { TextInput } from 'react-native';
 import { DeferredMovieRepository, movieResult } from '../../../test-utils/fakes/movie-search';
 import { renderMovieSearch } from '../../../test-utils/renderMovieSearch';
 import SearchMoviesScreen from './SearchMoviesScreen';
@@ -215,4 +216,28 @@ test('a picker failure is treated like a cancel', async () => {
   launch.mockResolvedValueOnce({ canceled: false, assets: [{ file: jpegFile() }] });
   await fireEvent.press(screen.getByRole('button', { name: 'Attach image' }));
   expect(screen.getByLabelText('Attached image')).toBeTruthy();
+});
+
+test('clear removes text and chip', async () => {
+  const { input } = await renderWithChip();
+  await fireEvent.changeText(input, 'x');
+  const focus = jest.spyOn(TextInput.prototype, 'focus');
+  try {
+    await fireEvent.press(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.queryByLabelText('Attached image')).toBeNull();
+    expect(screen.getByLabelText('Search movies').props.value).toBe('');
+    expect(screen.getByText('Example searches:')).toBeTruthy();
+    expect(focus).toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+  } finally { focus.mockRestore(); }
+});
+
+test('clear shows for a chip alone and for text alone', async () => {
+  await renderWithChip();
+  expect(screen.getByLabelText('Search movies').props.value).toBe('');
+  expect(screen.getByRole('button', { name: 'Clear search' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Clear search' }));
+  expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+  await fireEvent.changeText(screen.getByLabelText('Search movies'), 'Heat');
+  expect(screen.getByRole('button', { name: 'Clear search' })).toBeTruthy();
 });

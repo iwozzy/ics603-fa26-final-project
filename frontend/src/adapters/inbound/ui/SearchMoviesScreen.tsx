@@ -1,6 +1,7 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ClearSearchButton } from './ClearSearchButton';
 import { ExampleSearch } from './ExampleSearch';
 import { MovieSearchResults } from './MovieSearchResults';
 import { resultSetKey, useSearchMovies } from './useSearchMovies';
@@ -19,6 +20,7 @@ export default function SearchMoviesScreen({ active = true }: { active?: boolean
   const currentKey = state.attachment ? resultSetKey({ submittedAttachmentId: state.attachment.id, submittedQuery: '' }) : state.draft.trim();
   const duplicate = busy && currentKey === resultSetKey(state);
   const submit = () => { void state.submit(); if (active) input.current?.focus(); };
+  const clear = () => { state.reset(); input.current?.focus(); };
   const searchFor = (query: string) => { void state.searchFor(query); if (active) input.current?.focus(); };
   const attachImage = async () => {
     try {
@@ -53,6 +55,7 @@ export default function SearchMoviesScreen({ active = true }: { active?: boolean
           const native = event.nativeEvent as { isComposing?: boolean; keyCode?: number };
           if (!native.isComposing && native.keyCode !== 229) submit();
         }} />
+        {state.draft !== '' || state.attachment !== null ? <ClearSearchButton onPress={clear} /> : null}
         <Pressable accessibilityRole="button" accessibilityLabel="Search" aria-busy={busy} accessibilityState={{ busy, disabled: duplicate }} disabled={duplicate} onPress={submit} onFocus={() => setButtonFocused(true)} onBlur={() => setButtonFocused(false)} style={[styles.search, buttonFocused && styles.buttonFocused]}>
           {duplicate ? <ActivityIndicator color={colors.spinner} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" /> : <View accessible={false} style={styles.icon}><View style={styles.lens} /><View style={styles.handle} /></View>}
         </Pressable>

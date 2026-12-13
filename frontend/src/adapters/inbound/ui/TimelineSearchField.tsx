@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Animated, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Animated, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ClearSearchButton } from './ClearSearchButton';
 import { useNarrowLayout } from './layout';
 import { clearOf, useTheme, useThemedStyles, type ThemeColors } from './theme';
 
@@ -22,7 +23,7 @@ const BAR_INSET = 20;
 const COLLAPSED_WIDTH = COLLAPSED_BUTTON + 2 * (PADDING + BORDER);
 const REVEAL_MS = 180;
 
-type Part = 'input' | 'clear' | 'search';
+type Part = 'input' | 'search';
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 /**
@@ -109,11 +110,7 @@ export function TimelineSearchField({ draft, searching, onChange, onSubmit, onCl
             const native = event.nativeEvent as { isComposing?: boolean; keyCode?: number };
             if (!native.isComposing && native.keyCode !== 229) onSubmit();
           }} />
-        {draft ? <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={clear}
-          onFocus={focused('clear')} onBlur={blurred('clear')}
-          style={[styles.clear, focus.has('clear') && styles.buttonFocused]}>
-          <Text style={styles.clearText} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">×</Text>
-        </Pressable> : null}
+        {draft ? <ClearSearchButton onPress={clear} /> : null}
       </View>
       <AnimatedPressable accessibilityRole="button" accessibilityLabel={expanded ? 'Search' : 'Open search'} aria-busy={searching}
         accessibilityState={{ busy: searching, disabled: searching && expanded }} disabled={searching && expanded} onPress={press}
@@ -137,8 +134,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   entry: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 },
   gone: { display: 'none' },
   input: { flex: 1, minWidth: 0, fontSize: 16, padding: 8, color: colors.text, outlineStyle: 'solid', outlineWidth: 0 },
-  clear: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
-  clearText: { color: colors.icon, fontSize: 18, lineHeight: 20 },
   search: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.button, borderWidth: 2, borderColor: 'transparent' },
   buttonFocused: { borderColor: colors.focus },
   icon: { width: 23, height: 23 },

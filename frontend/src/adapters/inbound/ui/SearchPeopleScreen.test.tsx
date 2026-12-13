@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { TextInput } from 'react-native';
 import { DeferredRepository, result } from '../../../test-utils/fakes/people-search';
 import { renderWithPorts } from '../../../test-utils/renderWithPorts';
 import SearchPeopleScreen from './SearchPeopleScreen';
@@ -137,3 +138,22 @@ jest.mock('expo-router', () => ({ useFocusEffect: (effect: () => void | (() => v
   const focused = mockFocused;
   React.useEffect(() => { if (focused) return effect(); }, [effect, focused]);
 } }));
+
+test('clear empties the field and restores examples', async () => {
+  const repository = new DeferredRepository();
+  await renderWithPorts(<SearchPeopleScreen />, repository);
+  expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+  const input = screen.getByPlaceholderText(placeholder);
+  await fireEvent.changeText(input, 'Tom');
+  await fireEvent(input, 'submitEditing', { nativeEvent: {} });
+  await act(() => repository.calls[0].resolve(result('Tom')));
+  expect(screen.queryByText('Example searches:')).toBeNull();
+  const focus = jest.spyOn(TextInput.prototype, 'focus');
+  try {
+    await fireEvent.press(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.getByPlaceholderText(placeholder).props.value).toBe('');
+    expect(screen.getByText('Example searches:')).toBeTruthy();
+    expect(focus).toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+  } finally { focus.mockRestore(); }
+});
