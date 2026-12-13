@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { watchlistRowKey, type WatchlistMovie } from '../../../domain/watchlist';
+import { EmptyListHint } from './EmptyListHint';
 import { MovieSearchRow } from './MovieSearchRow';
 import { RevealActionList } from './RevealActionList';
 import { SuggestedPanel } from './SuggestedPanel';
@@ -11,6 +12,7 @@ import { WatchlistTabs, type WatchlistTab } from './WatchlistTabs';
 import { useThemedStyles, type ThemeColors } from './theme';
 
 const TABS = ['saved', 'seen', 'suggested'] as const;
+const HINTS = { saved: "A list of movies you've saved", seen: "A list of movies you've marked as seen" } as const;
 export default function WatchlistScreen() {
   const styles = useThemedStyles(createStyles);
   const { width } = useWindowDimensions();
@@ -22,15 +24,16 @@ export default function WatchlistScreen() {
     { kind: 'button', label: 'Remove', onActivate: () => { remove(movie); } },
     { kind: 'button', label: movie.seen ? 'Seen ✔' : 'Seen?', onActivate: () => { setSeen(movie, !movie.seen); } },
   ];
-  const list = (tab: 'saved' | 'seen') => <ScrollView style={styles.background} contentContainerStyle={styles.page}><View style={styles.list}>
+  const list = (tab: 'saved' | 'seen') => { const items = state.movies.filter(movie => movie.seen === (tab === 'seen')); return <ScrollView style={styles.background} contentContainerStyle={styles.page}><View style={styles.list}>
     <RevealActionList active={routeActive && selected === tab} selectionMode="membership"
-      items={state.movies.filter(movie => movie.seen === (tab === 'seen'))}
+      items={items}
       resultSetKey={state.confirmed ? 'watchlist-' + tab : 'unknown'}
       rowIdFor={movie => watchlistRowKey(movie)} testIdFor={movie => 'watchlist-movie-' + watchlistRowKey(movie)} actionsFor={actionsFor}
       renderContent={(movie, group) => <MovieSearchRow movie={movie} actionGroup={group} />}
       // Remove and either seen toggle take the row off this tab, so focus moves to the list.
       restoreFocusAfter={() => true} />
-  </View></ScrollView>;
+    {state.confirmed !== null && items.length === 0 ? <EmptyListHint text={HINTS[tab]} /> : null}
+  </View></ScrollView>; };
   return <View style={[styles.screen, { paddingTop: width < 600 ? 56 : 120 }]}>
     <WatchlistTabs selected={selected} onSelect={setSelected} />
     {TABS.map(tab => <View key={tab} nativeID={'watchlist-panel-' + tab} testID={'watchlist-panel-' + tab} role="tabpanel"

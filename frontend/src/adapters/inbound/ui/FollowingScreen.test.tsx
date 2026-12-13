@@ -5,13 +5,24 @@ import { ProfileContext } from './ProfileContext';
 import { DeferredFollowing, profileStoreFor, snapshot } from '../../../test-utils/fakes/following';
 jest.mock('expo-router', () => ({ useFocusEffect: (effect: () => void) => { const React = jest.requireActual<typeof import('react')>('react'); React.useEffect(effect, [effect]); } }));
 
-test.each(['loading', 'empty', 'failed'])('Following content remains blank during %s', async kind => {
+test('an empty following list shows a faint hint', async () => {
+  const fake = new DeferredFollowing();
+  const store = profileStoreFor(fake);
+  store.start();
+  const view = await render(<ProfileContext.Provider value={store}><FollowingScreen /></ProfileContext.Provider>);
+  await act(() => { fake.profileCalls[0].resolve(snapshot()); });
+  expect(screen.getByText('A list of cast & crew you follow')).toBeTruthy();
+  expect(screen.queryByRole('button')).toBeNull();
+  await view.unmount(); store.stop();
+});
+
+test.each(['loading', 'failed'])('Following content remains blank during %s', async kind => {
   const fake = new DeferredFollowing();
   const store = profileStoreFor(fake);
   store.start();
   const view = await render(<ProfileContext.Provider value={store}><FollowingScreen /></ProfileContext.Provider>);
   expect(fake.profileCalls).toHaveLength(1);
-  if (kind !== 'loading') await act(() => { if (kind === 'empty') fake.profileCalls[0].resolve(snapshot()); else fake.profileCalls[0].reject(new Error('offline')); });
+  if (kind !== 'loading') await act(() => { fake.profileCalls[0].reject(new Error('offline')); });
   expect(screen.queryByRole('progressbar')).toBeNull();
   expect(screen.queryByText(/./)).toBeNull();
   expect(screen.queryByRole('button')).toBeNull();
@@ -64,14 +75,16 @@ test('unfollow shares hidden styling, hover and focus reveal and rolls back in o
   await h.unmount(); h.store.stop();
 });
 
-test('unfollow first hidden-action touch only reveals; second submits once and final row is blank', async () => {
+test('unfollow first hidden-action touch only reveals; second submits once and the empty list shows its hint', async () => {
   const h = await loaded(1);
   const button = screen.getByRole('button', { name: 'Unfollow' });
   await fireEvent(button, 'pointerDown', pointer()); await fireEvent(button, 'pointerUp', pointer()); await fireEvent.press(button);
   await act(flush); expect(h.fake.unfollowCalls).toHaveLength(0); expect(button).toHaveStyle({ opacity: 1 });
   await fireEvent(button, 'pointerDown', pointer()); await fireEvent(button, 'pointerUp', pointer()); await fireEvent.press(button);
-  expect(screen.queryByText(/./)).toBeNull(); await act(flush); expect(h.fake.unfollowCalls).toHaveLength(1);
+  expect(screen.queryByText(/Person/)).toBeNull(); expect(screen.getByText('A list of cast & crew you follow')).toBeTruthy();
+  await act(flush); expect(h.fake.unfollowCalls).toHaveLength(1);
   h.fake.unfollowCalls[0].resolve(); await act(flush); expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.getByText('A list of cast & crew you follow')).toBeTruthy();
   await h.unmount(); h.store.stop();
 });
 

@@ -19,16 +19,61 @@ afterEach(() => jest.restoreAllMocks());
 const movie = { id: 13, title: 'A movie', releaseDate: '2022-08-03', overview: null, posterImageUrl: null };
 const page = { items: [movie], olderCursor: null, newerCursor: 'future', asOf: '2026-11-26', anchorIndex: null };
 
-test.each(['loading', 'error', 'empty'])('%s leaves the timeline content blank', async phase => {
+test.each(['loading', 'error'])('%s leaves the timeline content blank', async phase => {
   const { repository } = await renderTimeline();
   if (phase === 'error') await act(() => repository.calls[0].reject(new Error('offline')));
-  if (phase === 'empty') await act(() => repository.calls[0].resolve({ ...page, items: [] }));
   // The search field sits above the list; the timeline region itself stays blank.
   const timeline = within(screen.getByTestId('timeline-gestures'));
   expect(timeline.queryByRole('progressbar')).toBeNull();
   expect(timeline.queryByRole('button')).toBeNull();
   expect(timeline.queryByText(/./)).toBeNull();
   expect(screen.queryByTestId('timeline-search-spinner', { includeHiddenElements: true })).toBeNull();
+});
+
+const hint = 'A timeline of movies from the cast & crew you follow';
+const timeline = () => within(screen.getByTestId('timeline-gestures'));
+
+test('an empty timeline shows a faint hint and nothing else', async () => {
+  const { repository } = await renderTimeline();
+  await act(() => repository.calls[0].resolve({ ...page, items: [] }));
+  expect(timeline().getByText(hint)).toBeTruthy();
+  expect(timeline().queryByRole('button')).toBeNull();
+  expect(timeline().queryByRole('progressbar')).toBeNull();
+});
+
+test('the hint stays through a tab-return reload and a failed refresh', async () => {
+  const { repository, view } = await renderTimeline();
+  await act(() => repository.calls[0].resolve({ ...page, items: [] }));
+  mockFocused = false;
+  await view.rerender(<TimelineScreen />);
+  mockFocused = true;
+  await view.rerender(<TimelineScreen />);
+  expect(repository.calls).toHaveLength(2);
+  expect(timeline().getByText(hint)).toBeTruthy();
+  await act(() => repository.calls[1].reject(new Error('offline')));
+  expect(timeline().getByText(hint)).toBeTruthy();
+});
+
+test('a storyline search with no matches stays blank; the clear-back reload shows the hint once it lands empty', async () => {
+  const { repository, store } = await renderTimeline();
+  await act(() => repository.calls[0].resolve(page));
+  await act(() => { store.setDraft('zzz'); void store.submit(); });
+  await act(() => repository.calls.at(-1)!.resolve({ ...page, items: [] }));
+  expect(timeline().queryByText(hint)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Clear search' }));
+  expect(repository.calls.at(-1)!.query).toEqual({ mode: 'initial' });
+  expect(timeline().queryByText(hint)).toBeNull();
+  await act(() => repository.calls.at(-1)!.resolve({ ...page, items: [] }));
+  expect(timeline().getByText(hint)).toBeTruthy();
+});
+
+test('a search from an empty timeline hides the hint while it runs and when it matches nothing', async () => {
+  const { repository, store } = await renderTimeline();
+  await act(() => repository.calls[0].resolve({ ...page, items: [] }));
+  await act(() => { store.setDraft('zzz'); void store.submit(); });
+  expect(timeline().queryByText(hint)).toBeNull();
+  await act(() => repository.calls.at(-1)!.resolve({ ...page, items: [] }));
+  expect(timeline().queryByText(hint)).toBeNull();
 });
 
 test.each([{ items: [] }, { items: [movie] }])('mount callbacks are passive and a top drag pages once for %j', async ({ items }) => {
