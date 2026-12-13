@@ -10,3 +10,8 @@ export function normalizeMovieQuery(raw: string): string {
   return query;
 }
 export function isNoteQuery(query: string): boolean { return Array.from(query).length > NOTE_QUERY_THRESHOLD; }
+/** A paste's trimmed text when it is long enough to be a note, else null; line breaks are kept. */
+export function pastedNote(text: string): string | null {
+  const trimmed = text.trim();
+  return isNoteQuery(trimmed) ? trimmed : null;
+}

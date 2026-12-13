@@ -50,6 +50,9 @@ test.each(['empty', 'error'])('movie %s is silent and blank', async kind => {
 jest.mock('expo-router', () => ({ useFocusEffect: (effect: () => void) => { const React = jest.requireActual<typeof import('react')>('react'); React.useEffect(effect, [effect]); } }));
 
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
+// Captures the screen's paste handler; the listener itself is tested in usePastedNote.test.
+let mockOnNote: ((note: string) => void) | undefined;
+jest.mock('./usePastedNote', () => ({ usePastedNote: (_input: unknown, onNote: (note: string) => void) => { mockOnNote = onNote; } }));
 const launch = ImagePicker.launchImageLibraryAsync as jest.Mock;
 const jpegFile = () => new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], 'a.jpg', { type: 'image/jpeg' });
 
@@ -240,4 +243,33 @@ test('clear shows for a chip alone and for text alone', async () => {
   expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
   await fireEvent.changeText(screen.getByLabelText('Search movies'), 'Heat');
   expect(screen.getByRole('button', { name: 'Clear search' })).toBeTruthy();
+});
+
+const longNote = 'x'.repeat(40);
+async function renderWithNote(repository = new DeferredMovieRepository()) {
+  await renderMovieSearch(<SearchMoviesScreen />, repository);
+  await act(() => mockOnNote!(longNote));
+  return { repository, input: screen.getByLabelText('Search movies') };
+}
+
+test('a pasted note shows its chip and searches the note', async () => {
+  const { repository, input } = await renderWithNote();
+  expect(screen.getByLabelText('Pasted note')).toBeTruthy();
+  expect(input.props.value).toBe('');
+  await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
+  expect(repository.calls.map(call => call.query)).toEqual([longNote]);
+  expect(screen.getByRole('button', { name: 'Search' })).toBeDisabled();
+});
+
+test('backspace at the start removes the note chip', async () => {
+  const { input } = await renderWithNote();
+  await key(input, 'Backspace');
+  expect(screen.queryByLabelText('Pasted note')).toBeNull();
+});
+
+test('clear removes the note chip', async () => {
+  await renderWithNote();
+  await fireEvent.press(screen.getByRole('button', { name: 'Clear search' }));
+  expect(screen.queryByLabelText('Pasted note')).toBeNull();
+  expect(screen.getByText('Example searches:')).toBeTruthy();
 });

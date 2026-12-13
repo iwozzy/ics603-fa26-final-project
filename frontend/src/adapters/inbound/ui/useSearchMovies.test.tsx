@@ -87,7 +87,7 @@ test('attach clears draft and does not search', async () => {
   await act(() => h.result.current.setDraft('x'));
   const image = jpeg();
   await h.attach(image);
-  expect(h.result.current).toMatchObject({ draft: '', phase: 'initial', attachment: { id: 1, image } });
+  expect(h.result.current).toMatchObject({ draft: '', phase: 'initial', attachment: { id: 1, kind: 'image', image } });
   expect(h.repository.calls).toHaveLength(0);
   expect(h.repository.photoCalls).toHaveLength(0);
 });
@@ -99,7 +99,8 @@ test('oversized attach is ignored; an image at the cap attaches', async () => {
   expect(h.result.current).toMatchObject({ draft: 'kept', attachment: null });
   const atCap = new Blob([new Uint8Array(MAX_PHOTO_BYTES)]);
   await h.attach(atCap);
-  expect(h.result.current.attachment?.image).toBe(atCap);
+  const attached = h.result.current.attachment;
+  expect(attached?.kind === 'image' ? attached.image : null).toBe(atCap);
 });
 
 test('a new attachment replaces the chip', async () => {
@@ -107,7 +108,7 @@ test('a new attachment replaces the chip', async () => {
   await h.attach(jpeg());
   const second = jpeg();
   await h.attach(second);
-  expect(h.result.current.attachment).toEqual({ id: 2, image: second });
+  expect(h.result.current.attachment).toEqual({ id: 2, kind: 'image', image: second });
 });
 
 test('submit with attachment and text sends only the photo', async () => {
@@ -230,4 +231,49 @@ test('a failed photo search leaves a blank list', async () => {
   await h.submitCurrent();
   await act(() => h.repository.photoCalls[0].reject(new Error('failure')));
   expect(h.result.current).toMatchObject({ phase: 'blank', movies: [], attachment: { id: 1 } });
+});
+
+const note = 'Alien\nHeat\n' + 'x'.repeat(30);
+async function attachNote(h: Awaited<ReturnType<typeof setup>>, text: string) { await act(() => { h.result.current.attachNote(text); }); }
+
+test('attachNote shows a note chip and clears the draft', async () => {
+  const h = await setup();
+  await act(() => h.result.current.setDraft('typed'));
+  await attachNote(h, note);
+  expect(h.result.current).toMatchObject({ draft: '', phase: 'initial', attachment: { kind: 'note', text: note } });
+  expect(h.repository.calls).toHaveLength(0);
+});
+
+test('submitting with a note chip searches the note as text and ignores typed text', async () => {
+  const h = await setup();
+  await attachNote(h, note);
+  await act(() => h.result.current.setDraft('typed'));
+  await h.submitCurrent();
+  expect(h.repository.calls.map(call => call.query)).toEqual([note]);
+  expect(h.repository.photoCalls).toHaveLength(0);
+  expect(h.result.current).toMatchObject({ phase: 'loading', submittedQuery: note, submittedAttachmentId: null, draft: 'typed' });
+  // The same note while it runs is a duplicate.
+  await h.submitCurrent();
+  expect(h.repository.calls).toHaveLength(1);
+  await act(() => h.repository.calls[0].resolve(movieResult('Alien')));
+  expect(h.result.current).toMatchObject({ phase: 'results', movies: movieResult('Alien').movies });
+});
+
+test('a note replaces an image chip, and an image replaces a note chip', async () => {
+  const h = await setup();
+  await h.attach(jpeg());
+  await attachNote(h, note);
+  expect(h.result.current.attachment).toMatchObject({ kind: 'note', text: note });
+  const image = jpeg();
+  await h.attach(image);
+  expect(h.result.current.attachment).toMatchObject({ kind: 'image', image });
+});
+
+test('a note past the query limit submits to a silent blank without a request', async () => {
+  const h = await setup();
+  await attachNote(h, 'n'.repeat(2001));
+  await h.submitCurrent();
+  expect(h.result.current).toMatchObject({ phase: 'blank', movies: [] });
+  expect(h.repository.calls).toHaveLength(0);
+  expect(h.repository.photoCalls).toHaveLength(0);
 });

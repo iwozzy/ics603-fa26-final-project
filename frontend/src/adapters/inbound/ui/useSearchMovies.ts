@@ -4,7 +4,10 @@ import { normalizeMovieQuery } from '../../../domain/search';
 import type { MovieSearchCandidate, MovieSearchResult } from '../../../domain/movie-search';
 import { MoviesSearchContext } from './MoviesSearchContext';
 
-export interface MovieAttachment { readonly id: number; readonly image: Blob; }
+/** The composer's one chip: an attached photo, or a pasted note searched as text. */
+export type MovieAttachment =
+  | { readonly id: number; readonly kind: 'image'; readonly image: Blob }
+  | { readonly id: number; readonly kind: 'note'; readonly text: string };
 export interface MovieSearchState {
   draft: string;
   submittedQuery: string;
@@ -21,7 +24,7 @@ export function resultSetKey(state: Pick<MovieSearchState, 'submittedAttachmentI
   return state.submittedAttachmentId !== null ? photoKey(state.submittedAttachmentId) : state.submittedQuery;
 }
 
-export interface MovieSearchControls { setDraft(value: string): void; submit(): Promise<void>; reset(): void; attach(image: Blob): void; removeAttachment(): void; searchFor(query: string): Promise<void>; }
+export interface MovieSearchControls { setDraft(value: string): void; submit(): Promise<void>; reset(): void; attach(image: Blob): void; attachNote(text: string): void; removeAttachment(): void; searchFor(query: string): Promise<void>; }
 
 export function useSearchMovies(): MovieSearchState & MovieSearchControls {
   const ports = useContext(MoviesSearchContext);
@@ -54,13 +57,19 @@ export function useSearchMovies(): MovieSearchState & MovieSearchControls {
     else setState(previous => ({ ...previous, draft: value }));
   }, [reset]);
   // Attaching never cancels a running search; its results still arrive.
-  const attach = useCallback((image: Blob) => {
-    if (image.size > MAX_PHOTO_BYTES) return;
-    const next = { id: ++attachmentIds.current, image };
+  const replaceAttachment = useCallback((next: MovieAttachment) => {
     attachment.current = next;
     draft.current = '';
     setState(previous => ({ ...previous, draft: '', attachment: next }));
   }, []);
+  const attach = useCallback((image: Blob) => {
+    if (image.size > MAX_PHOTO_BYTES) return;
+    replaceAttachment({ id: ++attachmentIds.current, kind: 'image', image });
+  }, [replaceAttachment]);
+  // A pasted note becomes a chip like a photo; it is searched as text.
+  const attachNote = useCallback((text: string) => {
+    replaceAttachment({ id: ++attachmentIds.current, kind: 'note', text });
+  }, [replaceAttachment]);
   const removeAttachment = useCallback(() => {
     attachment.current = null;
     if (draft.current === '') reset();
@@ -84,14 +93,14 @@ export function useSearchMovies(): MovieSearchState & MovieSearchControls {
   }, []);
 
   const submit = useCallback(async () => {
-    const photo = attachment.current;
-    // With a chip, the photo wins and the text stays in the composer.
-    if (photo) {
-      if (pending.current?.key === photoKey(photo.id)) return;
-      await run(photoKey(photo.id), { submittedQuery: '', submittedAttachmentId: photo.id }, signal => searchMovies.executePhoto(photo.image, signal));
+    const chip = attachment.current;
+    // With a chip, the chip wins and the typed text stays in the composer.
+    if (chip?.kind === 'image') {
+      if (pending.current?.key === photoKey(chip.id)) return;
+      await run(photoKey(chip.id), { submittedQuery: '', submittedAttachmentId: chip.id }, signal => searchMovies.executePhoto(chip.image, signal));
       return;
     }
-    const raw = draft.current;
+    const raw = chip?.kind === 'note' ? chip.text : draft.current;
     if (pending.current?.key === raw.trim()) return;
     let query: string;
     try { query = normalizeMovieQuery(raw); }
@@ -111,5 +120,5 @@ export function useSearchMovies(): MovieSearchState & MovieSearchControls {
     setState(previous => ({ ...previous, draft: query, attachment: null }));
     await submit();
   }, [submit]);
-  return { ...state, setDraft, submit, reset, attach, removeAttachment, searchFor };
+  return { ...state, setDraft, submit, reset, attach, attachNote, removeAttachment, searchFor };
 }

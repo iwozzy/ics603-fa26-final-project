@@ -104,3 +104,40 @@ test('gateway failure is silent', async ({ page, request }) => {
   await expect(page.getByText(/no results|try again|error|unavailable/i)).toHaveCount(0);
   expect((await counts(request)).llmTotal).toBe(1);
 });
+
+// The sample note as written, line breaks and all, as a clipboard would carry it.
+const writtenNote = (await readFile(new URL('../../docs/samples/input/search-note-1.md', import.meta.url), 'utf8')).trim();
+/** Dispatches a real paste event carrying `text` on the composer. */
+async function paste(page: Page, text: string) {
+  await searchInput(page).evaluate((node, value) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', value);
+    node.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
+  }, text);
+}
+const noteChip = (page: Page) => page.getByLabel('Pasted note', { exact: true });
+
+test('a long paste becomes a Pasted note chip and searches the note with its line breaks', async ({ page }) => {
+  expect(writtenNote).toContain('\n');
+  await openMovies(page);
+  await paste(page, '\n' + writtenNote + '\n\n');
+  await expect(noteChip(page)).toBeVisible();
+  await expect(searchInput(page)).toHaveValue('');
+  const finished = page.waitForResponse(r => r.url().includes('/api/v1/movies/search?'), { timeout: 45_000 });
+  await searchInput(page).press('Enter');
+  const response = await finished;
+  expect(new URL(response.url()).searchParams.get('query')).toBe(writtenNote);
+  expect(response.status()).toBe(200);
+});
+
+test('a short paste is text, and a long typed query searches as a note without a chip', async ({ page }) => {
+  await openMovies(page);
+  await paste(page, 'Twenty characters ok');
+  await expect(noteChip(page)).toHaveCount(0);
+  await searchInput(page).fill(note);
+  await expect(noteChip(page)).toHaveCount(0);
+  const response = await submit(page, note);
+  expect(response.status()).toBe(200);
+  // Only a note search reports the titles it extracted.
+  expect(await response.json()).toHaveProperty('extracted_titles');
+});
