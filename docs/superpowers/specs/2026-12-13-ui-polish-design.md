@@ -1,6 +1,6 @@
 # UI polish batch — design
 
-Status: awaiting owner approval. Branch: `style/ui-polish`, one commit per item.
+Status: approved by owner, 2026-12-13. Branch: `style/ui-polish`, one commit per item.
 
 ## Intent
 
@@ -16,8 +16,8 @@ Wrap up a list of small UI tweaks before moving on: higher guest limits, clearer
 2. **Movies field placeholder:** "Search for movies to add".
 3. **Movies example:** "Type a movie title" becomes "The Breakfast Club".
 4. **Cast & Crew example:** "Timothée Chalamet (Actor)" becomes "Angelina LookingGlass (Actress)".
-5. **Tappable Cast & Crew examples:** tapping or clicking any of the three fills the field with the name only (the parenthetical is dropped) and submits. Their look does not change.
-6. **Tappable Movies example:** "The Breakfast Club" fills the field and submits. The other two Movies examples ("Paste your movie list note", "Attach a photo…") stay plain text.
+5. **Tappable Cast & Crew examples:** tapping or clicking any of the three fills the field with the name only (the parenthetical is dropped) and submits. Their look does not change. While a search is running they do nothing.
+6. **Tappable Movies example:** "The Breakfast Club" fills the field and submits, and does nothing while a search is running. The other two Movies examples ("Paste your movie list note", "Attach a photo…") stay plain text.
 7. **Empty placeholders** in faint, muted text (`colors.hint`):
    - Timeline: "A timeline of movies from the cast & crew you follow"
    - Following: "A list of cast & crew you follow"
@@ -43,7 +43,7 @@ Wrap up a list of small UI tweaks before moving on: higher guest limits, clearer
 ## Calls I made (owner can override)
 
 - Tappable examples keep their exact look: no pointer cursor, no hover style, and they are not added to the keyboard tab order. They are a shortcut; the field stays the main path.
-- Tapping an example while a search is running replaces that search, the same as submitting new text.
+- **Owner decision:** tapping an example while a search is running does nothing, so a stray tap can't replace the search. The examples are there for delightful discovery, not as a second way to search.
 - Placeholders sit where the first row would be, left-aligned with the list content, at the size and color of the existing "Example searches" hint.
 - On the Movies tab, the × also removes a chip, not just the text.
 - `.superpowers/` (visual companion mockups) is added to `.gitignore`.
