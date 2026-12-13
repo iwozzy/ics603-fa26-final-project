@@ -70,13 +70,11 @@ async def test_startup_triggers_one_pass() -> None:
         await container.close()
 
 
-async def test_hydration_completion_requests_pass() -> None:
+async def test_filmography_completion_wakes_only_embeddings() -> None:
     container = bootstrap.build_container(runtime_settings())
     try:
-        assert (
-            container.filmography_hydrator._on_finished
-            == container.embedding_worker.request
-        )
+        on_finished = container.filmography_hydrator._on_finished
+        assert on_finished == container.embedding_worker.request
     finally:
         await container.close()
 
@@ -91,12 +89,21 @@ async def test_follow_commit_requests_pass() -> None:
         await container.close()
 
 
-async def test_save_movie_commit_requests_pass() -> None:
+async def test_watchlist_save_wakes_only_embeddings() -> None:
     container = bootstrap.build_container(runtime_settings())
     try:
         observed = cast(ObservedSaveMovie, container.services.save_movie)
         save = cast(SaveMovie, observed.inner)
         assert save._on_committed == container.embedding_worker.request
+    finally:
+        await container.close()
+
+
+async def test_container_has_no_movie_credits_worker_pool() -> None:
+    container = bootstrap.build_container(runtime_settings())
+    try:
+        assert "movie_credits_worker" not in container.pools._pools
+        assert not hasattr(container, "movie_credits_worker")
     finally:
         await container.close()
 

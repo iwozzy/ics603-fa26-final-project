@@ -62,11 +62,16 @@ async def test_movies_migration_roundtrip_preserves_existing_data(
         str(Path(__file__).parents[3] / "migrations")
     ).get_revision("0013_movie_embeddings")
     assert embeddings is not None
+    details = ScriptDirectory(
+        str(Path(__file__).parents[3] / "migrations")
+    ).get_revision("0014_movie_details")
+    assert details is not None
 
     def roundtrip(session: Session) -> None:
         connection = session.connection()
         with Operations.context(MigrationContext.configure(connection)):
             # Later revisions extend or reference movies; peel them off first.
+            details.module.downgrade()
             embeddings.module.downgrade()
             watchlist.module.downgrade()
             revision.module.downgrade()
@@ -95,8 +100,9 @@ async def test_movies_migration_roundtrip_preserves_existing_data(
             )
 
             revision.module.upgrade()
-            # The ORM MovieRow maps the later embedding column.
+            # The ORM MovieRow maps the later embedding and detail columns.
             embeddings.module.upgrade()
+            details.module.upgrade()
             schema = inspect(connection)
             for table in ("movies", "credits"):
                 columns = {
@@ -223,6 +229,7 @@ async def test_movies_migration_roundtrip_preserves_existing_data(
             revision.module.upgrade()
             watchlist.module.upgrade()
             embeddings.module.upgrade()
+            details.module.upgrade()
 
     async with uows() as uow:
         await uow.session.run_sync(roundtrip)

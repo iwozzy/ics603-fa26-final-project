@@ -1,7 +1,5 @@
 from typing import Self, override
 
-from sqlalchemy import text
-
 from lumiere.adapters.outbound.persistence.following_repository import (
     PostgresFollowingRepository,
 )
@@ -23,8 +21,12 @@ class PostgresProfileUnitOfWork(PostgresUnitOfWork):
     async def __aenter__(self) -> Self:
         await super().__aenter__()
         try:
-            await self.session.execute(
-                text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            # Psycopg folds these into BEGIN, saving a SET TRANSACTION round trip.
+            await self.session.connection(
+                execution_options={
+                    "isolation_level": "REPEATABLE READ",
+                    "postgresql_readonly": True,
+                }
             )
         except BaseException as error:
             # `async with` skips __aexit__ when __aenter__ raises; apply the

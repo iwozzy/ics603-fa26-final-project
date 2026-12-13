@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { Dimensions, StyleSheet } from 'react-native';
 import { GetMovieDetails } from '../../../application/use-cases/get-movie-details';
 import type { PersonSummary } from '../../../domain/people';
 import type { WatchlistMovie, WatchlistSnapshot } from '../../../domain/watchlist';
@@ -10,6 +10,7 @@ import { MovieDetailsModal } from './MovieDetailsModal';
 import * as palette from './poster-palette';
 import { ProfileContext } from './ProfileContext';
 import * as strip from './ThemedStrip';
+import * as pulse from './LoadingPulse';
 
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 const MOVIE = { id: 550, title: 'Bullet Train', releaseDate: '2022-08-03', overview: 'On a train.', posterImageUrl: 'https://image.tmdb.org/t/p/w500/x.jpg' };
@@ -37,50 +38,39 @@ async function setup({ following = [followed(3), followed(1)], list = watchlist(
   return { fake, store, details, onClose, view, resolve };
 }
 const dialog = () => screen.getByTestId('movie-details');
-const panel = () => within(screen.getByTestId('movie-details-panel'));
+const panels = () => screen.queryAllByTestId(/^movie-details-panel-/, { includeHiddenElements: true });
+/** The visible panel: the other is mounted but hidden. */
+const panel = () => within(panels().find(node => !node.props['aria-hidden'])!);
 const rowNames = () => panel().queryAllByTestId(/^credit-row-/).map(row => row.props.testID);
 const button = (name: string) => screen.queryByRole('button', { name });
 
-it('opens on FOLLOWING showing followed people in profile order with joined roles', async () => {
+it('switches to CREW and back to CAST, with joined roles', async () => {
   const { details, resolve } = await setup();
   expect(details.calls.map(call => call.id)).toEqual([550]);
-  expect(screen.getByRole('tab', { name: 'FOLLOWING' })).toBeSelected();
   expect(dialog().props['aria-label']).toBe('Bullet Train');
   await resolve();
-  expect(rowNames()).toEqual(['credit-row-3', 'credit-row-1']);
-  expect(panel().getByText('Person 3')).toBeTruthy();
-  expect(panel().getByText('Writer · Director')).toBeTruthy();
-  expect(panel().getByText('Ladybug')).toBeTruthy();
-  expect(panel().queryByText('Person 2')).toBeNull();
-});
-
-it('switches to CAST and CREW', async () => {
-  const { resolve } = await setup();
-  await resolve();
-  await fireEvent.press(screen.getByRole('tab', { name: 'CAST' }));
-  expect(screen.getByRole('tab', { name: 'CAST' })).toBeSelected();
-  expect(rowNames()).toEqual(['credit-row-1', 'credit-row-2', 'credit-row-3']);
   expect(panel().getByText('Prince')).toBeTruthy();
+  expect(panel().getByText('Ladybug')).toBeTruthy();
   await fireEvent.press(screen.getByRole('tab', { name: 'CREW' }));
-  expect(rowNames()).toEqual(['credit-row-3']);
+  expect(screen.getByRole('tab', { name: 'CREW' })).toBeSelected();
+  expect(rowNames()).toEqual(['credit-row-crew-tmdb:1003']);
   expect(panel().getByText('Writer · Director')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('tab', { name: 'CAST' }));
+  expect(rowNames()).toEqual(['credit-row-cast-tmdb:1001', 'credit-row-cast-tmdb:1003', 'credit-row-cast-tmdb:1002']);
 });
 
-it('renders blank, with no spinner or message, while loading, after a failure and for an empty tab', async () => {
-  const assertBlank = () => {
-    expect(panel().queryByText(/./)).toBeNull();
-    expect(screen.queryByRole('progressbar')).toBeNull();
-    expect(screen.queryByRole('alert')).toBeNull();
-  };
-  const loading = await setup();
-  assertBlank();
-  await act(async () => { loading.details.calls[0].reject(new Error('offline')); await flush(); });
-  assertBlank();
+it('renders no message or retry after a failure, and a blank empty tab', async () => {
+  const failed = await setup();
+  await act(async () => { failed.details.calls[0].reject(new Error('offline')); await flush(); });
+  expect(screen.queryAllByTestId(/^credit-row-/, { includeHiddenElements: true })).toEqual([]);
+  expect(screen.queryByRole('alert')).toBeNull();
   expect(button('Retry')).toBeNull();
-  await loading.view.unmount();
+  await failed.view.unmount();
   const empty = await setup({ following: [followed(9)] });
   await empty.resolve([castCredit(1, 'Ladybug', 0)]);
-  assertBlank();
+  await fireEvent.press(screen.getByRole('tab', { name: 'CREW' }));
+  expect(panel().queryByText(/./)).toBeNull();
+  expect(screen.queryByRole('progressbar')).toBeNull();
 });
 
 it('shows Add + and Seen? at once for an unsaved movie before details resolve', async () => {
@@ -224,4 +214,91 @@ it('draws the sampled palette as a gradient, sampled once', async () => {
   await resolve();
   expect(sample).toHaveBeenCalledTimes(1);
   expect(drawn.mock.calls.at(-1)![0]).toEqual({ gradient: palette.posterGradient(colors) });
+});
+
+it('opens on CAST with only CAST and CREW tabs', async () => {
+  const { resolve } = await setup();
+  expect(screen.getAllByRole('tab').map(tab => tab.props['aria-label'] ?? tab.props.accessibilityLabel ?? within(tab).queryByText(/./)?.props.children)).toEqual(['CAST', 'CREW']);
+  expect(screen.getByRole('tab', { name: 'CAST' })).toBeSelected();
+  expect(screen.queryByRole('tab', { name: 'FOLLOWING' })).toBeNull();
+  await resolve();
+  // Followed people (3 then 1 in the profile) come first, in billing order: 1 then 3.
+  expect(rowNames()).toEqual(['credit-row-cast-tmdb:1001', 'credit-row-cast-tmdb:1003', 'credit-row-cast-tmdb:1002']);
+});
+
+it('card is min(420, width - 48) wide', async () => {
+  const window = Dimensions.get('window');
+  const screenSize = Dimensions.get('screen');
+  try {
+    for (const [width, expected] of [[1000, 420], [360, 312]]) {
+      await act(() => Dimensions.set({ window: { ...window, width }, screen: { ...screenSize, width } }));
+      const { view } = await setup();
+      expect(StyleSheet.flatten(dialog().props.style).width).toBe(expected);
+      await view.unmount();
+    }
+  } finally {
+    await act(() => Dimensions.set({ window, screen: screenSize }));
+  }
+});
+
+const pictured = (id: number, order: number) => ({ ...castCredit(id, 'Role ' + id, order), profileImageUrl: 'https://image.test/' + id + '.jpg' });
+
+it('shows the loading pulse until revealed', async () => {
+  const { resolve } = await setup();
+  expect(screen.getByRole('progressbar', { name: 'Loading people' })).toBeTruthy();
+  await resolve([1, 2, 3, 4, 5].map(id => pictured(id, id)));
+  // Rows are drawn beneath the pulse while the first four photos load.
+  expect(panel().getAllByLabelText(/ profile$/)).toHaveLength(5);
+  expect(screen.getByRole('progressbar')).toBeTruthy();
+  const photos = panel().getAllByLabelText(/ profile$/);
+  for (const photo of photos.slice(0, 3)) await fireEvent(photo, 'load');
+  expect(screen.getByRole('progressbar')).toBeTruthy();
+  await fireEvent(photos[3], 'error');
+  expect(screen.queryByRole('progressbar')).toBeNull();
+});
+
+it('colours the pulse from the poster palette', async () => {
+  const colors = [{ hex: '#111111', area: 0.6 }, { hex: '#222222', area: 0.4 }];
+  jest.spyOn(palette, 'samplePosterPalette').mockReturnValue(colors);
+  const drawn = jest.spyOn(pulse, 'LoadingPulse');
+  await setup({ poster: {} });
+  expect(drawn.mock.calls.at(-1)![0]).toEqual({ colors: ['#111111', '#222222'] });
+});
+
+it('mounts both panels once loaded, the inactive one hidden', async () => {
+  const { resolve } = await setup();
+  expect(panels()).toEqual([]);
+  await resolve();
+  const [cast, crew] = panels();
+  expect(cast.props.nativeID).toBe('movie-details-panel-cast');
+  expect(crew.props.nativeID).toBe('movie-details-panel-crew');
+  expect(cast.props['aria-hidden']).toBeFalsy();
+  expect(crew.props['aria-hidden']).toBe(true);
+  expect(crew.props.pointerEvents).toBe('none');
+  expect(crew.props.tabIndex).toBe(-1);
+  expect(StyleSheet.flatten(crew.props.style)).toMatchObject({ position: 'absolute', opacity: 0 });
+  // The hidden panel's rows are already drawn.
+  expect(within(crew).queryAllByTestId(/^credit-row-crew-/, { includeHiddenElements: true })).toHaveLength(1);
+  await fireEvent.press(screen.getByRole('tab', { name: 'CREW' }));
+  expect(panels()[0].props['aria-hidden']).toBe(true);
+  expect(panels()[1].props['aria-hidden']).toBeFalsy();
+});
+
+it('hides the pulse at once on failure and leaves the list blank', async () => {
+  const { details } = await setup();
+  expect(screen.getByRole('progressbar')).toBeTruthy();
+  await act(async () => { details.calls[0].reject(new Error('offline')); await flush(); });
+  expect(screen.queryByTestId('movie-details-loading', { includeHiddenElements: true })).toBeNull();
+  expect(panels()).toEqual([]);
+});
+
+it('switching tabs keeps each panel\'s rows', async () => {
+  const { resolve } = await setup();
+  await resolve();
+  const castRow = screen.getByTestId('credit-row-cast-tmdb:1001');
+  const crewRow = screen.getByTestId('credit-row-crew-tmdb:1003', { includeHiddenElements: true });
+  await fireEvent.press(screen.getByRole('tab', { name: 'CREW' }));
+  expect(screen.getByTestId('credit-row-crew-tmdb:1003')).toBe(crewRow);
+  await fireEvent.press(screen.getByRole('tab', { name: 'CAST' }));
+  expect(screen.getByTestId('credit-row-cast-tmdb:1001')).toBe(castRow);
 });

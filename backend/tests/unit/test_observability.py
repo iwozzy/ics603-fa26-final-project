@@ -25,7 +25,6 @@ from lumiere.application.use_cases.following import (
     UnfollowPerson,
 )
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
-from lumiere.application.use_cases.movie_details import GetMovieDetails
 from lumiere.application.use_cases.profile import GetProfile
 from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
 from lumiere.application.use_cases.search_movies import SearchMovies
@@ -39,7 +38,7 @@ from tests.fakes.access import MemoryAccess
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import RecordingFilmographyQueue
-from tests.fakes.movie_details import StubMovieDetails
+from tests.fakes.movie_details import movie_details_use_case
 from tests.fakes.movie_note import FakeTitleExtractor
 from tests.fakes.movie_search import FakeMovieCatalog, FakeMoviesQueue, sample_movie
 from tests.fakes.profile import MemoryProfile
@@ -140,7 +139,7 @@ async def test_sanitized_correlated_boundary_spans(
             remove_movie=RemoveMovie(MemoryWatchlist()),
             set_movie_seen=SetMovieSeen(MemoryWatchlist()),
             get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())),
-            get_movie_details=GetMovieDetails(StubMovieDetails()),
+            get_movie_details=movie_details_use_case(),
         )
         app = create_app(telemetry.observe_services(services))
         telemetry.instrument_http(app)
@@ -747,7 +746,7 @@ async def test_http_spans_name_watchlist_and_profile(
         remove_movie=RemoveMovie(MemoryWatchlist()),
         set_movie_seen=SetMovieSeen(MemoryWatchlist()),
         get_profile=GetProfile(MemoryProfile(following, MemoryWatchlist())),
-        get_movie_details=GetMovieDetails(StubMovieDetails()),
+        get_movie_details=movie_details_use_case(),
     )
     app = create_app(telemetry.observe_services(services))
     telemetry.instrument_http(app)
@@ -965,7 +964,7 @@ def test_observe_services_wraps_note_search() -> None:
         remove_movie=RemoveMovie(MemoryWatchlist()),
         set_movie_seen=SetMovieSeen(MemoryWatchlist()),
         get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())),
-        get_movie_details=GetMovieDetails(StubMovieDetails()),
+        get_movie_details=movie_details_use_case(),
     )
     observed = telemetry.observe_services(services).search_movie_extract
     assert isinstance(observed, telemetry.ObservedMovieExtractSearch)
@@ -1331,3 +1330,75 @@ async def test_movie_details_requests_get_their_own_http_span(
     assert [s.name for s in spans] == [name]
     assert (spans[0].attributes or {}).get("failure_category") == recorded
     telemetry.configure_observability(False)
+
+
+async def _details_span(
+    monkeypatch: pytest.MonkeyPatch, state: dict[str, object]
+) -> dict[str, object]:
+    import lumiere.observability as telemetry
+
+    exporter = InMemorySpanExporter()
+    logfire.configure(
+        send_to_logfire=False,
+        console=False,
+        inspect_arguments=False,
+        additional_span_processors=[SimpleSpanProcessor(exporter)],
+    )
+    monkeypatch.setattr(telemetry, "_configure_export", lambda: True)
+    telemetry.configure_observability(True)
+
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        scope.setdefault("state", {}).update(state)
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    async def receive() -> Message:
+        return {"type": "http.request", "body": b""}
+
+    async def send(_message: Message) -> None:
+        return None
+
+    scope: Scope = {
+        "type": "http",
+        "method": "GET",
+        "path": "/api/v1/movies/550",
+        "state": {},
+    }
+    try:
+        await telemetry.HttpTelemetry(app)(scope, receive, send)
+    finally:
+        telemetry.configure_observability(False)
+    [span] = [s for s in exporter.get_finished_spans() if s.name.startswith("http.")]
+    assert span.name == "http.movies.details"
+    return dict(span.attributes or {})
+
+
+async def test_http_details_span_records_credits_source_and_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    attributes = await _details_span(
+        monkeypatch,
+        {"credits_source": "fallback", "credits_fallback": "provider_status"},
+    )
+    assert attributes.get("credits_source") == "fallback"
+    assert attributes.get("credits_fallback") == "provider_status"
+    for category in ("cooldown", "deadline", "closed", "quota", "provider_not_found"):
+        attributes = await _details_span(
+            monkeypatch, {"credits_source": "fallback", "credits_fallback": category}
+        )
+        assert attributes.get("credits_fallback") == category
+    attributes = await _details_span(monkeypatch, {"credits_source": "provider"})
+    assert attributes.get("credits_source") == "provider"
+    assert "credits_fallback" not in attributes
+
+
+async def test_unknown_fallback_category_becomes_internal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    attributes = await _details_span(
+        monkeypatch,
+        {"credits_source": "SENTINEL_SOURCE", "credits_fallback": "SENTINEL_TEXT"},
+    )
+    assert attributes.get("credits_fallback") == "internal"
+    assert "credits_source" not in attributes
+    assert "SENTINEL" not in json.dumps(attributes)

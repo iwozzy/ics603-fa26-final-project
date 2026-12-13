@@ -9,7 +9,7 @@ from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.domain.access import GuestContext
 from lumiere.domain.errors import SearchFailed, SearchThrottled
 from lumiere.domain.movie_search import MovieSearchCandidate
-from tests.fakes.gate import AdmittingGate
+from tests.fakes.gate import AdmittingGate, RecordingGate
 from tests.fakes.hydration import ControlledHydrationClock, RecordingAdmission
 from tests.fakes.movie_search import FakeMovieCatalog, FakeMoviesQueue, sample_movie
 from tests.fakes.search import FakeAdmission, FakeClock
@@ -194,3 +194,13 @@ async def test_typed_search_waits_through_cooldown_then_times_out_uncharged(
             await search.execute("T", context)
     assert admission.charged_contexts == []
     assert catalog.queries == []
+
+
+async def test_search_movies_passes_guest_context_to_gate(
+    context: GuestContext,
+) -> None:
+    gate = RecordingGate()
+    await SearchMovies(
+        FakeMovieCatalog((sample_movie(1),)), gate, FakeMoviesQueue()
+    ).execute("About Time", context)
+    assert gate.contexts == [context]

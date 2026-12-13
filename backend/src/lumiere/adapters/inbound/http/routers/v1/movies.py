@@ -119,10 +119,16 @@ def movies_router(services: HttpServices) -> APIRouter:
             quota_ip_key(request, services),
             datetime.now(UTC),
         )
-        details = await services.get_movie_details.execute(
+        read = await services.get_movie_details.execute(
             movie_id, include == "credits", context
         )
-        response.headers["Cache-Control"] = "private, max-age=300"
-        return MovieDetailsResponse.from_details(details)
+        # A fallback is not pinned in the browser for five minutes.
+        response.headers["Cache-Control"] = (
+            "private, max-age=300" if read.cacheable else "no-store"
+        )
+        request.state.credits_source = read.source
+        if read.fallback is not None:
+            request.state.credits_fallback = read.fallback
+        return MovieDetailsResponse.from_details(read.details)
 
     return router

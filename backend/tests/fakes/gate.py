@@ -14,6 +14,10 @@ class AdmittingGate:
         self.clock = clock or FakeClock()
         self.runs = 0
         self.error: BaseException | None = None
+        self.cooling = False
+
+    def cooling_down(self) -> bool:
+        return self.cooling
 
     async def run[T](
         self, context: GuestContext, operation: Callable[[], Awaitable[T]]
@@ -22,4 +26,21 @@ class AdmittingGate:
         if self.error is not None:
             raise self.error
         await self.admission.admit_and_charge(context, self.clock.now())
+        return await operation()
+
+
+class RecordingGate:
+    """A gate with no waiting that records the guest context of every run."""
+
+    def __init__(self) -> None:
+        self.contexts: list[GuestContext] = []
+        self.cooling = False
+
+    def cooling_down(self) -> bool:
+        return self.cooling
+
+    async def run[T](
+        self, context: GuestContext, operation: Callable[[], Awaitable[T]]
+    ) -> T:
+        self.contexts.append(context)
         return await operation()

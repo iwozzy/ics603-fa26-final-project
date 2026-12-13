@@ -1,5 +1,8 @@
 from collections.abc import Callable
-from datetime import date
+from dataclasses import replace
+from datetime import UTC, date, datetime
+
+from sqlalchemy import text
 
 from lumiere.adapters.outbound.persistence.models import (
     CreditRow,
@@ -13,6 +16,7 @@ from lumiere.adapters.outbound.persistence.movie_details_unit_of_work import (
 from lumiere.adapters.outbound.persistence.timeline_unit_of_work import (
     PostgresTimelineUnitOfWork,
 )
+from lumiere.application.ports.movie_details import StoredMovie
 from lumiere.domain.access import GuestContext
 from lumiere.domain.movie_details import MovieCredit, MovieDetails
 from tests.integration.persistence.test_timeline import seed_owners
@@ -58,13 +62,26 @@ async def add_movie(
     return movie.id
 
 
-async def read(
+async def read_stored(
     factory: DetailsUows, owner: GuestContext, movie_id: int, *, with_credits: bool
-) -> MovieDetails | None:
+) -> StoredMovie | None:
     async with factory() as uow:
         return await uow.movie_details.read(
             owner.profile_id, movie_id, with_credits=with_credits
         )
+
+
+async def read(
+    factory: DetailsUows, owner: GuestContext, movie_id: int, *, with_credits: bool
+) -> MovieDetails | None:
+    """The details as served from storage: stored credits folded in when read."""
+    stored = await read_stored(factory, owner, movie_id, with_credits=with_credits)
+    if stored is None:
+        return None
+    assert stored.details.credits is None
+    if stored.credits is None:
+        return stored.details
+    return replace(stored.details, credits=tuple(s.credit for s in stored.credits))
 
 
 async def test_details_visible_through_followed_credit(
@@ -206,6 +223,8 @@ async def test_credits_fields_and_order(
     assert [c.credit_job for c in details.credits[3:]] == ["Writer B", "Director A"]
     assert details.credits[0] == MovieCredit(
         id=4,
+        provider="tmdb",
+        provider_id=104,
         name="Pictured",
         profile_image_url="https://image.tmdb.org/t/p/w180_and_h180_face/p.jpg",
         credit_type="cast",
@@ -217,6 +236,8 @@ async def test_credits_fields_and_order(
     assert details.credits[1].profile_image_url is None
     assert details.credits[4] == MovieCredit(
         id=1,
+        provider="tmdb",
+        provider_id=101,
         name="Actor",
         profile_image_url=None,
         credit_type="crew",
@@ -225,6 +246,66 @@ async def test_credits_fields_and_order(
         credit_department="Directing",
         credit_job="Director A",
     )
+
+
+async def test_credits_carry_people_tmdb_id(
+    timeline_uows: TimelineUows, movie_details_uows: DetailsUows
+) -> None:
+    async with timeline_uows() as uow:
+        owner, _ = await seed_owners(uow)
+        movie_id = await add_movie(uow, 1)
+        uow.session.add(credit(movie_id, 2, "c-2", "crew", credit_job="Director"))
+        await uow.commit()
+    details = await read(movie_details_uows, owner, movie_id, with_credits=True)
+    assert details is not None and details.credits is not None
+    [stored] = details.credits
+    assert (stored.id, stored.provider, stored.provider_id) == (2, "tmdb", 102)
+
+
+async def test_read_returns_provider_id_and_hydration_stamp(
+    timeline_uows: TimelineUows, movie_details_uows: DetailsUows
+) -> None:
+    async with timeline_uows() as uow:
+        owner, _ = await seed_owners(uow)
+        movie_id = await add_movie(uow, 77)
+        uow.session.add(credit(movie_id, 1, "c-77"))
+        await uow.commit()
+    stored = await read_stored(movie_details_uows, owner, movie_id, with_credits=False)
+    assert stored is not None
+    assert (stored.provider_id, stored.credits_hydrated_at, stored.credits) == (
+        77,
+        None,
+        None,
+    )
+    stamp = datetime(2026, 12, 1, 12, 30, tzinfo=UTC)
+    async with timeline_uows() as uow:
+        await uow.session.execute(
+            text("UPDATE movies SET tmdb_last_credits_hydration = :t WHERE id = :id"),
+            {"t": stamp, "id": movie_id},
+        )
+        await uow.commit()
+    stored = await read_stored(movie_details_uows, owner, movie_id, with_credits=True)
+    assert stored is not None and stored.credits_hydrated_at is not None
+    assert stored.credits_hydrated_at.tzinfo is not None
+    assert stored.credits_hydrated_at == stamp
+
+
+async def test_stored_credits_carry_row_and_provider_credit_ids(
+    timeline_uows: TimelineUows, movie_details_uows: DetailsUows
+) -> None:
+    async with timeline_uows() as uow:
+        owner, _ = await seed_owners(uow)
+        movie_id = await add_movie(uow, 1)
+        row = credit(movie_id, 1, "52fe4", credit_character="Lead", credit_order=0)
+        uow.session.add(row)
+        await uow.session.flush()
+        row_id = row.id
+        await uow.commit()
+    stored = await read_stored(movie_details_uows, owner, movie_id, with_credits=True)
+    assert stored is not None and stored.credits is not None
+    [only] = stored.credits
+    assert (only.row_id, only.provider_credit_id) == (row_id, "52fe4")
+    assert (only.credit.id, only.credit.provider_id) == (1, 101)
 
 
 async def test_without_credits_returns_none_credits(

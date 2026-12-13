@@ -7,6 +7,7 @@ import pytest
 
 from lumiere.adapters.inbound.http.deps import HttpServices
 from lumiere.adapters.outbound.persistence.pools import PoolRegistry
+from lumiere.application.movie_credits_writer import MovieCreditsWriter
 from lumiere.application.movies_writer import MoviesWriter
 from lumiere.application.people_writer import PeopleWriter
 from lumiere.application.use_cases.following import (
@@ -15,7 +16,6 @@ from lumiere.application.use_cases.following import (
     UnfollowPerson,
 )
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
-from lumiere.application.use_cases.movie_details import GetMovieDetails
 from lumiere.application.use_cases.profile import GetProfile
 from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
 from lumiere.application.use_cases.search_movies import SearchMovies
@@ -30,7 +30,8 @@ from tests.fakes.embeddings import idle_embedding_worker, synthetic_text_embedde
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import controlled_hydrator
-from tests.fakes.movie_details import StubMovieDetails
+from tests.fakes.movie_credits import MemoryMovieCredits
+from tests.fakes.movie_details import movie_details_use_case
 from tests.fakes.movie_note import FakeTitleExtractor, synthetic_title_extractor
 from tests.fakes.movie_search import (
     ControlledMoviesPersistence,
@@ -101,7 +102,7 @@ def container_for(
         remove_movie=RemoveMovie(MemoryWatchlist()),
         set_movie_seen=SetMovieSeen(MemoryWatchlist()),
         get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())),
-        get_movie_details=GetMovieDetails(StubMovieDetails()),
+        get_movie_details=movie_details_use_case(),
     )
     return AppContainer(
         services,
@@ -114,6 +115,7 @@ def container_for(
         synthetic_title_extractor(),
         synthetic_text_embedder(),
         idle_embedding_worker(),
+        MovieCreditsWriter(MemoryMovieCredits()),
     ), pools
 
 
@@ -320,6 +322,7 @@ async def test_runtime_assigns_distinct_named_factories_and_instruments_all(
             people.engine.sync_engine,
             hydration.engine.sync_engine,
             movies.engine.sync_engine,
+            container.pools.get("movie_credits_writer").engine.sync_engine,
             container.pools.get("embeddings_worker").engine.sync_engine,
         ]
         observed_follow = container.services.follow_person

@@ -10,7 +10,7 @@ export function mapMovieDetails(value: unknown): MovieDetails {
   return {
     id: dto.id, title: dto.title, overview: dto.overview, posterImageUrl: dto.poster_image_url, releaseDate: dto.release_date,
     credits: dto.credits.map(credit => ({
-      id: credit.id, name: credit.name, profileImageUrl: credit.profile_image_url, creditType: credit.credit_type,
+      ...(credit.id === null ? {} : { id: credit.id }), provider: credit.provider, providerId: credit.provider_id, name: credit.name, profileImageUrl: credit.profile_image_url, creditType: credit.credit_type,
       character: credit.credit_character, order: credit.credit_order, department: credit.credit_department, job: credit.credit_job,
     })),
   };

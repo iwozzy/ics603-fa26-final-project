@@ -1,46 +1,58 @@
-import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { actionsVisible, castPeople, crewPeople, followingPeople } from '../../../domain/movie-details';
+import { useEffect, useState } from 'react';
+import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { actionsVisible, castPeople, crewPeople } from '../../../domain/movie-details';
 import type { MovieSummary } from '../../../domain/timeline';
 import { CREDIT_ROW_HEIGHT, CreditRow } from './CreditRow';
+import { LoadingPulse } from './LoadingPulse';
 import { posterGradient, samplePosterPalette } from './poster-palette';
 import { TabBar } from './TabBar';
-import { STRIP_HEIGHT } from './strip-style';
+import { pickPosterColors, STRIP_HEIGHT } from './strip-style';
 import { ThemedStrip } from './ThemedStrip';
 import { useMovieDetails } from './useMovieDetails';
 import { useProfile } from './useProfile';
-import { useThemedStyles, type ThemeColors } from './theme';
+import { useReveal } from './useReveal';
+import { useTheme, useThemedStyles, type ThemeColors } from './theme';
 
 const TABS_HEIGHT = 12 + 44; // the tabs' top padding and a 44 px tab
 const LIST_PADDING = 8;
 const ACTIONS_PADDING = 16;
 const ACTIONS_HEIGHT = 2 * ACTIONS_PADDING + 44; // a 44 px button
 const VISIBLE_PEOPLE = 3.6;
+/** The CAST rows visible without scrolling, whose photos the loading pulse waits for. */
+const FIRST_PHOTOS = Math.ceil(VISIBLE_PEOPLE);
+const PULSE_FADE_MS = 200;
 /** Shows 3.6 people before the list scrolls; the cut-off row hints that it does. */
 const CARD_HEIGHT = STRIP_HEIGHT + TABS_HEIGHT + 2 * LIST_PADDING + VISIBLE_PEOPLE * CREDIT_ROW_HEIGHT + ACTIONS_HEIGHT;
 
-type DetailsTab = 'following' | 'cast' | 'crew';
-const TABS = [{ key: 'following', label: 'FOLLOWING' }, { key: 'cast', label: 'CAST' }, { key: 'crew', label: 'CREW' }] as const;
+type DetailsTab = 'cast' | 'crew';
+const TABS = [{ key: 'cast', label: 'CAST' }, { key: 'crew', label: 'CREW' }] as const;
 
 /**
  * The people behind a timeline movie and its watchlist actions. Fixed size: only the
- * list scrolls. Loading, failure and empty tabs are blank. No action dismisses it.
+ * lists scroll. A poster-coloured pulse covers loading while both tabs draw their rows
+ * beneath it; failure and empty tabs are blank. No action dismisses it.
  */
 export function MovieDetailsModal({ movie, poster, onClose }: { movie: MovieSummary; poster: unknown; onClose(): void }) {
   const styles = useThemedStyles(createStyles);
   const window = useWindowDimensions();
   const { state: { following, watchlist }, save, remove, setSeen } = useProfile();
+  const theme = useTheme();
   const details = useMovieDetails(movie.id);
-  const [tab, setTab] = useState<DetailsTab>('following');
+  const [tab, setTab] = useState<DetailsTab>('cast');
   // Sampled once from the row's already loaded poster; never fetched again.
-  const [gradient] = useState(() => posterGradient(samplePosterPalette(poster) ?? []));
+  const [{ gradient, pulseColors }] = useState(() => {
+    const palette = samplePosterPalette(poster) ?? [];
+    return { gradient: posterGradient(palette), pulseColors: pickPosterColors(palette).map(color => color.hex) };
+  });
   const onWatchlist = watchlist.movies.some(entry => entry.id === movie.id);
   // Whether the movie was saved when the modal opened, captured once the watchlist is known.
   const [savedAtOpen, setSavedAtOpen] = useState<boolean | null>(() => watchlist.confirmed ? onWatchlist : null);
   if (savedAtOpen === null && watchlist.confirmed !== null) setSavedAtOpen(onWatchlist);
 
-  const credits = details?.credits ?? null;
-  const people = credits === null ? [] : tab === 'following' ? followingPeople(credits, following.people) : tab === 'cast' ? castPeople(credits) : crewPeople(credits);
+  const credits = details.status === 'loaded' ? details.details.credits : null;
+  const panels = { cast: credits === null ? [] : castPeople(credits, following.people), crew: credits === null ? [] : crewPeople(credits, following.people) };
+  const { revealed, settle } = useReveal(details.status, Math.min(FIRST_PHOTOS, panels.cast.length));
+  const pulse = usePulseFade(revealed && details.status === 'loaded');
   const entry = watchlist.movies.find(m => m.id === movie.id);
   const showActions = watchlist.confirmed !== null && savedAtOpen !== null
     && actionsVisible({ savedAtOpen, credits, followed: following.people })
@@ -51,7 +63,7 @@ export function MovieDetailsModal({ movie, poster, onClose }: { movie: MovieSumm
     ? [{ label: 'Added', run: () => remove(target) }, { label: entry.seen ? 'Seen ✔' : 'Seen?', run: () => setSeen(target, !entry.seen) }]
     : [{ label: 'Add +', run: () => save(facts, false) }, { label: 'Seen?', run: () => save(facts, true) }];
 
-  const size = { width: Math.min(480, window.width - 32), height: Math.min(CARD_HEIGHT, window.height - 64) };
+  const size = { width: Math.min(420, window.width - 48), height: Math.min(CARD_HEIGHT, window.height - 64) };
   return <Modal transparent visible animationType="fade" onRequestClose={onClose}>
     <View style={styles.overlay}>
       <Pressable accessibilityLabel="Close movie details" onPress={onClose} style={[StyleSheet.absoluteFill, styles.backdrop]} />
@@ -60,10 +72,21 @@ export function MovieDetailsModal({ movie, poster, onClose }: { movie: MovieSumm
         <View style={styles.tabs}>
           <TabBar<DetailsTab> tabs={TABS} selected={tab} onSelect={setTab} label="Movie people" idPrefix="movie-details" size="compact" />
         </View>
-        <ScrollView testID="movie-details-panel" nativeID={'movie-details-panel-' + tab} role="tabpanel" aria-labelledby={'movie-details-tab-' + tab}
-          style={styles.list} contentContainerStyle={styles.listContent}>
-          {people.map(person => <CreditRow key={person.id} person={person} />)}
-        </ScrollView>
+        <View style={styles.list}>
+          {/* Both panels are drawn once loaded; the inactive one keeps its rows, photos and scroll position. */}
+          {credits !== null && TABS.map(({ key }) => {
+            const active = key === tab;
+            return <ScrollView key={key} testID={'movie-details-panel-' + key} nativeID={'movie-details-panel-' + key} role="tabpanel"
+              aria-labelledby={'movie-details-tab-' + key} aria-hidden={!active} pointerEvents={active ? 'auto' : 'none'} tabIndex={active ? undefined : -1}
+              style={[styles.panel, !active && styles.hiddenPanel]} contentContainerStyle={styles.listContent}>
+              {panels[key].map((person, index) => <CreditRow key={person.key} testID={'credit-row-' + key + '-' + person.key} person={person}
+                onSettled={key === 'cast' && index < FIRST_PHOTOS ? settle : undefined} />)}
+            </ScrollView>;
+          })}
+          {details.status !== 'failed' && !pulse.gone && <Animated.View aria-hidden={revealed} pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: pulse.opacity }]}>
+            <LoadingPulse colors={pulseColors.length ? pulseColors : [theme.border, theme.muted]} />
+          </Animated.View>}
+        </View>
         {showActions && <View style={styles.actions}>
           {/* Keyed by slot, not label: a press relabels its button, and a remount would drop keyboard focus. */}
           {actions.map((action, slot) => <Pressable key={slot} accessibilityRole="button" onPress={() => { action.run(); }} style={styles.action}>
@@ -75,12 +98,28 @@ export function MovieDetailsModal({ movie, poster, onClose }: { movie: MovieSumm
   </Modal>;
 }
 
+/** Once `leaving`, fades the pulse out and then reports it gone. */
+function usePulseFade(leaving: boolean): { opacity: Animated.Value; gone: boolean } {
+  const [opacity] = useState(() => new Animated.Value(1));
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    if (!leaving) return;
+    const fade = Animated.timing(opacity, { toValue: 0, duration: PULSE_FADE_MS, useNativeDriver: false });
+    fade.start(({ finished }) => { if (finished) setGone(true); });
+    return () => { fade.stop(); };
+  }, [leaving, opacity]);
+  return { opacity, gone };
+}
+
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   overlay: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   backdrop: { backgroundColor: 'rgba(0, 0, 0, 0.2)' },
   card: { borderRadius: 16, overflow: 'hidden', backgroundColor: colors.background },
   tabs: { alignItems: 'center', paddingTop: 12, paddingHorizontal: 16, flexShrink: 0 },
   list: { flex: 1 },
+  panel: { flex: 1 },
+  // Hidden but laid out, so its photos load and its scroll position stays.
+  hiddenPanel: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, opacity: 0 },
   listContent: { paddingHorizontal: 20, paddingVertical: LIST_PADDING },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, padding: ACTIONS_PADDING, flexShrink: 0 },
   action: { minHeight: 44, justifyContent: 'center', paddingVertical: 9, paddingHorizontal: 14, borderWidth: 2, borderColor: colors.border, borderRadius: 10 },

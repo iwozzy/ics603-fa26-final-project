@@ -28,7 +28,8 @@ from tests.fakes.access import MemoryAccess
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import RecordingFilmographyQueue
-from tests.fakes.movie_details import StubMovieDetails
+from tests.fakes.movie_credits import ScriptedMovieCreditsCatalog
+from tests.fakes.movie_details import RecordingMovieCreditsQueue, StubMovieDetails
 from tests.fakes.movie_note import FakeTitleExtractor
 from tests.fakes.movie_search import FakeMovieCatalog, FakeMoviesQueue, sample_movie
 from tests.fakes.profile import MemoryProfile
@@ -58,6 +59,8 @@ class Api:
     extractor: FakeTitleExtractor
     movies_queue: FakeMoviesQueue
     movie_details: StubMovieDetails
+    movie_credits: ScriptedMovieCreditsCatalog
+    movie_credits_queue: RecordingMovieCreditsQueue
 
 
 @pytest.fixture
@@ -96,6 +99,10 @@ async def api() -> AsyncIterator[Api]:
     extractor = FakeTitleExtractor()
     movies_queue = FakeMoviesQueue()
     movie_details = StubMovieDetails()
+    # Stored credits are fresh unless a test says otherwise.
+    movie_details.hydrated_at = FakeClock().now()
+    movie_credits = ScriptedMovieCreditsCatalog()
+    movie_credits_queue = RecordingMovieCreditsQueue()
     services = HttpServices(
         SearchPeople(catalog, AdmittingGate(admission, FakeClock()), FakePeopleQueue()),
         sessions,
@@ -121,7 +128,13 @@ async def api() -> AsyncIterator[Api]:
         remove_movie=RemoveMovie(watchlist),
         set_movie_seen=SetMovieSeen(watchlist),
         get_profile=GetProfile(profile),
-        get_movie_details=GetMovieDetails(movie_details),
+        get_movie_details=GetMovieDetails(
+            movie_details,
+            movie_credits,
+            AdmittingGate(admission, FakeClock()),
+            movie_credits_queue,
+            FakeClock(),
+        ),
     )
     app = create_app(services)
     async with (
@@ -145,4 +158,6 @@ async def api() -> AsyncIterator[Api]:
             extractor,
             movies_queue,
             movie_details,
+            movie_credits,
+            movie_credits_queue,
         )

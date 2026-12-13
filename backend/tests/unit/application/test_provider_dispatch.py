@@ -362,3 +362,38 @@ async def test_refused_start_after_stop_is_gate_closed() -> None:
         await dispatch.run(CONTEXT, operation)
     assert isinstance(raised.value, asyncio.CancelledError)
     assert admission.charged_contexts == []
+
+
+def _throttle_at(clock: ControlledHydrationClock, retry_after: float | None):
+    error = HydrationThrottled(retry_after)
+    error.received_at_monotonic = clock.monotonic()
+    return error
+
+
+def test_not_cooling_down_initially() -> None:
+    dispatch = ProviderDispatch(RecordingAdmission(), ControlledHydrationClock())
+
+    assert dispatch.cooling_down() is False
+
+
+async def test_cooling_down_after_throttle_until_the_minimum_cooldown_passes() -> None:
+    clock = ControlledHydrationClock()
+    dispatch = ProviderDispatch(RecordingAdmission(), clock)
+    await clock.advance(5)
+    dispatch.observe_throttle(_throttle_at(clock, None))
+
+    await clock.advance(59.9)
+    assert dispatch.cooling_down() is True
+    await clock.advance(0.1)
+    assert dispatch.cooling_down() is False
+
+
+async def test_cooling_down_honours_a_longer_retry_after() -> None:
+    clock = ControlledHydrationClock()
+    dispatch = ProviderDispatch(RecordingAdmission(), clock)
+    dispatch.observe_throttle(_throttle_at(clock, 90))
+
+    await clock.advance(89)
+    assert dispatch.cooling_down() is True
+    await clock.advance(1)
+    assert dispatch.cooling_down() is False

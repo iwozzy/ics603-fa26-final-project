@@ -1,10 +1,13 @@
+from dataclasses import replace
 from datetime import date
 
 import httpx
 import pytest
 
+from lumiere.domain.errors import HydrationFailed
 from lumiere.domain.movie_details import MovieCredit, MovieDetails
 from tests.api.conftest import Api
+from tests.fakes.movie_credits import hydrated_movie
 
 DETAILS = MovieDetails(
     id=550,
@@ -15,6 +18,8 @@ DETAILS = MovieDetails(
     credits=(
         MovieCredit(
             id=17,
+            provider="tmdb",
+            provider_id=287,
             name="Brad Pitt",
             profile_image_url=None,
             credit_type="cast",
@@ -55,6 +60,8 @@ async def test_details_with_credits(api: Api) -> None:
         "credits": [
             {
                 "id": 17,
+                "provider": "tmdb",
+                "provider_id": 287,
                 "name": "Brad Pitt",
                 "profile_image_url": None,
                 "credit_type": "cast",
@@ -66,6 +73,30 @@ async def test_details_with_credits(api: Api) -> None:
         ],
     }
     assert api.movie_details.calls == [(550, True)]
+
+
+async def test_credit_carries_provider_identity(api: Api) -> None:
+    await bootstrap(api)
+    response = await api.client.get("/api/v1/movies/550?include=credits")
+    credit = response.json()["credits"][0]
+    assert (credit["id"], credit["provider"], credit["provider_id"]) == (
+        17,
+        "tmdb",
+        287,
+    )
+
+
+async def test_credit_without_application_id_serialises_null_id(api: Api) -> None:
+    await bootstrap(api)
+    assert DETAILS.credits is not None
+    api.movie_details.visible[550] = replace(
+        DETAILS, credits=(replace(DETAILS.credits[0], id=None),)
+    )
+    response = await api.client.get("/api/v1/movies/550?include=credits")
+    assert response.status_code == 200
+    credit = response.json()["credits"][0]
+    assert credit["id"] is None
+    assert (credit["provider"], credit["provider_id"]) == ("tmdb", 287)
 
 
 async def test_details_without_include_omit_credits(api: Api) -> None:
@@ -129,3 +160,35 @@ async def test_missing_guest_is_bare_500_without_reading(api: Api) -> None:
     api.movie_details.visible[550] = DETAILS
     assert_failure(await api.client.get("/api/v1/movies/550?include=credits"))
     assert api.movie_details.calls == []
+
+
+async def test_stored_read_is_cached_privately(api: Api) -> None:
+    await bootstrap(api)
+    response = await api.client.get("/api/v1/movies/550?include=credits")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "private, max-age=300"
+    assert api.movie_credits.calls == []
+
+
+async def test_provider_read_is_cached_privately(api: Api) -> None:
+    await bootstrap(api)
+    api.movie_details.hydrated_at = None
+    response = await api.client.get("/api/v1/movies/550?include=credits")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "private, max-age=300"
+    # The stored credit, then TMDB's new one for a person we don't store.
+    assert [c["provider_id"] for c in response.json()["credits"]] == [287, 5500]
+    assert response.json()["credits"][1]["id"] is None
+    assert api.movie_credits.calls == [(550, 0.0)]
+    assert api.movie_credits_queue.entries == [(hydrated_movie(550),)]
+
+
+async def test_fallback_is_not_stored(api: Api) -> None:
+    await bootstrap(api)
+    api.movie_details.hydrated_at = None
+    api.movie_credits.always[550] = HydrationFailed("provider_status")
+    response = await api.client.get("/api/v1/movies/550?include=credits")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert [c["provider_id"] for c in response.json()["credits"]] == [287]
+    assert api.movie_credits_queue.entries == []

@@ -7,7 +7,7 @@ from lumiere.application.provider_dispatch import ProviderDispatch
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.domain.access import GuestContext
 from lumiere.domain.errors import SearchFailed, SearchThrottled
-from tests.fakes.gate import AdmittingGate
+from tests.fakes.gate import AdmittingGate, RecordingGate
 from tests.fakes.hydration import ControlledHydrationClock, RecordingAdmission
 from tests.fakes.search import (
     FakeAdmission,
@@ -258,3 +258,13 @@ async def test_typed_people_search_waits_through_cooldown_then_times_out_uncharg
             await search.execute("Tom", context)
     assert admission.charged_contexts == []
     assert catalog.queries == []
+
+
+async def test_search_people_passes_guest_context_to_gate(
+    context: GuestContext,
+) -> None:
+    gate = RecordingGate()
+    await SearchPeople(
+        FakeCatalog((sample_person(1),)), gate, FakePeopleQueue()
+    ).execute("Tom", context)
+    assert gate.contexts == [context]

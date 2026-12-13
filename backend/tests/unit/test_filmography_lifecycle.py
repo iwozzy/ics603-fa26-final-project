@@ -13,6 +13,7 @@ from lumiere.adapters.outbound.clients.tmdb_filmography.client import (
 )
 from lumiere.adapters.outbound.persistence.pools import PoolRegistry
 from lumiere.application.filmography_hydrator import FilmographyHydrator
+from lumiere.application.movie_credits_writer import MovieCreditsWriter
 from lumiere.application.movies_writer import MoviesWriter
 from lumiere.application.people_writer import PeopleWriter
 from lumiere.application.provider_dispatch import ProviderDispatch
@@ -23,7 +24,6 @@ from lumiere.application.use_cases.following import (
 )
 from lumiere.application.use_cases.guest_identity import GuestIdentityService
 from lumiere.application.use_cases.hydrate_filmography import HydrateFilmography
-from lumiere.application.use_cases.movie_details import GetMovieDetails
 from lumiere.application.use_cases.profile import GetProfile
 from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
 from lumiere.application.use_cases.search_movies import SearchMovies
@@ -40,7 +40,8 @@ from tests.fakes.embeddings import idle_embedding_worker, synthetic_text_embedde
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import ControlledFilmography, ControlledHydrationClock
-from tests.fakes.movie_details import StubMovieDetails
+from tests.fakes.movie_credits import MemoryMovieCredits
+from tests.fakes.movie_details import movie_details_use_case
 from tests.fakes.movie_note import FakeTitleExtractor, synthetic_title_extractor
 from tests.fakes.movie_search import (
     ControlledMoviesPersistence,
@@ -149,7 +150,7 @@ def runtime(monkeypatch: pytest.MonkeyPatch, *, attempt_timeout: float = 5) -> R
         remove_movie=RemoveMovie(MemoryWatchlist()),
         set_movie_seen=SetMovieSeen(MemoryWatchlist()),
         get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())),
-        get_movie_details=GetMovieDetails(StubMovieDetails()),
+        get_movie_details=movie_details_use_case(),
     )
     container = AppContainer(
         services,
@@ -162,6 +163,7 @@ def runtime(monkeypatch: pytest.MonkeyPatch, *, attempt_timeout: float = 5) -> R
         synthetic_title_extractor(),
         synthetic_text_embedder(),
         idle_embedding_worker(),
+        MovieCreditsWriter(MemoryMovieCredits()),
     )
     return Runtime(
         container, clock, store, access, requests, tuple(dispose.values()), following
