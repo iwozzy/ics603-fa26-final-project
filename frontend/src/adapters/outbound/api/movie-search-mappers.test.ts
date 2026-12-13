@@ -1,4 +1,4 @@
-import { mapMovieSearchResult } from './movie-search-mappers';
+import { mapMovieSearchResult, mapSuggestedMovies } from './movie-search-mappers';
 const movie = { provider: 'tmdb', provider_id: 122906, title: 'About Time', release_date: '2013-11-08', poster_image_url: 'https://image.test/a.jpg', overview: 'Complete overview' };
 test('maps snake case and required nullable fields', () => {
   expect(mapMovieSearchResult({ query: 'Title', movies: [movie] })).toEqual({ query: 'Title', movies: [{ provider: 'tmdb', providerId: 122906, title: 'About Time', releaseDate: '2013-11-08', posterImageUrl: 'https://image.test/a.jpg', overview: 'Complete overview' }] });
@@ -42,4 +42,18 @@ test('photo response without query maps to an undefined query', () => {
 });
 test.each([' Title', 'Title ', ''])('a present query must still be normalized (%j)', query => {
   expect(() => mapMovieSearchResult({ query, movies: [] })).toThrow();
+});
+
+describe('mapSuggestedMovies', () => {
+  test('maps up to three rows', () => {
+    expect(mapSuggestedMovies({ movies: [movie, row(2), row(3)] })).toEqual([
+      { provider: 'tmdb', providerId: 122906, title: 'About Time', releaseDate: '2013-11-08', posterImageUrl: 'https://image.test/a.jpg', overview: 'Complete overview' },
+      expect.objectContaining({ providerId: 2 }),
+      expect.objectContaining({ providerId: 3 }),
+    ]);
+    expect(mapSuggestedMovies({ movies: [] })).toEqual([]);
+  });
+  test.each([null, {}, { movies: null }, { movies: [movie, row(2), row(3), row(4)] }, { movies: [{ ...movie, provider_id: 0 }] }])('rejects %s', value => {
+    expect(() => mapSuggestedMovies(value)).toThrow();
+  });
 });
