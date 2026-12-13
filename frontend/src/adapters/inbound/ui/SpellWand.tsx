@@ -9,7 +9,15 @@ const SPARK_MS = 1600;
 const SPARK_COUNT = 7;
 const SLOW_COLOR_MS = 4000;
 // Where each spark leaves the tip and how far it drifts sideways as it falls.
-const DRIFT = [-14, 8, -4, 16, -10, 4, 12];
+const DRIFT = [-18, 10, -6, 20, -12, 4, 14];
+// The wand rests tilted like the wireframe's, pivoting at its handle.
+const WAND_LENGTH = 72;
+const REST_DEG = -40;
+const PIVOT = { x: 96, y: 112 };
+const TIP = {
+  x: PIVOT.x + WAND_LENGTH * Math.sin(REST_DEG * Math.PI / 180),
+  y: PIVOT.y - WAND_LENGTH * Math.cos(REST_DEG * Math.PI / 180),
+};
 
 function Spark({ index }: { index: number }) {
   const [progress] = useState(() => new Animated.Value(0));
@@ -22,13 +30,13 @@ function Spark({ index }: { index: number }) {
     loop.start();
     return () => { loop.stop(); };
   }, [progress, index]);
-  const size = 4 + (index % 3) * 2;
+  const size = 5 + (index % 3) * 2;
   return <Animated.View testID="spell-spark" pointerEvents="none" style={[styles.spark, {
     width: size, height: size, borderRadius: size / 2, backgroundColor: SPARK_COLORS[index % SPARK_COLORS.length],
     opacity: progress.interpolate({ inputRange: [0, 0.1, 0.7, 1], outputRange: [0, 1, 0.7, 0] }),
     transform: [
       { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [0, DRIFT[index % DRIFT.length]] }) },
-      { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [0, 70] }) },
+      { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [0, 64] }) },
       { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0.4] }) },
     ],
   }]} />;
@@ -57,12 +65,13 @@ export function SpellWand({ casting, onCast }: { casting: boolean; onCast(): voi
     loop.start();
     return () => { loop.stop(); };
   }, [casting, reduceMotion, hue]);
-  const rotate = swish.interpolate({ inputRange: [-1, 0, 1], outputRange: ['-12deg', '0deg', '-38deg'] });
+  const rotate = swish.interpolate({ inputRange: [-1, 0, 1], outputRange: [`${REST_DEG + 25}deg`, `${REST_DEG}deg`, `${REST_DEG - 30}deg`] });
   const tipColor = casting && reduceMotion
     ? hue.interpolate({ inputRange: SPARK_COLORS.map((_, i) => i).concat(SPARK_COLORS.length), outputRange: [...SPARK_COLORS, SPARK_COLORS[0]] })
     : SPARK_COLORS[0];
-  return <Pressable accessibilityRole="button" accessibilityLabel="Ask Lumière for suggestions" aria-disabled={casting}
-    accessibilityState={{ disabled: casting }} onPress={() => { if (!casting) onCast(); }} style={styles.button}>
+  return <Pressable accessibilityRole="button" accessibilityLabel="Ask Lumière for suggestions" disabled={casting}
+    // RN Web's Pressable derives aria-disabled from `disabled` and ignores one passed directly.
+    onPress={() => { if (!casting) onCast(); }} style={styles.button}>
     <View style={styles.stage} pointerEvents="none">
       <Animated.View style={[styles.wand, { transform: [{ rotate }] }]}>
         <Animated.View style={[styles.tip, { backgroundColor: tipColor }]} />
@@ -77,10 +86,10 @@ export function SpellWand({ casting, onCast }: { casting: boolean; onCast(): voi
 
 const styles = StyleSheet.create({
   button: { alignSelf: 'center', padding: 12, borderRadius: 12 },
-  stage: { width: 120, height: 150, alignItems: 'center' },
-  wand: { position: 'absolute', top: 20, width: 20, height: 100, alignItems: 'center', transformOrigin: 'bottom' },
-  tip: { width: 18, height: 18, borderRadius: 4, transform: [{ rotate: '45deg' }], marginBottom: -4, zIndex: 1 },
-  stick: { width: 6, height: 86, borderRadius: 3 },
-  sparks: { position: 'absolute', top: 24, width: 0, height: 0, alignItems: 'center' },
+  stage: { width: 160, height: 190 },
+  wand: { position: 'absolute', left: PIVOT.x - 9, top: PIVOT.y - WAND_LENGTH, width: 18, height: WAND_LENGTH, alignItems: 'center', transformOrigin: 'bottom' },
+  tip: { width: 16, height: 16, borderRadius: 3, transform: [{ rotate: '45deg' }], marginBottom: -4, zIndex: 1 },
+  stick: { width: 5, height: WAND_LENGTH - 12, borderRadius: 3 },
+  sparks: { position: 'absolute', left: TIP.x, top: TIP.y + 4, width: 0, height: 0, alignItems: 'center' },
   spark: { position: 'absolute' },
 });
