@@ -1,9 +1,22 @@
+from dataclasses import dataclass
+from datetime import datetime
 from types import TracebackType
 from typing import Protocol, Self
 from uuid import UUID
 
 from lumiere.domain.access import GuestContext
-from lumiere.domain.movie_details import MovieDetails
+from lumiere.domain.movie_details import MovieDetails, StoredCredit
+
+
+@dataclass(frozen=True)
+class StoredMovie:
+    """A visible movie as stored: details.credits is always None; credits holds them."""
+
+    details: MovieDetails
+    provider_id: int
+    credits_hydrated_at: datetime | None
+    # None when credits were not requested.
+    credits: tuple[StoredCredit, ...] | None
 
 
 class GetMovieDetailsPort(Protocol):
@@ -15,7 +28,7 @@ class GetMovieDetailsPort(Protocol):
 class MovieDetailsRepository(Protocol):
     async def read(
         self, profile_id: UUID, movie_id: int, *, with_credits: bool
-    ) -> MovieDetails | None: ...
+    ) -> StoredMovie | None: ...
 
 
 class MovieDetailsUnitOfWork(Protocol):

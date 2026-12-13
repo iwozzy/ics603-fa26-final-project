@@ -1,17 +1,39 @@
 from dataclasses import replace
+from datetime import datetime
 from types import TracebackType
 from typing import Self
 from uuid import UUID
 
-from lumiere.application.ports.movie_details import MovieDetailsRepository
-from lumiere.domain.movie_details import MovieDetails
+from lumiere.application.ports.movie_details import MovieDetailsRepository, StoredMovie
+from lumiere.domain.movie_details import MovieDetails, StoredCredit
+
+
+def stored_movie(
+    details: MovieDetails, hydrated_at: datetime | None = None
+) -> StoredMovie:
+    """A stored movie from served details: TMDB id = movie id, credit i gets row id i+1."""
+    credits = None
+    if details.credits is not None:
+        credits = tuple(
+            StoredCredit(
+                credit, row_id=index + 1, provider_credit_id=f"credit-{index + 1}"
+            )
+            for index, credit in enumerate(details.credits)
+        )
+    return StoredMovie(replace(details, credits=None), details.id, hydrated_at, credits)
 
 
 class StubMovieDetails:
-    """Movie details factory: `visible` holds the movies on the guest's timeline."""
+    """Movie details factory: `visible` holds the movies on the guest's timeline.
 
-    def __init__(self, visible: dict[int, MovieDetails] | None = None) -> None:
+    A plain MovieDetails is stored with `hydrated_at` as its credits stamp.
+    """
+
+    def __init__(
+        self, visible: dict[int, MovieDetails | StoredMovie] | None = None
+    ) -> None:
         self.visible = visible if visible is not None else {}
+        self.hydrated_at: datetime | None = None
         self.calls: list[tuple[int, bool]] = []
         self.profiles: list[UUID] = []
         self.opened = 0
@@ -23,15 +45,17 @@ class StubMovieDetails:
 
     async def read(
         self, profile_id: UUID, movie_id: int, *, with_credits: bool
-    ) -> MovieDetails | None:
+    ) -> StoredMovie | None:
         self.calls.append((movie_id, with_credits))
         self.profiles.append(profile_id)
         if self.error is not None:
             raise self.error
-        details = self.visible.get(movie_id)
-        if details is None or with_credits:
-            return details
-        return replace(details, credits=None)
+        movie = self.visible.get(movie_id)
+        if movie is None:
+            return None
+        if isinstance(movie, MovieDetails):
+            movie = stored_movie(movie, self.hydrated_at)
+        return movie if with_credits else replace(movie, credits=None)
 
 
 class StubMovieDetailsTransaction:
