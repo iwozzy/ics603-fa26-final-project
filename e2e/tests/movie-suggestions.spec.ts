@@ -152,3 +152,27 @@ test('gateway failure is silent', async ({ page, request }) => {
   await expect(page.locator('#watchlist-panel-suggested').getByText(/./)).toHaveCount(0);
   expect((await counts(request)).llmTotal).toBe(1);
 });
+
+/** Keyboard focus is inside the Suggested panel, not dropped to the document body. */
+const focusInSuggestedPanel = (page: Page) => page.evaluate(() => {
+  const active = document.activeElement;
+  return active !== null && active !== document.body && document.getElementById('watchlist-panel-suggested')!.contains(active);
+});
+
+for (const outcome of ['results', 'blank'] as const) {
+  test(`keyboard focus stays in the panel when the wand fades (${outcome})`, async ({ page, request }) => {
+    if (outcome === 'blank') await controlMovies(request, scenarios, { titles: TITLES, status: 500 });
+    await openSuggested(page);
+    const response = suggestionResponse(page);
+    await wand(page).focus(); await page.keyboard.press('Enter');
+    await response;
+    await expect(wand(page)).toHaveCount(0);
+    await expect(suggestions(page)).toHaveCount(outcome === 'results' ? 3 : 0);
+    await expect.poll(() => focusInSuggestedPanel(page)).toBe(true);
+    if (outcome === 'results') {
+      await page.keyboard.press('Tab');
+      await expect.poll(() => page.evaluate(() => document.getElementById('watchlist-panel-suggested')!.contains(document.activeElement)
+        && document.activeElement?.getAttribute('role') === 'button')).toBe(true);
+    }
+  });
+}
