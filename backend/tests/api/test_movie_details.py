@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date
 
 import httpx
@@ -15,6 +16,8 @@ DETAILS = MovieDetails(
     credits=(
         MovieCredit(
             id=17,
+            provider="tmdb",
+            provider_id=287,
             name="Brad Pitt",
             profile_image_url=None,
             credit_type="cast",
@@ -55,6 +58,8 @@ async def test_details_with_credits(api: Api) -> None:
         "credits": [
             {
                 "id": 17,
+                "provider": "tmdb",
+                "provider_id": 287,
                 "name": "Brad Pitt",
                 "profile_image_url": None,
                 "credit_type": "cast",
@@ -66,6 +71,30 @@ async def test_details_with_credits(api: Api) -> None:
         ],
     }
     assert api.movie_details.calls == [(550, True)]
+
+
+async def test_credit_carries_provider_identity(api: Api) -> None:
+    await bootstrap(api)
+    response = await api.client.get("/api/v1/movies/550?include=credits")
+    credit = response.json()["credits"][0]
+    assert (credit["id"], credit["provider"], credit["provider_id"]) == (
+        17,
+        "tmdb",
+        287,
+    )
+
+
+async def test_credit_without_application_id_serialises_null_id(api: Api) -> None:
+    await bootstrap(api)
+    assert DETAILS.credits is not None
+    api.movie_details.visible[550] = replace(
+        DETAILS, credits=(replace(DETAILS.credits[0], id=None),)
+    )
+    response = await api.client.get("/api/v1/movies/550?include=credits")
+    assert response.status_code == 200
+    credit = response.json()["credits"][0]
+    assert credit["id"] is None
+    assert (credit["provider"], credit["provider_id"]) == ("tmdb", 287)
 
 
 async def test_details_without_include_omit_credits(api: Api) -> None:

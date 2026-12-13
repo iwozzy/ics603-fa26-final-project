@@ -21,6 +21,7 @@ _MOVIE = text(f"""
 _CREDITS = text("""
     SELECT
         people.id,
+        people.tmdb_id AS person_tmdb_id,
         people.name,
         people.tmdb_profile_path,
         credits.credit_type,
@@ -59,6 +60,8 @@ class PostgresMovieDetailsRepository:
             credits = tuple(
                 MovieCredit(
                     id=row.id,
+                    provider="tmdb",
+                    provider_id=row.person_tmdb_id,
                     name=row.name,
                     profile_image_url=image_url(row.tmdb_profile_path),
                     credit_type=_credit_type(row.credit_type),

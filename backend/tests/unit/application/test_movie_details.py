@@ -11,7 +11,9 @@ from lumiere.domain.timeline import MAX_MOVIE_ID
 from tests.fakes.movie_details import StubMovieDetails
 
 CONTEXT = GuestContext(UUID(int=1), "synthetic-ip")
-CREDIT = MovieCredit(17, "Brad Pitt", None, "cast", "Ladybug", 0, "Acting", None)
+CREDIT = MovieCredit(
+    17, "tmdb", 287, "Brad Pitt", None, "cast", "Ladybug", 0, "Acting", None
+)
 DETAILS = MovieDetails(
     5, "Bullet Train", "Assassins.", None, date(2022, 8, 3), (CREDIT,)
 )

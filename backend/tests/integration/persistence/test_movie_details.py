@@ -206,6 +206,8 @@ async def test_credits_fields_and_order(
     assert [c.credit_job for c in details.credits[3:]] == ["Writer B", "Director A"]
     assert details.credits[0] == MovieCredit(
         id=4,
+        provider="tmdb",
+        provider_id=104,
         name="Pictured",
         profile_image_url="https://image.tmdb.org/t/p/w180_and_h180_face/p.jpg",
         credit_type="cast",
@@ -217,6 +219,8 @@ async def test_credits_fields_and_order(
     assert details.credits[1].profile_image_url is None
     assert details.credits[4] == MovieCredit(
         id=1,
+        provider="tmdb",
+        provider_id=101,
         name="Actor",
         profile_image_url=None,
         credit_type="crew",
@@ -225,6 +229,20 @@ async def test_credits_fields_and_order(
         credit_department="Directing",
         credit_job="Director A",
     )
+
+
+async def test_credits_carry_people_tmdb_id(
+    timeline_uows: TimelineUows, movie_details_uows: DetailsUows
+) -> None:
+    async with timeline_uows() as uow:
+        owner, _ = await seed_owners(uow)
+        movie_id = await add_movie(uow, 1)
+        uow.session.add(credit(movie_id, 2, "c-2", "crew", credit_job="Director"))
+        await uow.commit()
+    details = await read(movie_details_uows, owner, movie_id, with_credits=True)
+    assert details is not None and details.credits is not None
+    [stored] = details.credits
+    assert (stored.id, stored.provider, stored.provider_id) == (2, "tmdb", 102)
 
 
 async def test_without_credits_returns_none_credits(

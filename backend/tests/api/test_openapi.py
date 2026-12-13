@@ -272,6 +272,8 @@ def test_openapi_movie_details_contract(api: Api) -> None:
         == set(credit["required"])
         == {
             "id",
+            "provider",
+            "provider_id",
             "name",
             "profile_image_url",
             "credit_type",
@@ -282,3 +284,9 @@ def test_openapi_movie_details_contract(api: Api) -> None:
         }
     )
     assert set(credit["properties"]["credit_type"]["enum"]) == {"cast", "crew"}
+    assert credit["properties"]["provider"] == {
+        "$ref": "#/components/schemas/CatalogProvider"
+    }
+    assert credit["properties"]["provider_id"]["type"] == "integer"
+    id_types = {item.get("type") for item in credit["properties"]["id"]["anyOf"]}
+    assert id_types == {"integer", "null"}

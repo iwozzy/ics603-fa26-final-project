@@ -7,7 +7,10 @@ type CreditType = Literal["cast", "crew"]
 
 @dataclass(frozen=True)
 class MovieCredit:
-    id: int
+    # Our people.id when the person is stored, else None.
+    id: int | None
+    provider: Literal["tmdb"]
+    provider_id: int
     name: str
     profile_image_url: str | None
     credit_type: CreditType
