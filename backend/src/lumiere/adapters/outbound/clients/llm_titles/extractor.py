@@ -89,6 +89,11 @@ class PydanticAIMovieTitleExtractor:
         )
         return tuple(result.output)
 
+    @property
+    def client(self) -> AsyncOpenAI:
+        """The shared gateway client, for sibling agents; closed by ``aclose``."""
+        return self._client
+
     async def aclose(self) -> None:
         await self._client.close()
 

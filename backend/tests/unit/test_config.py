@@ -161,6 +161,30 @@ def test_photo_model_must_be_openai_chat(
 
 
 @pytest.mark.usefixtures("configured_environment")
+def test_suggestion_model_parses() -> None:
+    assert Settings().ai_llm_suggestion_model == "openai-chat:gpt-oss-120b"
+
+
+@pytest.mark.usefixtures("configured_environment")
+def test_suggestion_model_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("LUMIERE_AI_LLM_SUGGESTION_MODEL")
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+@pytest.mark.usefixtures("configured_environment")
+@pytest.mark.parametrize(
+    "value", ["gpt-oss-120b", "openai:gpt-oss-120b", "openai-chat:", "openai-chat:  "]
+)
+def test_suggestion_model_must_be_openai_chat(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("LUMIERE_AI_LLM_SUGGESTION_MODEL", value)
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+@pytest.mark.usefixtures("configured_environment")
 def test_static_dir_defaults_to_none() -> None:
     assert Settings().static_dir is None
 
