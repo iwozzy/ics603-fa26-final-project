@@ -87,6 +87,8 @@ _ALLOWED = {
     "upload_ms",
     "image_bytes",
     "image_format",
+    "credits_source",
+    "credits_fallback",
     "query_present",
     "cache_hit",
     "outcome",
@@ -136,6 +138,14 @@ _HYDRATION_PROVIDER_CATEGORIES = {
     "provider_identity_mismatch",
     "provider_credit_conflict",
 }
+_CREDITS_SOURCES = {"none", "stored", "provider", "fallback"}
+# Why movie details served stored credits instead of TMDB's.
+_CREDITS_FALLBACKS = (
+    {"cooldown", "deadline", "closed", "internal"}
+    | _CATEGORIES
+    | _HYDRATION_PROVIDER_CATEGORIES
+    | {"provider_not_found"}
+)
 _HYDRATION_EVENT_KINDS = {
     "accepted",
     "coalesced",
@@ -341,6 +351,24 @@ def _upload_attributes(state: dict[str, Any]) -> dict[str, str | int]:
     return attributes
 
 
+def _state_attributes(state: dict[str, Any]) -> dict[str, str | int]:
+    """Facts a route left on the request state, each from an allowlist."""
+    attributes = _upload_attributes(state)
+    category = state.get("failure_category")
+    if category:
+        attributes["failure_category"] = (
+            category if category in _CATEGORIES else "internal"
+        )
+    if state.get("credits_source") in _CREDITS_SOURCES:
+        attributes["credits_source"] = state["credits_source"]
+    fallback = state.get("credits_fallback")
+    if fallback:
+        attributes["credits_fallback"] = (
+            fallback if fallback in _CREDITS_FALLBACKS else "internal"
+        )
+    return attributes
+
+
 class HttpTelemetry:
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -385,13 +413,7 @@ class HttpTelemetry:
                 await send(message)
 
             await self.app(scope, receive, sanitized_send)
-            state = scope.get("state", {})
-            attributes.update(_upload_attributes(state))
-            category = state.get("failure_category")
-            if category:
-                attributes["failure_category"] = (
-                    category if category in _CATEGORIES else "internal"
-                )
+            attributes.update(_state_attributes(scope.get("state", {})))
 
 
 def instrument_http(app: FastAPI) -> None:

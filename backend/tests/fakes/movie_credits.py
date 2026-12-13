@@ -144,17 +144,23 @@ class ScriptedMovieCreditsCatalog:
         self.script: dict[int, list[BaseException]] = {}
         self.always: dict[int, BaseException] = {}
         self.calls: list[tuple[int, float]] = []
+        # A scripted answer per provider id, in place of hydrated_movie(id).
+        self.movies: dict[int, HydratedMovie] = {}
+        # When set, every fetch waits for it after recording the call.
+        self.hold: asyncio.Event | None = None
 
     async def fetch(self, provider_id: int) -> HydratedMovie:
         self.calls.append(
             (provider_id, self.clock.monotonic() if self.clock is not None else 0.0)
         )
+        if self.hold is not None:
+            await self.hold.wait()
         if provider_id in self.always:
             raise self.always[provider_id]
         queued = self.script.get(provider_id)
         if queued:
             raise queued.pop(0)
-        return hydrated_movie(provider_id)
+        return self.movies.get(provider_id) or hydrated_movie(provider_id)
 
 
 def idle_movie_credits_worker(

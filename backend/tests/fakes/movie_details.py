@@ -4,8 +4,43 @@ from types import TracebackType
 from typing import Self
 from uuid import UUID
 
+from lumiere.application.ports.movie_credits import MovieCreditsEntry
 from lumiere.application.ports.movie_details import MovieDetailsRepository, StoredMovie
+from lumiere.application.use_cases.movie_details import GetMovieDetails
 from lumiere.domain.movie_details import MovieDetails, StoredCredit
+from tests.fakes.gate import AdmittingGate
+from tests.fakes.movie_credits import ScriptedMovieCreditsCatalog
+from tests.fakes.search import FakeAdmission, FakeClock
+
+
+class RecordingMovieCreditsQueue:
+    """Records every batch; `accept` and `error` script enqueue failures."""
+
+    def __init__(self) -> None:
+        self.entries: list[tuple[MovieCreditsEntry, ...]] = []
+        self.accept = True
+        self.error: Exception | None = None
+
+    def enqueue(self, batch: tuple[MovieCreditsEntry, ...]) -> bool:
+        if self.error is not None:
+            raise self.error
+        self.entries.append(batch)
+        return self.accept
+
+
+def movie_details_use_case(
+    stub: "StubMovieDetails | None" = None,
+    catalog: ScriptedMovieCreditsCatalog | None = None,
+    queue: RecordingMovieCreditsQueue | None = None,
+) -> GetMovieDetails:
+    """GetMovieDetails over fakes: a scripted catalog and a gate that admits all."""
+    return GetMovieDetails(
+        stub or StubMovieDetails(),
+        catalog or ScriptedMovieCreditsCatalog(),
+        AdmittingGate(FakeAdmission(), FakeClock()),
+        queue or RecordingMovieCreditsQueue(),
+        FakeClock(),
+    )
 
 
 def stored_movie(

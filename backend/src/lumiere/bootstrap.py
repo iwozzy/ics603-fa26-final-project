@@ -351,7 +351,13 @@ def build_container(settings: Settings) -> AppContainer:
         set_movie_seen=SetMovieSeen(watchlist_uows),
         get_profile=GetProfile(profile_uows),
         get_movie_details=GetMovieDetails(
-            partial(PostgresMovieDetailsUnitOfWork, application.sessions)
+            partial(PostgresMovieDetailsUnitOfWork, application.sessions),
+            TMDBMovieCreditsCatalog(
+                client, clock, on_throttle=dispatch.observe_throttle
+            ),
+            dispatch,
+            movie_credits_writer,
+            clock,
         ),
     )
     return AppContainer(
