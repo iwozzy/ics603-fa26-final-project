@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { Dimensions, StyleSheet } from 'react-native';
 import { GetMovieDetails } from '../../../application/use-cases/get-movie-details';
 import type { PersonSummary } from '../../../domain/people';
 import type { WatchlistMovie, WatchlistSnapshot } from '../../../domain/watchlist';
@@ -41,29 +41,19 @@ const panel = () => within(screen.getByTestId('movie-details-panel'));
 const rowNames = () => panel().queryAllByTestId(/^credit-row-/).map(row => row.props.testID);
 const button = (name: string) => screen.queryByRole('button', { name });
 
-it('opens on FOLLOWING showing followed people in profile order with joined roles', async () => {
+it('switches to CREW and back to CAST, with joined roles', async () => {
   const { details, resolve } = await setup();
   expect(details.calls.map(call => call.id)).toEqual([550]);
-  expect(screen.getByRole('tab', { name: 'FOLLOWING' })).toBeSelected();
   expect(dialog().props['aria-label']).toBe('Bullet Train');
   await resolve();
-  expect(rowNames()).toEqual(['credit-row-tmdb:1003', 'credit-row-tmdb:1001']);
-  expect(panel().getByText('Person 3')).toBeTruthy();
-  expect(panel().getByText('Writer · Director')).toBeTruthy();
-  expect(panel().getByText('Ladybug')).toBeTruthy();
-  expect(panel().queryByText('Person 2')).toBeNull();
-});
-
-it('switches to CAST and CREW', async () => {
-  const { resolve } = await setup();
-  await resolve();
-  await fireEvent.press(screen.getByRole('tab', { name: 'CAST' }));
-  expect(screen.getByRole('tab', { name: 'CAST' })).toBeSelected();
-  expect(rowNames()).toEqual(['credit-row-tmdb:1001', 'credit-row-tmdb:1002', 'credit-row-tmdb:1003']);
   expect(panel().getByText('Prince')).toBeTruthy();
+  expect(panel().getByText('Ladybug')).toBeTruthy();
   await fireEvent.press(screen.getByRole('tab', { name: 'CREW' }));
+  expect(screen.getByRole('tab', { name: 'CREW' })).toBeSelected();
   expect(rowNames()).toEqual(['credit-row-tmdb:1003']);
   expect(panel().getByText('Writer · Director')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('tab', { name: 'CAST' }));
+  expect(rowNames()).toEqual(['credit-row-tmdb:1001', 'credit-row-tmdb:1003', 'credit-row-tmdb:1002']);
 });
 
 it('renders blank, with no spinner or message, while loading, after a failure and for an empty tab', async () => {
@@ -80,6 +70,7 @@ it('renders blank, with no spinner or message, while loading, after a failure an
   await loading.view.unmount();
   const empty = await setup({ following: [followed(9)] });
   await empty.resolve([castCredit(1, 'Ladybug', 0)]);
+  await fireEvent.press(screen.getByRole('tab', { name: 'CREW' }));
   assertBlank();
 });
 
@@ -224,4 +215,29 @@ it('draws the sampled palette as a gradient, sampled once', async () => {
   await resolve();
   expect(sample).toHaveBeenCalledTimes(1);
   expect(drawn.mock.calls.at(-1)![0]).toEqual({ gradient: palette.posterGradient(colors) });
+});
+
+it('opens on CAST with only CAST and CREW tabs', async () => {
+  const { resolve } = await setup();
+  expect(screen.getAllByRole('tab').map(tab => tab.props['aria-label'] ?? tab.props.accessibilityLabel ?? within(tab).queryByText(/./)?.props.children)).toEqual(['CAST', 'CREW']);
+  expect(screen.getByRole('tab', { name: 'CAST' })).toBeSelected();
+  expect(screen.queryByRole('tab', { name: 'FOLLOWING' })).toBeNull();
+  await resolve();
+  // Followed people (3 then 1 in the profile) come first, in billing order: 1 then 3.
+  expect(rowNames()).toEqual(['credit-row-tmdb:1001', 'credit-row-tmdb:1003', 'credit-row-tmdb:1002']);
+});
+
+it('card is min(420, width - 48) wide', async () => {
+  const window = Dimensions.get('window');
+  const screenSize = Dimensions.get('screen');
+  try {
+    for (const [width, expected] of [[1000, 420], [360, 312]]) {
+      await act(() => Dimensions.set({ window: { ...window, width }, screen: { ...screenSize, width } }));
+      const { view } = await setup();
+      expect(StyleSheet.flatten(dialog().props.style).width).toBe(expected);
+      await view.unmount();
+    }
+  } finally {
+    await act(() => Dimensions.set({ window, screen: screenSize }));
+  }
 });

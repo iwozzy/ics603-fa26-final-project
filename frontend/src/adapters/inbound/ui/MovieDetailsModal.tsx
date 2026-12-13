@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { actionsVisible, castPeople, crewPeople, followingPeople } from '../../../domain/movie-details';
+import { actionsVisible, castPeople, crewPeople } from '../../../domain/movie-details';
 import type { MovieSummary } from '../../../domain/timeline';
 import { CREDIT_ROW_HEIGHT, CreditRow } from './CreditRow';
 import { posterGradient, samplePosterPalette } from './poster-palette';
@@ -19,8 +19,8 @@ const VISIBLE_PEOPLE = 3.6;
 /** Shows 3.6 people before the list scrolls; the cut-off row hints that it does. */
 const CARD_HEIGHT = STRIP_HEIGHT + TABS_HEIGHT + 2 * LIST_PADDING + VISIBLE_PEOPLE * CREDIT_ROW_HEIGHT + ACTIONS_HEIGHT;
 
-type DetailsTab = 'following' | 'cast' | 'crew';
-const TABS = [{ key: 'following', label: 'FOLLOWING' }, { key: 'cast', label: 'CAST' }, { key: 'crew', label: 'CREW' }] as const;
+type DetailsTab = 'cast' | 'crew';
+const TABS = [{ key: 'cast', label: 'CAST' }, { key: 'crew', label: 'CREW' }] as const;
 
 /**
  * The people behind a timeline movie and its watchlist actions. Fixed size: only the
@@ -31,7 +31,7 @@ export function MovieDetailsModal({ movie, poster, onClose }: { movie: MovieSumm
   const window = useWindowDimensions();
   const { state: { following, watchlist }, save, remove, setSeen } = useProfile();
   const details = useMovieDetails(movie.id);
-  const [tab, setTab] = useState<DetailsTab>('following');
+  const [tab, setTab] = useState<DetailsTab>('cast');
   // Sampled once from the row's already loaded poster; never fetched again.
   const [gradient] = useState(() => posterGradient(samplePosterPalette(poster) ?? []));
   const onWatchlist = watchlist.movies.some(entry => entry.id === movie.id);
@@ -40,7 +40,7 @@ export function MovieDetailsModal({ movie, poster, onClose }: { movie: MovieSumm
   if (savedAtOpen === null && watchlist.confirmed !== null) setSavedAtOpen(onWatchlist);
 
   const credits = details?.credits ?? null;
-  const people = credits === null ? [] : tab === 'following' ? followingPeople(credits, following.people) : tab === 'cast' ? castPeople(credits) : crewPeople(credits);
+  const people = credits === null ? [] : tab === 'cast' ? castPeople(credits, following.people) : crewPeople(credits, following.people);
   const entry = watchlist.movies.find(m => m.id === movie.id);
   const showActions = watchlist.confirmed !== null && savedAtOpen !== null
     && actionsVisible({ savedAtOpen, credits, followed: following.people })
@@ -51,7 +51,7 @@ export function MovieDetailsModal({ movie, poster, onClose }: { movie: MovieSumm
     ? [{ label: 'Added', run: () => remove(target) }, { label: entry.seen ? 'Seen ✔' : 'Seen?', run: () => setSeen(target, !entry.seen) }]
     : [{ label: 'Add +', run: () => save(facts, false) }, { label: 'Seen?', run: () => save(facts, true) }];
 
-  const size = { width: Math.min(480, window.width - 32), height: Math.min(CARD_HEIGHT, window.height - 64) };
+  const size = { width: Math.min(420, window.width - 48), height: Math.min(CARD_HEIGHT, window.height - 64) };
   return <Modal transparent visible animationType="fade" onRequestClose={onClose}>
     <View style={styles.overlay}>
       <Pressable accessibilityLabel="Close movie details" onPress={onClose} style={[StyleSheet.absoluteFill, styles.backdrop]} />

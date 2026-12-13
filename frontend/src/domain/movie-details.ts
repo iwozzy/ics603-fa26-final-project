@@ -33,28 +33,22 @@ function group(credits: readonly MovieCredit[]): CreditPerson[] {
   return [...people.values()];
 }
 
-/** Credits of followed people, in the profile's follow order; cast roles before crew roles. */
-export function followingPeople(credits: readonly MovieCredit[], followed: Followed): CreditPerson[] {
-  const people: CreditPerson[] = [];
-  for (const follow of followed) {
-    const own = credits.filter(credit => isFollowed(credit, [follow]));
-    if (!own.length) continue;
-    const [person] = group([...own.filter(c => c.creditType === 'cast'), ...own.filter(c => c.creditType === 'crew')]);
-    people.push(person);
-  }
-  return people;
+/** Followed people first; each group keeps the order it had. */
+function followedFirst(people: CreditPerson[], followed: Followed): CreditPerson[] {
+  const first = people.filter(person => isFollowed(person, followed));
+  return [...first, ...people.filter(person => !first.includes(person))];
 }
 
-/** Cast in billing order (order ascending, nulls last, otherwise stable). */
-export function castPeople(credits: readonly MovieCredit[]): CreditPerson[] {
+/** Cast in billing order (order ascending, nulls last, otherwise stable), followed people first. */
+export function castPeople(credits: readonly MovieCredit[], followed: Followed): CreditPerson[] {
   const cast = credits.filter(credit => credit.creditType === 'cast');
   const rank = (credit: MovieCredit) => credit.order ?? Number.POSITIVE_INFINITY;
-  return group([...cast].sort((a, b) => rank(a) - rank(b)));
+  return followedFirst(group([...cast].sort((a, b) => rank(a) - rank(b))), followed);
 }
 
-/** Crew in the order the server returned it. */
-export function crewPeople(credits: readonly MovieCredit[]): CreditPerson[] {
-  return group(credits.filter(credit => credit.creditType === 'crew'));
+/** Crew in the order the server returned it, followed people first. */
+export function crewPeople(credits: readonly MovieCredit[], followed: Followed): CreditPerson[] {
+  return followedFirst(group(credits.filter(credit => credit.creditType === 'crew')), followed);
 }
 
 /**
