@@ -2,7 +2,7 @@
 
 Date: 2026-12-12
 
-Status: Draft, awaiting the project owner's approval. Builder check done 2026-12-12.
+Status: Approved by the project owner on 2026-12-12.
 
 Builds on the [F011 movie details modal design](2026-12-11-F011-timeline-movie-details-modal-design.md),
 its [architecture notes](../../architecture/movie-details.md), and the
