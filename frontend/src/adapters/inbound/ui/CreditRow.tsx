@@ -8,10 +8,10 @@ const ROW_PADDING = 10;
 /** A row's height: its avatar is taller than the name and one line of roles. */
 export const CREDIT_ROW_HEIGHT = AVATAR_SIZE + 2 * ROW_PADDING;
 
-export function CreditRow({ person }: { person: CreditPerson }) {
+export function CreditRow({ person, testID, onSettled }: { person: CreditPerson; testID?: string; onSettled?: () => void }) {
   const styles = useThemedStyles(createStyles);
-  return <View testID={'credit-row-' + person.key} style={styles.row}>
-    <PersonAvatar name={person.name} imageUrl={person.profileImageUrl} size={AVATAR_SIZE} />
+  return <View testID={testID ?? 'credit-row-' + person.key} style={styles.row}>
+    <PersonAvatar name={person.name} imageUrl={person.profileImageUrl} size={AVATAR_SIZE} onSettled={onSettled} />
     <View style={styles.details}>
       <Text style={styles.name}>{person.name}</Text>
       {person.roles.length ? <Text style={styles.roles}>{person.roles.join(' · ')}</Text> : null}
