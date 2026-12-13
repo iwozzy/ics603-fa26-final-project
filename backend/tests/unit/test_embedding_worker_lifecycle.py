@@ -18,7 +18,6 @@ from lumiere.application.ports.overview_embeddings import (
 from lumiere.application.use_cases.following import FollowPerson
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
 from lumiere.application.use_cases.watchlist import SaveMovie
-from lumiere.application.wakeups import Wakeups
 from lumiere.config import Settings
 from lumiere.domain.access import UsagePolicy
 from lumiere.observability import ObservedFollowPerson, ObservedSaveMovie
@@ -71,12 +70,11 @@ async def test_startup_triggers_one_pass() -> None:
         await container.close()
 
 
-async def test_hydration_completion_requests_pass() -> None:
+async def test_filmography_completion_wakes_only_embeddings() -> None:
     container = bootstrap.build_container(runtime_settings())
     try:
         on_finished = container.filmography_hydrator._on_finished
-        assert isinstance(on_finished, Wakeups)
-        assert container.embedding_worker.request in on_finished.listeners
+        assert on_finished == container.embedding_worker.request
     finally:
         await container.close()
 
@@ -91,13 +89,21 @@ async def test_follow_commit_requests_pass() -> None:
         await container.close()
 
 
-async def test_save_movie_commit_requests_pass() -> None:
+async def test_watchlist_save_wakes_only_embeddings() -> None:
     container = bootstrap.build_container(runtime_settings())
     try:
         observed = cast(ObservedSaveMovie, container.services.save_movie)
         save = cast(SaveMovie, observed.inner)
-        assert isinstance(save._on_committed, Wakeups)
-        assert container.embedding_worker.request in save._on_committed.listeners
+        assert save._on_committed == container.embedding_worker.request
+    finally:
+        await container.close()
+
+
+async def test_container_has_no_movie_credits_worker_pool() -> None:
+    container = bootstrap.build_container(runtime_settings())
+    try:
+        assert "movie_credits_worker" not in container.pools._pools
+        assert not hasattr(container, "movie_credits_worker")
     finally:
         await container.close()
 

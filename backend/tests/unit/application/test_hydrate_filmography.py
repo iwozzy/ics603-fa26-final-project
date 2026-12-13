@@ -228,12 +228,12 @@ async def test_provider_attempt_timeout_retries_with_a_new_charge() -> None:
 
 async def test_hydrate_filmography_passes_guest_context_to_gate() -> None:
     clock = ControlledHydrationClock()
-    contexts: list[GuestContext | None] = []
+    contexts: list[GuestContext] = []
 
     class RecordingDispatch(ProviderDispatch):
         @override
         async def run[T](
-            self, context: GuestContext | None, operation: Callable[[], Awaitable[T]]
+            self, context: GuestContext, operation: Callable[[], Awaitable[T]]
         ) -> T:
             contexts.append(context)
             return await super().run(context, operation)

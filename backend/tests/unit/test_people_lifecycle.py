@@ -30,7 +30,7 @@ from tests.fakes.embeddings import idle_embedding_worker, synthetic_text_embedde
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import controlled_hydrator
-from tests.fakes.movie_credits import MemoryMovieCredits, idle_movie_credits_worker
+from tests.fakes.movie_credits import MemoryMovieCredits
 from tests.fakes.movie_details import movie_details_use_case
 from tests.fakes.movie_note import FakeTitleExtractor, synthetic_title_extractor
 from tests.fakes.movie_search import (
@@ -115,7 +115,6 @@ def container_for(
         synthetic_title_extractor(),
         synthetic_text_embedder(),
         idle_embedding_worker(),
-        idle_movie_credits_worker(),
         MovieCreditsWriter(MemoryMovieCredits()),
     ), pools
 
@@ -325,7 +324,6 @@ async def test_runtime_assigns_distinct_named_factories_and_instruments_all(
             movies.engine.sync_engine,
             container.pools.get("movie_credits_writer").engine.sync_engine,
             container.pools.get("embeddings_worker").engine.sync_engine,
-            container.pools.get("movie_credits_worker").engine.sync_engine,
         ]
         observed_follow = container.services.follow_person
         assert isinstance(observed_follow, ObservedFollowPerson)

@@ -63,10 +63,10 @@ class ProviderDispatch:
 
     async def run[T](
         self,
-        context: GuestContext | None,
+        context: GuestContext,
         operation: Callable[[], Awaitable[T]],
     ) -> T:
-        """Start ``operation`` in line; ``None`` is uncharged background work."""
+        """Start ``operation`` in line, charged to ``context``."""
         async with self._line:
             await self._wait_for_availability()
             now = self._clock.now()
@@ -78,8 +78,7 @@ class ProviderDispatch:
             ):
                 # A ready waiter can resume before the shutdown task cancels it.
                 raise ProviderGateClosed
-            if context is not None:
-                await self._admission.admit_and_charge(context, now)
+            await self._admission.admit_and_charge(context, now)
             self._starts.append(self._clock.monotonic())
             self._in_flight += 1
             if self._in_flight == self._max_in_flight:

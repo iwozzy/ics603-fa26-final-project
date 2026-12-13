@@ -57,7 +57,6 @@ from lumiere.adapters.outbound.persistence.watchlist_unit_of_work import (
     PostgresWatchlistUnitOfWork,
 )
 from lumiere.application.filmography_hydrator import FilmographyHydrator
-from lumiere.application.movie_credits_worker import MovieCreditsWorker
 from lumiere.application.movie_credits_writer import MovieCreditsWriter
 from lumiere.application.movies_writer import MoviesWriter
 from lumiere.application.overview_embedding_worker import OverviewEmbeddingWorker
@@ -78,7 +77,6 @@ from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
 from lumiere.application.use_cases.watchlist import RemoveMovie, SaveMovie, SetMovieSeen
-from lumiere.application.wakeups import Wakeups
 from lumiere.config import Settings
 from lumiere.observability import (
     ObservedFilmographyCatalog,
@@ -87,8 +85,6 @@ from lumiere.observability import (
     configure_observability,
     instrument_database,
     observe_embedding_pass,
-    observe_movie_credits_batch,
-    observe_movie_credits_pass,
     observe_movie_credits_write,
     observe_movies_write,
     observe_people_write,
@@ -125,7 +121,6 @@ class AppContainer:
     title_extractor: PydanticAIMovieTitleExtractor
     text_embedder: PydanticAITextEmbedder
     embedding_worker: OverviewEmbeddingWorker
-    movie_credits_worker: MovieCreditsWorker
     movie_credits_writer: MovieCreditsWriter
     _closing: asyncio.Task[None] | None = field(default=None, init=False, repr=False)
 
@@ -137,8 +132,6 @@ class AppContainer:
         self.filmography_hydrator.start()
         self.embedding_worker.start()
         self.embedding_worker.request()
-        self.movie_credits_worker.start()
-        self.movie_credits_worker.request()
 
     async def close(self) -> None:
         if self._closing is None:
@@ -163,7 +156,6 @@ class AppContainer:
             self.movies_writer.close(),
             self.movie_credits_writer.close(),
             self.embedding_worker.close(),
-            self.movie_credits_worker.close(),
             return_exceptions=True,
         )
         errors.extend(result for result in results if isinstance(result, BaseException))
@@ -199,16 +191,12 @@ def build_container(settings: Settings) -> AppContainer:
     embeddings_pool = pools.register(
         "embeddings_worker", database_url, pool_size=1, max_overflow=0
     )
-    movie_credits_pool = pools.register(
-        "movie_credits_worker", database_url, pool_size=1, max_overflow=0
-    )
     instrument_database(application.engine.sync_engine)
     instrument_database(people_pool.engine.sync_engine)
     instrument_database(hydration_pool.engine.sync_engine)
     instrument_database(movies_pool.engine.sync_engine)
     instrument_database(movie_credits_writer_pool.engine.sync_engine)
     instrument_database(embeddings_pool.engine.sync_engine)
-    instrument_database(movie_credits_pool.engine.sync_engine)
     client = httpx.AsyncClient(
         base_url=settings.tmdb_base_url,
         headers={
@@ -284,19 +272,10 @@ def build_container(settings: Settings) -> AppContainer:
         text_embedder,
         observe=observe_embedding_pass,
     )
-    movie_credits_worker = MovieCreditsWorker(
-        partial(PostgresMovieCreditsUnitOfWork, movie_credits_pool.sessions),
-        TMDBMovieCreditsCatalog(client, clock, on_throttle=dispatch.observe_throttle),
-        dispatch,
-        clock,
-        observe=observe_movie_credits_pass,
-        observe_batch=observe_movie_credits_batch,
-    )
-    # Movie search writes deliberately wake neither worker.
     hydrator = FilmographyHydrator(
         hydrate,
         report=record_hydration,
-        on_finished=Wakeups(embedding_worker.request, movie_credits_worker.request),
+        on_finished=embedding_worker.request,
     )
     search = SearchPeople(
         TMDBPeopleCatalog(
@@ -343,9 +322,7 @@ def build_container(settings: Settings) -> AppContainer:
         ),
         save_movie=SaveMovie(
             watchlist_uows,
-            on_committed=Wakeups(
-                embedding_worker.request, movie_credits_worker.request
-            ),
+            on_committed=embedding_worker.request,
         ),
         remove_movie=RemoveMovie(watchlist_uows),
         set_movie_seen=SetMovieSeen(watchlist_uows),
@@ -371,6 +348,5 @@ def build_container(settings: Settings) -> AppContainer:
         title_extractor,
         text_embedder,
         embedding_worker,
-        movie_credits_worker,
         movie_credits_writer,
     )

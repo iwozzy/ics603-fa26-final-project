@@ -30,10 +30,6 @@ from lumiere.application.ports.following import (
     ListFollowingPort,
     UnfollowPersonPort,
 )
-from lumiere.application.ports.movie_credits import (
-    MovieCreditsBatchObservation,
-    MovieCreditsPassObservation,
-)
 from lumiere.application.ports.overview_embeddings import EmbeddingPassObservation
 from lumiere.application.ports.people import PeopleWriteEvent
 from lumiere.application.ports.persistence import WriteEvent, WriteObservation
@@ -94,19 +90,6 @@ _ALLOWED = {
     "outcome",
     "pending",
     "embedded",
-    "batches",
-    "hydrated",
-    "permanent_failures",
-    "temporary_failures",
-    "struck_out",
-    "people",
-    "credits",
-    "write_failures",
-    "write_failure",
-    "movies",
-    "select_ms",
-    "fetch_ms",
-    "write_ms",
 }
 _CATEGORIES = {
     "invalid_query",
@@ -722,74 +705,6 @@ def observe_embedding_pass(observation: EmbeddingPassObservation) -> Iterator[No
                 embedded=observation.embedded,
                 duration_ms=observation.duration_ms,
             )
-
-
-_MOVIE_CREDITS_PASS_OUTCOMES = {"succeeded", "empty", "stopped", "failed", "cancelled"}
-_MOVIE_CREDITS_WRITE_FAILURES = {"timeout", "storage", "internal"}
-_MOVIE_CREDITS_BATCH_OUTCOMES = {"empty", "written", "unwritten", "failed", "cancelled"}
-
-
-def _write_failure_category(category: str | None) -> str | None:
-    if category is None:
-        return None
-    return category if category in _MOVIE_CREDITS_WRITE_FAILURES else "internal"
-
-
-@contextmanager
-def observe_movie_credits_batch(
-    observation: MovieCreditsBatchObservation,
-) -> Iterator[None]:
-    with safe_span("movie_credits.batch") as attributes:
-        try:
-            yield
-        finally:
-            attributes.update(
-                outcome=observation.outcome
-                if observation.outcome in _MOVIE_CREDITS_BATCH_OUTCOMES
-                else "internal",
-                movies=observation.movies,
-                hydrated=observation.hydrated,
-                permanent_failures=observation.permanent_failures,
-                temporary_failures=observation.temporary_failures,
-                struck_out=observation.struck_out,
-                people=observation.people,
-                credits=observation.credits,
-                write_failures=observation.write_failures,
-                select_ms=observation.select_ms,
-                fetch_ms=observation.fetch_ms,
-                write_ms=observation.write_ms,
-                duration_ms=observation.duration_ms,
-            )
-            failure = _write_failure_category(observation.write_failure)
-            if failure is not None:
-                attributes["write_failure"] = failure
-
-
-@contextmanager
-def observe_movie_credits_pass(
-    observation: MovieCreditsPassObservation,
-) -> Iterator[None]:
-    with safe_span("movie_credits.pass") as attributes:
-        try:
-            yield
-        finally:
-            attributes.update(
-                outcome=observation.outcome
-                if observation.outcome in _MOVIE_CREDITS_PASS_OUTCOMES
-                else "internal",
-                batches=observation.batches,
-                hydrated=observation.hydrated,
-                permanent_failures=observation.permanent_failures,
-                temporary_failures=observation.temporary_failures,
-                struck_out=observation.struck_out,
-                people=observation.people,
-                credits=observation.credits,
-                duration_ms=observation.duration_ms,
-                write_failures=observation.write_failures,
-            )
-            failure = _write_failure_category(observation.write_failure)
-            if failure is not None:
-                attributes["write_failure"] = failure
 
 
 def record_hydration(event: HydrationEvent) -> None:

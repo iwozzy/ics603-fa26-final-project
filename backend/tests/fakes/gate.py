@@ -20,13 +20,12 @@ class AdmittingGate:
         return self.cooling
 
     async def run[T](
-        self, context: GuestContext | None, operation: Callable[[], Awaitable[T]]
+        self, context: GuestContext, operation: Callable[[], Awaitable[T]]
     ) -> T:
         self.runs += 1
         if self.error is not None:
             raise self.error
-        if context is not None:
-            await self.admission.admit_and_charge(context, self.clock.now())
+        await self.admission.admit_and_charge(context, self.clock.now())
         return await operation()
 
 
@@ -34,14 +33,14 @@ class RecordingGate:
     """A gate with no waiting that records the guest context of every run."""
 
     def __init__(self) -> None:
-        self.contexts: list[GuestContext | None] = []
+        self.contexts: list[GuestContext] = []
         self.cooling = False
 
     def cooling_down(self) -> bool:
         return self.cooling
 
     async def run[T](
-        self, context: GuestContext | None, operation: Callable[[], Awaitable[T]]
+        self, context: GuestContext, operation: Callable[[], Awaitable[T]]
     ) -> T:
         self.contexts.append(context)
         return await operation()
