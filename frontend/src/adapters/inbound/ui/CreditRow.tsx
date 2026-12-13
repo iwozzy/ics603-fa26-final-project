@@ -10,7 +10,7 @@ export const CREDIT_ROW_HEIGHT = AVATAR_SIZE + 2 * ROW_PADDING;
 
 export function CreditRow({ person }: { person: CreditPerson }) {
   const styles = useThemedStyles(createStyles);
-  return <View testID={'credit-row-' + person.id} style={styles.row}>
+  return <View testID={'credit-row-' + person.key} style={styles.row}>
     <PersonAvatar name={person.name} imageUrl={person.profileImageUrl} size={AVATAR_SIZE} />
     <View style={styles.details}>
       <Text style={styles.name}>{person.name}</Text>

@@ -47,7 +47,7 @@ it('opens on FOLLOWING showing followed people in profile order with joined role
   expect(screen.getByRole('tab', { name: 'FOLLOWING' })).toBeSelected();
   expect(dialog().props['aria-label']).toBe('Bullet Train');
   await resolve();
-  expect(rowNames()).toEqual(['credit-row-3', 'credit-row-1']);
+  expect(rowNames()).toEqual(['credit-row-tmdb:1003', 'credit-row-tmdb:1001']);
   expect(panel().getByText('Person 3')).toBeTruthy();
   expect(panel().getByText('Writer · Director')).toBeTruthy();
   expect(panel().getByText('Ladybug')).toBeTruthy();
@@ -59,10 +59,10 @@ it('switches to CAST and CREW', async () => {
   await resolve();
   await fireEvent.press(screen.getByRole('tab', { name: 'CAST' }));
   expect(screen.getByRole('tab', { name: 'CAST' })).toBeSelected();
-  expect(rowNames()).toEqual(['credit-row-1', 'credit-row-2', 'credit-row-3']);
+  expect(rowNames()).toEqual(['credit-row-tmdb:1001', 'credit-row-tmdb:1002', 'credit-row-tmdb:1003']);
   expect(panel().getByText('Prince')).toBeTruthy();
   await fireEvent.press(screen.getByRole('tab', { name: 'CREW' }));
-  expect(rowNames()).toEqual(['credit-row-3']);
+  expect(rowNames()).toEqual(['credit-row-tmdb:1003']);
   expect(panel().getByText('Writer · Director')).toBeTruthy();
 });
 

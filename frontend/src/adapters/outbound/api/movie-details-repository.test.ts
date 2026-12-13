@@ -5,8 +5,8 @@ import { HttpMovieDetailsRepository } from './movie-details-repository';
 const payload = {
   id: 550, title: 'Bullet Train', overview: 'Assassins.', poster_image_url: 'https://image.tmdb.org/t/p/w500/x.jpg', release_date: '2022-08-03',
   credits: [
-    { id: 17, name: 'Brad Pitt', profile_image_url: 'https://image.tmdb.org/t/p/w180_and_h180_face/p.jpg', credit_type: 'cast', credit_character: 'Ladybug', credit_order: 0, credit_department: 'Acting', credit_job: null },
-    { id: 18, name: 'David Leitch', profile_image_url: null, credit_type: 'crew', credit_character: null, credit_order: null, credit_department: 'Directing', credit_job: 'Director' },
+    { id: 17, provider: 'tmdb', provider_id: 287, name: 'Brad Pitt', profile_image_url: 'https://image.tmdb.org/t/p/w180_and_h180_face/p.jpg', credit_type: 'cast', credit_character: 'Ladybug', credit_order: 0, credit_department: 'Acting', credit_job: null },
+    { id: 18, provider: 'tmdb', provider_id: 9999, name: 'David Leitch', profile_image_url: null, credit_type: 'crew', credit_character: null, credit_order: null, credit_department: 'Directing', credit_job: 'Director' },
   ],
 };
 const signal = () => new AbortController().signal;
@@ -18,14 +18,22 @@ it('requests include=credits without no-store and maps every credit field', asyn
   expect(details).toEqual({
     id: 550, title: 'Bullet Train', overview: 'Assassins.', posterImageUrl: 'https://image.tmdb.org/t/p/w500/x.jpg', releaseDate: '2022-08-03',
     credits: [
-      { id: 17, name: 'Brad Pitt', profileImageUrl: 'https://image.tmdb.org/t/p/w180_and_h180_face/p.jpg', creditType: 'cast', character: 'Ladybug', order: 0, department: 'Acting', job: null },
-      { id: 18, name: 'David Leitch', profileImageUrl: null, creditType: 'crew', character: null, order: null, department: 'Directing', job: 'Director' },
+      { id: 17, provider: 'tmdb', providerId: 287, name: 'Brad Pitt', profileImageUrl: 'https://image.tmdb.org/t/p/w180_and_h180_face/p.jpg', creditType: 'cast', character: 'Ladybug', order: 0, department: 'Acting', job: null },
+      { id: 18, provider: 'tmdb', providerId: 9999, name: 'David Leitch', profileImageUrl: null, creditType: 'crew', character: null, order: null, department: 'Directing', job: 'Director' },
     ],
   });
   const [url, init] = fetcher.mock.calls[0];
   expect(url).toBe('/api/v1/movies/550?include=credits');
   expect(init).toMatchObject({ method: 'GET', credentials: 'same-origin' });
   expect(init).not.toHaveProperty('cache');
+});
+
+it('maps a credit with a null id to one without an id, keeping its provider id', async () => {
+  const body = { ...payload, credits: [{ ...payload.credits[0], id: null }] };
+  const fetcher = jest.fn(async () => response(body));
+  const details = await new HttpMovieDetailsRepository(fetcher, new FakeSessions()).get(550, signal());
+  expect(details.credits[0]).not.toHaveProperty('id');
+  expect(details.credits[0]).toMatchObject({ provider: 'tmdb', providerId: 287 });
 });
 
 it.each([

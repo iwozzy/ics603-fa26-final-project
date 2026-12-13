@@ -62,7 +62,7 @@ export function MovieDetailsModal({ movie, poster, onClose }: { movie: MovieSumm
         </View>
         <ScrollView testID="movie-details-panel" nativeID={'movie-details-panel-' + tab} role="tabpanel" aria-labelledby={'movie-details-tab-' + tab}
           style={styles.list} contentContainerStyle={styles.listContent}>
-          {people.map(person => <CreditRow key={person.id} person={person} />)}
+          {people.map(person => <CreditRow key={person.key} person={person} />)}
         </ScrollView>
         {showActions && <View style={styles.actions}>
           {/* Keyed by slot, not label: a press relabels its button, and a remount would drop keyboard focus. */}

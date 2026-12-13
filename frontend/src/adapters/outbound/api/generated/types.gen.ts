@@ -112,7 +112,7 @@ export type MovieCreditResponse = {
     /**
      * Id
      */
-    id: number;
+    id: number | null;
     /**
      * Name
      */
@@ -121,6 +121,11 @@ export type MovieCreditResponse = {
      * Profile Image Url
      */
     profile_image_url: string | null;
+    provider: CatalogProvider;
+    /**
+     * Provider Id
+     */
+    provider_id: number;
 };
 
 /**

@@ -52,9 +52,11 @@ export const zMovieCreditResponse = z.object({
     credit_job: z.string().nullable(),
     credit_order: z.int().nullable(),
     credit_type: z.enum(['cast', 'crew']),
-    id: z.int().gt(0).lte(9007199254740991),
+    id: z.int().gt(0).lte(9007199254740991).nullable(),
     name: z.string(),
-    profile_image_url: z.string().nullable()
+    profile_image_url: z.string().nullable(),
+    provider: zCatalogProvider,
+    provider_id: z.int().gt(0).lte(9007199254740991)
 });
 
 /**

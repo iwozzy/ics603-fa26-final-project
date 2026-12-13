@@ -1,10 +1,11 @@
 import type { MovieDetailsRepository } from '../../application/ports/movie-details-repository';
 import type { MovieCredit, MovieDetails } from '../../domain/movie-details';
 
+/** A credit's provider id is 1000 + its id, matching `person(1000 + id)` in the following fakes. */
 export const castCredit = (id: number, character: string | null, order: number | null = null): MovieCredit =>
-  ({ id, name: 'Person ' + id, profileImageUrl: null, creditType: 'cast', character, order, department: 'Acting', job: null });
+  ({ id, provider: 'tmdb', providerId: 1000 + id, name: 'Person ' + id, profileImageUrl: null, creditType: 'cast', character, order, department: 'Acting', job: null });
 export const crewCredit = (id: number, job: string | null): MovieCredit =>
-  ({ id, name: 'Person ' + id, profileImageUrl: null, creditType: 'crew', character: null, order: null, department: 'Crew', job });
+  ({ id, provider: 'tmdb', providerId: 1000 + id, name: 'Person ' + id, profileImageUrl: null, creditType: 'crew', character: null, order: null, department: 'Crew', job });
 export const movieDetails = (id: number, credits: readonly MovieCredit[] = []): MovieDetails =>
   ({ id, title: 'Movie ' + id, overview: null, posterImageUrl: null, releaseDate: '2022-08-03', credits });
 
