@@ -47,6 +47,9 @@ Wrap up a list of small UI tweaks before moving on: higher guest limits, clearer
 - Placeholders sit where the first row would be, left-aligned with the list content, at the size and color of the existing "Example searches" hint.
 - On the Movies tab, the × also removes a chip, not just the text.
 - `.superpowers/` (visual companion mockups) is added to `.gitignore`.
+- Once the Timeline placeholder has shown, it stays through tab-return reloads instead of flickering. A failed first load stays blank.
+- The e2e cap tests are kept, at 50 and 100, filling the lists through the API.
+- **Owner decision:** a pasted note keeps its line breaks. The chip sends the clipboard text as written, while the single-line field would flatten it.
 
 ## Left to the builder
 
