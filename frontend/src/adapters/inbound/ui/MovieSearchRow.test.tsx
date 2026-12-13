@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { Text } from 'react-native';
 import { movieResult } from '../../../test-utils/fakes/movie-search';
 import { MovieSearchRow } from './MovieSearchRow';
 
@@ -21,4 +22,23 @@ test('broken decorative poster uses reserved neutral placeholder', async () => {
   await fireEvent(poster, 'error');
   expect(screen.getByTestId('movie-search-poster-placeholder', { includeHiddenElements: true })).toBeTruthy();
   expect(screen.getByText('Title')).toBeTruthy();
+});
+
+test('action group overlays the details', async () => {
+  const movie = movieResult('Title').movies[0];
+  const group = <Text testID="group">Add +</Text>;
+  const view = await render(<MovieSearchRow movie={movie} actionGroup={group} />);
+  const backdrop = screen.getByTestId('action-backdrop');
+  expect(backdrop).toHaveStyle({ position: 'absolute', right: 0, opacity: 0, pointerEvents: 'none' });
+  // The group sits in the absolutely positioned backdrop, out of the row's flex flow.
+  const ancestors = [];
+  for (let node = screen.getByTestId('group').parent; node; node = node.parent) ancestors.push(node);
+  expect(ancestors).toContain(backdrop);
+  await view.rerender(<MovieSearchRow movie={movie} actionGroup={group} actionsRevealed />);
+  expect(screen.getByTestId('action-backdrop')).toHaveStyle({ opacity: 1, pointerEvents: 'box-none' });
+});
+
+test('a row without actions has no backdrop', async () => {
+  await render(<MovieSearchRow movie={movieResult('Title').movies[0]} />);
+  expect(screen.queryByTestId('action-backdrop')).toBeNull();
 });

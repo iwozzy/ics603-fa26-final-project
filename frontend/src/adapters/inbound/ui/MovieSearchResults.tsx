@@ -17,5 +17,5 @@ export function MovieSearchResults({ movies, resultSetKey, active = true, testId
   };
   return <RevealActionList active={active} items={movies} resultSetKey={resultSetKey} actionsFor={actionsFor}
     rowIdFor={(_movie, position) => resultSetKey + ':' + position} testIdFor={(_movie, position) => testIdPrefix + position}
-    renderContent={(movie, group) => <MovieSearchRow movie={movie} actionGroup={group} />} />;
+    renderContent={(movie, group, revealed) => <MovieSearchRow movie={movie} actionGroup={group} actionsRevealed={revealed} />} />;
 }

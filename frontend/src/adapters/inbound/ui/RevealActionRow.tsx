@@ -12,8 +12,8 @@ interface Props {
   actions: readonly RevealAction[];
   touchSelected: boolean;
   onTouchSelect(rowId: string): void;
-  /** Renders the row content around the revealed action group. */
-  children(actionGroup: ReactNode): ReactNode;
+  /** Renders the row content around the action group; revealed says whether its actions show. */
+  children(actionGroup: ReactNode, revealed: boolean): ReactNode;
 }
 /** A row whose actions reveal together on hover, keyboard focus, or a first touch. */
 export function RevealActionRow({ active = true, rowId, actions, touchSelected, onTouchSelect, children }: Props) {
@@ -64,7 +64,7 @@ export function RevealActionRow({ active = true, rowId, actions, touchSelected, 
         action.onActivate();
       }} style={[styles.action, revealStyle, outlined]}><Text style={styles.actionText}>{action.label}</Text></Pressable>;
   })}</View>;
-  const content = children(group);
+  const content = children(group, revealed);
   if (Platform.OS !== 'web') return <Pressable onPress={() => onTouchSelect(rowId)}>{content}</Pressable>;
   const down = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!active) return;

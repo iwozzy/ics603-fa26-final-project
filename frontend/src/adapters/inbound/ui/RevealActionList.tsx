@@ -11,7 +11,7 @@ interface Props<T> {
   rowIdFor(item: T, position: number): string;
   testIdFor(item: T, position: number): string;
   actionsFor(item: T): readonly RevealAction[];
-  renderContent(item: T, actionGroup: ReactNode): ReactNode;
+  renderContent(item: T, actionGroup: ReactNode, revealed: boolean): ReactNode;
   /** Whether activating this action removes its item's row, so keyboard focus must be restored. */
   restoreFocusAfter?(item: T, action: RevealAction): boolean;
 }
@@ -76,7 +76,7 @@ export function RevealActionList<T>({ active = true, selectionMode = 'results', 
     return <View key={rowId} testID={testIdFor(item, position)}>
       <RevealActionRow active={active} rowId={rowId} actions={actions} touchSelected={selected === rowId}
         onTouchSelect={id => setSelection({ items, key: resultSetKey, rowId: id })}>
-        {group => renderContent(item, group)}
+        {(group, revealed) => renderContent(item, group, revealed)}
       </RevealActionRow>
     </View>;
   })}</View>;

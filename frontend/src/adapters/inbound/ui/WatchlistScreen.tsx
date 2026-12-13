@@ -29,7 +29,7 @@ export default function WatchlistScreen() {
       items={items}
       resultSetKey={state.confirmed ? 'watchlist-' + tab : 'unknown'}
       rowIdFor={movie => watchlistRowKey(movie)} testIdFor={movie => 'watchlist-movie-' + watchlistRowKey(movie)} actionsFor={actionsFor}
-      renderContent={(movie, group) => <MovieSearchRow movie={movie} actionGroup={group} />}
+      renderContent={(movie, group, revealed) => <MovieSearchRow movie={movie} actionGroup={group} actionsRevealed={revealed} />}
       // Remove and either seen toggle take the row off this tab, so focus moves to the list.
       restoreFocusAfter={() => true} />
     {state.confirmed !== null && items.length === 0 ? <EmptyListHint text={HINTS[tab]} /> : null}

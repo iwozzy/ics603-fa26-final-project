@@ -227,6 +227,14 @@ test('removing the last movie shows the hint', async () => {
   await h.unmount(); h.store.stop();
 });
 
+test('the action backdrop of a row shows only while its actions are revealed', async () => {
+  const h = await loaded(watchlist(1));
+  expect(row(1).getByTestId('action-backdrop')).toHaveStyle({ opacity: 0, pointerEvents: 'none' });
+  await fireEvent(screen.getByText('Movie 1'), 'pointerEnter', pointer('mouse'));
+  expect(row(1).getByTestId('action-backdrop')).toHaveStyle({ opacity: 1 });
+  await h.unmount(); h.store.stop();
+});
+
 test('first touch only reveals; second touch on Remove activates once', async () => {
   const h = await loaded(watchlist(1, 2));
   const button = row(1).getByRole('button', { name: 'Remove' });
