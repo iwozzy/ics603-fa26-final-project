@@ -1,21 +1,11 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, StyleSheet, View } from 'react-native';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { useReduceMotion } from './useReduceMotion';
 
 const SIZE = 56;
 const PULSE_MS = 900;
 const COLOR_MS = 1400;
 const SLOW_COLOR_MS = 4000;
-
-function useReduceMotion(): boolean {
-  const [reduce, setReduce] = useState(false);
-  useEffect(() => {
-    let active = true;
-    AccessibilityInfo.isReduceMotionEnabled().then(value => { if (active) setReduce(value); }, () => {});
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce);
-    return () => { active = false; subscription.remove(); };
-  }, []);
-  return reduce;
-}
 
 /**
  * A centred circle that pulses and moves through `colors` while people load.

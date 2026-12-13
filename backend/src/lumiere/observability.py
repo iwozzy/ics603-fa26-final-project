@@ -1,4 +1,8 @@
-"""Explicit boundary spans. No request URLs, content, SQL parameters, or exceptions."""
+"""Explicit boundary spans. No request URLs, content, SQL parameters, or exceptions.
+
+One exception for content: the suggestion agent exports its prompt and output,
+which hold only catalog names and titles from our own database.
+"""
 
 import os
 from collections.abc import Iterator
@@ -22,6 +26,7 @@ from lumiere.adapters.inbound.http.deps import HttpServices
 from lumiere.adapters.inbound.http.errors import (
     MOVIE_DETAILS_PREFIX,
     MOVIE_SEARCH_PATH,
+    MOVIE_SUGGESTIONS_PATH,
     TIMELINE_FAILURE_CATEGORIES,
 )
 from lumiere.application.ports.filmography import FilmographyCatalog, HydrationEvent
@@ -39,6 +44,7 @@ from lumiere.application.ports.search import (
     MoviesSearch,
     PeopleSearch,
 )
+from lumiere.application.ports.suggestion import SuggestMoviesPort
 from lumiere.application.ports.timeline import ListTimelinePort
 from lumiere.application.ports.watchlist import (
     RemoveMoviePort,
@@ -60,6 +66,7 @@ from lumiere.domain.following import FollowingSnapshot, PersonIdentity
 from lumiere.domain.movie_note import SearchMovieExtractResult
 from lumiere.domain.movie_photo import MoviePhoto
 from lumiere.domain.movie_search import SearchMoviesResult
+from lumiere.domain.movie_suggestions import SuggestMoviesResult
 from lumiere.domain.people import SearchPeopleResult
 from lumiere.domain.profile import ProfileSnapshot
 from lumiere.domain.timeline import TimelinePage, TimelineRequest
@@ -68,7 +75,10 @@ from lumiere.domain.watchlist import WatchlistSnapshot, WatchlistTarget
 _enabled = False
 _ALLOWED = {
     "selected_count",
+    "movie_count",
     "extracted_count",
+    "dropped_count",
+    "missed_count",
     "invalid_count",
     "failure_category",
     "quota_outcome",
@@ -184,6 +194,22 @@ def configure_observability(enabled: bool) -> None:
         except Exception:  # noqa: BLE001 — diagnostics cannot block the application
             Agent.instrument_all(False)
             Embedder.instrument_all(False)
+
+
+def observe_suggestion_agent(agent: Agent[None, list[str]]) -> None:
+    """Export the suggestion agent's prompt and output when telemetry is on.
+
+    The prompt is the guest's followed names and saved/seen titles, and the
+    output is movie titles: catalog data from our own database, never text the
+    guest typed. Note and photo agents keep the content-free default.
+    """
+    if not _enabled:
+        return
+    # Like the embedder settings, this uses the global tracer provider that
+    # Logfire installs; the agent setting overrides ``Agent.instrument_all``.
+    agent.instrument = InstrumentationSettings(
+        include_content=True, include_binary_content=False
+    )
 
 
 @contextmanager
@@ -302,6 +328,35 @@ class ObservedMovieExtractSearch:
                 raise
 
 
+class ObservedSuggestMovies:
+    """Boundary span for suggestions: counts only. The agent span has the content."""
+
+    def __init__(self, inner: SuggestMoviesPort) -> None:
+        self.inner = inner
+
+    async def execute(self, context: GuestContext) -> SuggestMoviesResult:
+        with safe_span("movies.suggest") as attributes:
+            try:
+                result = await self.inner.execute(context)
+                attributes.update(
+                    movie_count=len(result.movies),
+                    extracted_count=result.suggested_count,
+                    dropped_count=result.dropped_count,
+                    missed_count=result.missed_count,
+                    quota_outcome="admitted",
+                )
+                return result
+            except SearchFailed as error:
+                category = (
+                    error.category if error.category in _CATEGORIES else "internal"
+                )
+                attributes.update(
+                    failure_category=category,
+                    quota_outcome="rejected" if category == "quota" else "failed",
+                )
+                raise
+
+
 def observe_services(services: HttpServices) -> HttpServices:
     return replace(
         services,
@@ -316,6 +371,7 @@ def observe_services(services: HttpServices) -> HttpServices:
         remove_movie=ObservedRemoveMovie(services.remove_movie),
         set_movie_seen=ObservedSetMovieSeen(services.set_movie_seen),
         get_profile=ObservedGetProfile(services.get_profile),
+        suggest_movies=ObservedSuggestMovies(services.suggest_movies),
     )
 
 
@@ -372,9 +428,11 @@ class HttpTelemetry:
         if (
             scope["method"] == "GET"
             and scope["path"].startswith(MOVIE_DETAILS_PREFIX)
-            and scope["path"] != MOVIE_SEARCH_PATH
+            and scope["path"] not in {MOVIE_SEARCH_PATH, MOVIE_SUGGESTIONS_PATH}
         ):
             name = "http.movies.details"
+        if scope["path"] == MOVIE_SUGGESTIONS_PATH and scope["method"] == "POST":
+            name = "http.movies.suggest"
         if scope["path"] == "/api/v1/following":
             name = {
                 "GET": "http.following.list",

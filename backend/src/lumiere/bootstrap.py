@@ -12,6 +12,10 @@ from lumiere.adapters.outbound.clients.embeddings import (
     PydanticAITextEmbedder,
     build_text_embedder,
 )
+from lumiere.adapters.outbound.clients.llm_suggestions import (
+    PydanticAIMovieSuggester,
+    build_suggestion_agent,
+)
 from lumiere.adapters.outbound.clients.llm_titles import (
     PydanticAIMovieTitleExtractor,
     build_movie_title_extractor,
@@ -63,6 +67,7 @@ from lumiere.application.overview_embedding_worker import OverviewEmbeddingWorke
 from lumiere.application.people_writer import PeopleWriter
 from lumiere.application.provider_dispatch import ProviderDispatch
 from lumiere.application.query_embeddings import CachedQueryEmbedder
+from lumiere.application.title_validation import TitleValidator
 from lumiere.application.use_cases.following import (
     FollowPerson,
     ListFollowing,
@@ -75,6 +80,7 @@ from lumiere.application.use_cases.profile import GetProfile
 from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
+from lumiere.application.use_cases.suggest_movies import SuggestMovies
 from lumiere.application.use_cases.usage_admission import UsageAdmissionService
 from lumiere.application.use_cases.watchlist import RemoveMovie, SaveMovie, SetMovieSeen
 from lumiere.config import Settings
@@ -90,6 +96,7 @@ from lumiere.observability import (
     observe_people_write,
     observe_query_embedding,
     observe_services,
+    observe_suggestion_agent,
     record_catalog_counts,
     record_hydration,
     record_movie_credits_write,
@@ -299,6 +306,12 @@ def build_container(settings: Settings) -> AppContainer:
         settings.ai_gateway_base_url,
         settings.ai_gateway_api_key.get_secret_value(),
     )
+    # Shares the extractor's gateway client, which the extractor closes.
+    suggestion_agent = build_suggestion_agent(
+        settings.ai_llm_suggestion_model, title_extractor.client
+    )
+    observe_suggestion_agent(suggestion_agent)
+    movie_suggester = PydanticAIMovieSuggester(suggestion_agent)
     services = HttpServices(
         search,
         GuestIdentityService(uows, policy),
@@ -335,6 +348,14 @@ def build_container(settings: Settings) -> AppContainer:
             dispatch,
             movie_credits_writer,
             clock,
+        ),
+        suggest_movies=SuggestMovies(
+            profile_uows,
+            movie_suggester,
+            admission,
+            clock,
+            TitleValidator(movie_catalog, dispatch),
+            movies_writer,
         ),
     )
     return AppContainer(

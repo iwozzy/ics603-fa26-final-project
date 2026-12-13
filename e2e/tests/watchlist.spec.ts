@@ -5,6 +5,7 @@ import { profileJson } from '../support/profile.ts';
 
 const rows = (page: Page) => page.getByTestId(/^watchlist-movie-/).filter({ visible: true });
 const watchRow = (page: Page, id: number) => page.getByTestId('watchlist-movie-tmdb:' + id);
+const tab = (page: Page, name: 'Saved' | 'Seen' | 'Suggested') => page.getByRole('tab', { name, exact: true });
 interface Candidate { provider_id: number; title: string; release_date: string | null; overview: string | null }
 
 /** Opens Movies search and returns the server's candidates in row order. */
@@ -66,6 +67,24 @@ test('routed profile: undated movies appear first and same-date movies by title'
   await expect(watchRow(page, 4).getByTestId('movie-search-metadata')).toHaveText('2020 · Overview 4');
 });
 
+for (const [width, fontSize] of [[320, '24px'], [360, '28px'], [375, '28px']] as const) {
+  test(`at ${width}px the Watchlist tabs use Search's large style and fit`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await page.route('**/api/v1/profile', route => route.fulfill({ json: profileJson() }));
+    const style = (name: string) => page.getByRole('tab', { name, exact: true }).locator('div[dir]').first()
+      .evaluate(node => { const css = getComputedStyle(node); return { fontSize: css.fontSize, textTransform: css.textTransform, letterSpacing: css.letterSpacing }; });
+    await page.goto('/');
+    const search = await style('Movies');
+    await page.goto('/watchlist');
+    for (const name of ['Saved', 'Seen', 'Suggested'] as const) {
+      expect(await style(name)).toEqual({ ...search, fontSize });
+      const box = await tab(page, name).boundingBox();
+      expect(box!.x).toBeGreaterThanOrEqual(0); expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+    }
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  });
+}
+
 test('remove by mouse disappears immediately, is durable across reload, and Search offers Add + again', async ({ page }) => {
   const [first, second] = await seed(page, [0, 1]);
   const held = gate(), entered = gate();
@@ -95,32 +114,53 @@ test('remove by mouse disappears immediately, is durable across reload, and Sear
   await expect(searchRow(page, 1).getByRole('status')).toHaveText('Added');
 });
 
-test('seen toggle by keyboard flips both ways, keeps focus on the toggle, and persists', async ({ page }) => {
+test('seen toggle by keyboard moves the row between Saved and Seen with focus on the list, and persists', async ({ page }) => {
   const [movie] = await seed(page, [0]);
   const row = watchRow(page, movie.provider_id);
   const patches: unknown[] = [];
   page.on('request', r => { if (r.url().endsWith('/api/v1/watchlist') && r.method() === 'PATCH') patches.push(r.postDataJSON()); });
+  await expect(tab(page, 'Saved')).toHaveAttribute('aria-selected', 'true');
   await page.mouse.move(0, 0);
   const unseen = row.getByRole('button', { name: 'Seen?' });
   await unseen.focus(); await expect(unseen).toHaveCSS('opacity', '1');
   let completed = watchlistResponse(page, 'PATCH');
   await page.keyboard.press('Enter');
-  const seen = row.getByRole('button', { name: 'Seen ✔' });
-  await expect(seen).toBeFocused();
+  await expect(rows(page)).toHaveCount(0);
+  expect(await focusOnListFallback(page)).toBe(true);
   let response = await completed; expect(response.status()).toBe(204); expect(await response.body()).toHaveLength(0);
+  await tab(page, 'Seen').click();
   await expect(rows(page)).toHaveCount(1);
-  await page.reload(); await expect(row.getByRole('button', { name: 'Seen ✔' })).toHaveCount(1);
+  await expect(row.getByRole('button', { name: 'Seen ✔' })).toHaveCount(1);
+  await page.reload();
+  await expect(tab(page, 'Saved')).toHaveAttribute('aria-selected', 'true');
+  await tab(page, 'Seen').click(); await expect(row.getByRole('button', { name: 'Seen ✔' })).toHaveCount(1);
   await page.mouse.move(0, 0); await row.getByRole('button', { name: 'Seen ✔' }).focus();
   completed = watchlistResponse(page, 'PATCH');
   await page.keyboard.press('Enter');
-  await expect(row.getByRole('button', { name: 'Seen?' })).toBeFocused();
+  await expect(rows(page)).toHaveCount(0);
+  expect(await focusOnListFallback(page)).toBe(true);
   response = await completed; expect(response.status()).toBe(204);
   expect(patches).toEqual([{ provider: 'tmdb', provider_id: movie.provider_id, seen: true }, { provider: 'tmdb', provider_id: movie.provider_id, seen: false }]);
+  await tab(page, 'Saved').click(); await expect(row.getByRole('button', { name: 'Seen?' })).toHaveCount(1);
   await page.reload(); await expect(row.getByRole('button', { name: 'Seen?' })).toHaveCount(1);
   await backToSearch(page);
   await searchRow(page, 0).hover();
   await expect(searchRow(page, 0).getByRole('status')).toHaveText('Added');
   await expect(searchRow(page, 0).getByRole('button', { name: 'Seen?' })).toBeVisible();
+});
+
+test('failed Seen? keeps the row on Saved', async ({ page }) => {
+  const [movie] = await seed(page, [0]);
+  await page.route('**/api/v1/watchlist', route => route.request().method() === 'PATCH'
+    ? route.fulfill({ status: 500, headers: { 'Cache-Control': 'no-store' }, body: '' }) : route.continue());
+  const row = watchRow(page, movie.provider_id);
+  await row.hover();
+  const completed = watchlistResponse(page, 'PATCH');
+  await row.getByRole('button', { name: 'Seen?' }).click();
+  expect((await completed).status()).toBe(500);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(row.getByRole('button', { name: 'Seen?' })).toHaveCount(1);
+  await tab(page, 'Seen').click(); await expect(rows(page)).toHaveCount(0);
 });
 
 test('real touch reveals, second tap activates, outside tap dismisses', async ({ browser }) => {
@@ -155,7 +195,8 @@ test('real touch reveals, second tap activates, outside tap dismisses', async ({
     const box = await first.boundingBox();
     await page.touchscreen.tap(box!.x + 20, box!.y + 20); await expect(toggle).toHaveCSS('opacity', '1');
     const patched = watchlistResponse(page, 'PATCH'); await toggle.tap(); expect((await patched).status()).toBe(204);
-    await expect(first.getByRole('button', { name: 'Seen ✔' })).toHaveCount(1); expect(patches).toBe(1);
+    // Seen? takes the row off Saved; it now lives on Seen.
+    await expect(rows(page)).toHaveCount(1); expect(patches).toBe(1);
     await other.getByTestId('movie-search-metadata').tap(); await expect(other.getByRole('button', { name: 'Remove' })).toHaveCSS('opacity', '1');
     const deleted = watchlistResponse(page, 'DELETE'); await other.getByRole('button', { name: 'Remove' }).tap();
     expect((await deleted).status()).toBe(204);
@@ -187,7 +228,8 @@ test('removing the last movie leaves the blank screen with focus on the list', a
   expect(await focusOnListFallback(page)).toBe(true);
   expect((await completed).status()).toBe(204);
   await expect(page.getByRole('progressbar')).toHaveCount(0);
-  // Search stays mounted off screen; only what is visible counts.
-  await expect(page.getByText(/loading|no movies|empty|try again|error|remove|seen/i).filter({ visible: true })).toHaveCount(0);
+  // Search stays mounted off screen; only what is visible counts. The Seen tab label is the one match.
+  await expect(page.getByText(/loading|no movies|empty|try again|error|remove|seen/i).filter({ visible: true })).toHaveText(['Seen']);
+  await expect(page.getByRole('tab', { name: 'Seen', exact: true })).toBeVisible();
   await page.reload(); await expect(rows(page)).toHaveCount(0);
 });

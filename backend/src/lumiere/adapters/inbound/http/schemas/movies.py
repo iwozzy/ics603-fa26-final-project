@@ -4,6 +4,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field
 
 from lumiere.domain.movie_note import MAX_NOTE_TITLES, SearchMovieExtractResult
+from lumiere.domain.movie_suggestions import MAX_SUGGESTED_TITLES, SuggestMoviesResult
 from lumiere.domain.people import MAX_PROVIDER_ID, CatalogProvider
 from lumiere.domain.search import MAX_MOVIE_QUERY_LENGTH
 
@@ -48,3 +49,19 @@ def note_response(result: SearchMovieExtractResult) -> SearchMoviesResponse:
     return SearchMoviesResponse(
         query=result.query, movies=movies, extracted_titles=titles
     )
+
+
+class SuggestMoviesResponse(BaseModel):
+    model_config = ConfigDict(hide_input_in_errors=True)
+    movies: Annotated[
+        list[MovieSearchCandidateResponse], Field(max_length=MAX_SUGGESTED_TITLES)
+    ]
+
+    @classmethod
+    def from_result(cls, result: SuggestMoviesResult) -> "SuggestMoviesResponse":
+        return cls(
+            movies=[
+                MovieSearchCandidateResponse.model_validate(movie)
+                for movie in result.movies
+            ]
+        )

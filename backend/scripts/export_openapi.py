@@ -18,6 +18,7 @@ from lumiere.application.ports.search import (
     MoviesSearch,
     PeopleSearch,
 )
+from lumiere.application.ports.suggestion import SuggestMoviesPort
 from lumiere.application.ports.timeline import ListTimelinePort
 from lumiere.application.ports.watchlist import (
     RemoveMoviePort,
@@ -43,6 +44,7 @@ def export() -> None:
         set_movie_seen=cast(SetMovieSeenPort, None),
         get_profile=cast(GetProfilePort, None),
         get_movie_details=cast(GetMovieDetailsPort, None),
+        suggest_movies=cast(SuggestMoviesPort, None),
     )
     document = create_app(services).openapi()
     path = Path(__file__).resolve().parents[2] / "openapi.json"

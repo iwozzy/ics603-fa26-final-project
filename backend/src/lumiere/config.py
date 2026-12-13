@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     ip_hash_key: SecretStr
     ai_llm_model: str
     ai_llm_photo_model: str
+    ai_llm_suggestion_model: str
     ai_embedding_model: str
     ai_gateway_base_url: str
     ai_gateway_api_key: SecretStr
@@ -66,7 +67,7 @@ class Settings(BaseSettings):
             raise ValueError("static directory must contain index.html")
         return value
 
-    @field_validator("ai_llm_model", "ai_llm_photo_model")
+    @field_validator("ai_llm_model", "ai_llm_photo_model", "ai_llm_suggestion_model")
     @classmethod
     def validate_llm_model(cls, value: str) -> str:
         prefix, separator, model_id = value.partition(":")

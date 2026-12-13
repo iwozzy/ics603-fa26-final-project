@@ -155,6 +155,13 @@ export const zSearchPeopleResponse = z.object({
     query: z.string().min(1).max(200)
 });
 
+/**
+ * SuggestMoviesResponse
+ */
+export const zSuggestMoviesResponse = z.object({
+    movies: z.array(zMovieSearchCandidateResponse).max(3)
+});
+
 export const zTimelineDirection = z.enum(['older', 'newer']);
 
 /**

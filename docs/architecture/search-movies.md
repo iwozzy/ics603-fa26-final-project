@@ -29,7 +29,7 @@ F007 lets a user paste a movie-tracking note into the same single-line composer.
 Refinement 1 validates the first seven titles against TMDB:
 
 1. Each of the first seven titles passes `normalize_movie_query`; a title it rejects drops out without a TMDB call.
-2. The searches run concurrently, each through the shared TMDB gate, which charges `people_provider` when the search starts. Title eight onward is never searched (no backfill).
+2. The searches run concurrently in `TitleValidator` (`application/title_validation.py`), which F014 movie suggestions share, each through the shared TMDB gate, which charges `people_provider` when the search starts. Title eight onward is never searched (no backfill).
 3. The whole title phase is bounded at 10 s. Searches still waiting at the gate or in flight are then cancelled and drop out.
 4. A title also drops out when its search fails, admission rejects it (quota), the gate refuses it during shutdown, or its page is empty. A dropped title never fails the request; only an LLM-side failure does.
 5. `assemble_note_movies` (`domain/movie_note.py`) keeps the top result of each remaining page in title order and removes repeated `(provider, provider_id)` pairs, keeping the first.

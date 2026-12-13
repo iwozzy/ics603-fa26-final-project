@@ -18,11 +18,13 @@ import { HttpGuestSessionRepository } from '../adapters/outbound/api/guest-sessi
 import { HttpPeopleSearchRepository } from '../adapters/outbound/api/people-search-repository';
 import { GetMovieDetails } from '../application/use-cases/get-movie-details';
 import { HttpMovieDetailsRepository } from '../adapters/outbound/api/movie-details-repository';
+import { SuggestMovies } from '../application/use-cases/suggest-movies';
+import { HttpMovieSuggestionRepository } from '../adapters/outbound/api/movie-suggestion-repository';
 export function createContainer(fetchImpl: typeof fetch) {
   const sessions = new HttpGuestSessionRepository(fetchImpl);
   const following = new HttpFollowingRepository(fetchImpl, sessions);
   const watchlist = new HttpWatchlistRepository(fetchImpl, sessions);
   const profileStore = new ProfileStore(new GetProfile(new HttpProfileRepository(fetchImpl, sessions)), new FollowPerson(following), new UnfollowPerson(following), new SaveMovie(watchlist), new RemoveMovie(watchlist), new SetMovieSeen(watchlist), sessions);
   const timelineStore = new TimelineStore(new ListTimeline(new HttpTimelineRepository(fetchImpl, sessions)), sessions);
-  return { searchMovies: new SearchMovies(new HttpMovieSearchRepository(fetchImpl, sessions)), profileStore, timelineStore, sessions, getMovieDetails: new GetMovieDetails(new HttpMovieDetailsRepository(fetchImpl, sessions)), searchPeople: new SearchPeople(new HttpPeopleSearchRepository(fetchImpl, sessions)) };
+  return { searchMovies: new SearchMovies(new HttpMovieSearchRepository(fetchImpl, sessions)), profileStore, timelineStore, sessions, getMovieDetails: new GetMovieDetails(new HttpMovieDetailsRepository(fetchImpl, sessions)), searchPeople: new SearchPeople(new HttpPeopleSearchRepository(fetchImpl, sessions)), suggestMovies: new SuggestMovies(new HttpMovieSuggestionRepository(fetchImpl, sessions)) };
 }

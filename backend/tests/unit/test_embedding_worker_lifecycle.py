@@ -44,6 +44,7 @@ def runtime_settings() -> Settings:
         ip_hash_key=SecretStr("synthetic"),
         ai_llm_model="openai-chat:synthetic-model",
         ai_llm_photo_model="openai-chat:synthetic-photo-model",
+        ai_llm_suggestion_model="openai-chat:synthetic-suggestion-model",
         ai_embedding_model="synthetic-embedding-model",
         ai_gateway_base_url="http://gateway.test/v1",
         ai_gateway_api_key=SecretStr("synthetic"),

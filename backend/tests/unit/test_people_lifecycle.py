@@ -39,6 +39,7 @@ from tests.fakes.movie_search import (
     FakeMoviesQueue,
     sample_movie,
 )
+from tests.fakes.movie_suggestions import FakeSuggestMovies
 from tests.fakes.people import ControlledPeoplePersistence
 from tests.fakes.profile import MemoryProfile
 from tests.fakes.search import FakeAdmission, FakeCatalog, FakeClock, sample_person
@@ -103,6 +104,7 @@ def container_for(
         set_movie_seen=SetMovieSeen(MemoryWatchlist()),
         get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())),
         get_movie_details=movie_details_use_case(),
+        suggest_movies=FakeSuggestMovies(),
     )
     return AppContainer(
         services,
@@ -302,6 +304,7 @@ async def test_runtime_assigns_distinct_named_factories_and_instruments_all(
         ip_hash_key=SecretStr("synthetic"),
         ai_llm_model="openai-chat:synthetic-model",
         ai_llm_photo_model="openai-chat:synthetic-photo-model",
+        ai_llm_suggestion_model="openai-chat:synthetic-suggestion-model",
         ai_embedding_model="synthetic-embedding-model",
         ai_gateway_base_url="http://gateway.test/v1",
         ai_gateway_api_key=SecretStr("synthetic"),

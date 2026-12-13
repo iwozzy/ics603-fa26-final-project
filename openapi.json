@@ -660,6 +660,23 @@
         "title": "SearchPeopleResponse",
         "type": "object"
       },
+      "SuggestMoviesResponse": {
+        "properties": {
+          "movies": {
+            "items": {
+              "$ref": "#/components/schemas/MovieSearchCandidateResponse"
+            },
+            "maxItems": 3,
+            "title": "Movies",
+            "type": "array"
+          }
+        },
+        "required": [
+          "movies"
+        ],
+        "title": "SuggestMoviesResponse",
+        "type": "object"
+      },
       "TimelineDirection": {
         "enum": [
           "older",
@@ -1038,6 +1055,27 @@
           }
         },
         "summary": "Search Photo"
+      }
+    },
+    "/api/v1/movies/suggestions": {
+      "post": {
+        "operationId": "suggestMovies",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestMoviesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "500": {
+            "description": "Suggestions failed"
+          }
+        },
+        "summary": "Suggest"
       }
     },
     "/api/v1/movies/{movie_id}": {

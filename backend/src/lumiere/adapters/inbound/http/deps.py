@@ -14,6 +14,7 @@ from lumiere.application.ports.search import (
     MoviesSearch,
     PeopleSearch,
 )
+from lumiere.application.ports.suggestion import SuggestMoviesPort
 from lumiere.application.ports.timeline import ListTimelinePort
 from lumiere.application.ports.watchlist import (
     RemoveMoviePort,
@@ -38,6 +39,7 @@ class HttpServices:
     set_movie_seen: SetMovieSeenPort = field(kw_only=True)
     get_profile: GetProfilePort = field(kw_only=True)
     get_movie_details: GetMovieDetailsPort = field(kw_only=True)
+    suggest_movies: SuggestMoviesPort = field(kw_only=True)
     trusted_proxy_cidrs: tuple[str, ...] = ()
     ready: Callable[[], Awaitable[None]] | None = None
     search_cache_max_age_seconds: int = 300

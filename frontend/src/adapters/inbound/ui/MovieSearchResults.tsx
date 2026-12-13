@@ -5,7 +5,8 @@ import { RevealActionList } from './RevealActionList';
 import type { RevealAction } from './RevealActionRow';
 import { useProfile } from './useProfile';
 
-export function MovieSearchResults({ movies, resultSetKey, active = true }: { movies: readonly MovieSearchCandidate[]; resultSetKey: string; active?: boolean }) {
+/** `testIdPrefix` keeps row ids unique when search and suggestions are both mounted in retained screens. */
+export function MovieSearchResults({ movies, resultSetKey, active = true, testIdPrefix = 'movie-search-result-' }: { movies: readonly MovieSearchCandidate[]; resultSetKey: string; active?: boolean; testIdPrefix?: string }) {
   const { state: { watchlist }, save } = useProfile();
   const actionsFor = (movie: MovieSearchCandidate): readonly RevealAction[] => {
     if (watchlist.confirmed === null) return [];
@@ -15,6 +16,6 @@ export function MovieSearchResults({ movies, resultSetKey, active = true }: { mo
     return [{ kind: 'status', label: 'Added' }, entry.seen ? { kind: 'status', label: 'Seen ✔' } : seen];
   };
   return <RevealActionList active={active} items={movies} resultSetKey={resultSetKey} actionsFor={actionsFor}
-    rowIdFor={(_movie, position) => resultSetKey + ':' + position} testIdFor={(_movie, position) => 'movie-search-result-' + position}
+    rowIdFor={(_movie, position) => resultSetKey + ':' + position} testIdFor={(_movie, position) => testIdPrefix + position}
     renderContent={(movie, group) => <MovieSearchRow movie={movie} actionGroup={group} />} />;
 }

@@ -14,3 +14,11 @@ test('People and Movies share one bootstrap', async () => {
   await expect(movies).resolves.toEqual({ query: 'Title', movies: [] });
   expect(fetcher.mock.calls.map(([url]) => url)).toEqual(['/api/v1/guest-session', '/api/v1/people/search?query=Tom', '/api/v1/movies/search?query=Title']);
 });
+test('suggestions share the bootstrap and post to the suggestions endpoint', async () => {
+  const fetcher = jest.fn((url: RequestInfo | URL) => Promise.resolve(url === '/api/v1/guest-session'
+    ? { ok: true, headers: new Headers({ 'X-Lumiere-Guest-Created': 'false' }) } as Response
+    : { ok: true, json: async () => ({ movies: [] }) } as Response));
+  const container = createContainer(fetcher);
+  await expect(container.suggestMovies.execute(new AbortController().signal)).resolves.toEqual([]);
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual(['/api/v1/guest-session', '/api/v1/movies/suggestions']);
+});
