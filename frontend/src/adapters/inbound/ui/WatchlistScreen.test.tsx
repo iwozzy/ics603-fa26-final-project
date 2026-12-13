@@ -1,7 +1,11 @@
+import type { ReactNode } from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 import WatchlistScreen from './WatchlistScreen';
 import { ProfileContext } from './ProfileContext';
+import { MovieSuggestionsContext } from './MovieSuggestionsContext';
+import { SuggestMovies } from '../../../application/use-cases/suggest-movies';
+import { DeferredSuggestionRepository } from '../../../test-utils/fakes/movie-suggestions';
 import type { WatchlistSnapshot } from '../../../domain/watchlist';
 import { DeferredFollowing, movie, profile, profileStoreFor, snapshot, watchlist } from '../../../test-utils/fakes/following';
 const mockFocus = { focused: true, listeners: new Set<(focused: boolean) => void>() };
@@ -16,6 +20,8 @@ jest.mock('expo-router', () => ({ useFocusEffect: (effect: () => (() => void) | 
 } }));
 const setRouteFocused = (focused: boolean) => act(() => { mockFocus.focused = focused; for (const listener of [...mockFocus.listeners]) listener(focused); });
 
+const suggestions = { suggestMovies: new SuggestMovies(new DeferredSuggestionRepository()) };
+const Suggestions = ({ children }: { children: ReactNode }) => <MovieSuggestionsContext.Provider value={suggestions}>{children}</MovieSuggestionsContext.Provider>;
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 const pointer = (pointerType = 'touch', clientX = 0) => ({ pointerType, clientX, clientY: 0, pointerId: 1 });
 /** The one visible tab panel; hidden panels are excluded from queries. */
@@ -32,7 +38,7 @@ async function loaded(saved: WatchlistSnapshot) {
   const fake = new DeferredFollowing();
   const store = profileStoreFor(fake);
   store.start(); fake.profileCalls[0].resolve(profile(snapshot(), saved)); await flush();
-  const view = await render(<ProfileContext.Provider value={store}><WatchlistScreen /></ProfileContext.Provider>);
+  const view = await render(<ProfileContext.Provider value={store}><Suggestions><WatchlistScreen /></Suggestions></ProfileContext.Provider>);
   await act(() => { fake.profileCalls.at(-1)!.resolve(profile(snapshot(), saved)); });
   return { fake, store, ...view };
 }
@@ -43,7 +49,7 @@ test.each(['loading', 'empty', 'failed'])('Watchlist content remains blank durin
   const fake = new DeferredFollowing();
   const store = profileStoreFor(fake);
   store.start();
-  const view = await render(<ProfileContext.Provider value={store}><WatchlistScreen /></ProfileContext.Provider>);
+  const view = await render(<ProfileContext.Provider value={store}><Suggestions><WatchlistScreen /></Suggestions></ProfileContext.Provider>);
   if (kind !== 'loading') await act(() => { const call = fake.profileCalls.at(-1)!; if (kind === 'empty') call.resolve(profile()); else call.reject(new Error('offline')); });
   expect(panel().queryByText(/./)).toBeNull();
   expect(screen.queryByRole('button')).toBeNull();
@@ -55,7 +61,7 @@ test('entering refreshes the profile', async () => {
   const store = profileStoreFor(fake);
   store.start(); fake.profileCalls[0].resolve(profile()); await flush();
   expect(fake.profileCalls).toHaveLength(1);
-  const view = await render(<ProfileContext.Provider value={store}><WatchlistScreen /></ProfileContext.Provider>);
+  const view = await render(<ProfileContext.Provider value={store}><Suggestions><WatchlistScreen /></Suggestions></ProfileContext.Provider>);
   expect(fake.profileCalls).toHaveLength(2);
   await view.unmount(); store.stop();
 });
@@ -187,6 +193,7 @@ test('Suggested panel is reachable', async () => {
   expect(screen.getByRole('tab', { name: 'Suggested' })).toBeSelected();
   expect(screen.getByTestId('watchlist-panel-suggested')).toBeTruthy();
   expect(titles()).toEqual([]);
+  expect(screen.getByRole('button', { name: 'Ask Lumière for suggestions' })).toBeTruthy();
   await h.unmount(); h.store.stop();
 });
 

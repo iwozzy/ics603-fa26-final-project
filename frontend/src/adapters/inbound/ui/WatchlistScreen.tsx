@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { watchlistRowKey, type WatchlistMovie } from '../../../domain/watchlist';
 import { MovieSearchRow } from './MovieSearchRow';
 import { RevealActionList } from './RevealActionList';
+import { SuggestedPanel } from './SuggestedPanel';
 import type { RevealAction } from './RevealActionRow';
 import { useProfile } from './useProfile';
 import { WatchlistTabs, type WatchlistTab } from './WatchlistTabs';
@@ -36,7 +37,7 @@ export default function WatchlistScreen() {
       aria-labelledby={'watchlist-tab-' + tab} aria-hidden={selected !== tab || !routeActive}
       accessibilityElementsHidden={selected !== tab || !routeActive} importantForAccessibility={selected === tab && routeActive ? 'auto' : 'no-hide-descendants'}
       style={[styles.panel, selected !== tab && styles.hidden]}>
-      {tab === 'suggested' ? null : list(tab)}
+      {tab === 'suggested' ? <ScrollView style={styles.background} contentContainerStyle={styles.page}><SuggestedPanel active={routeActive && selected === tab} /></ScrollView> : list(tab)}
     </View>)}
   </View>;
 }
