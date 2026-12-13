@@ -1,5 +1,5 @@
 import json
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -8,11 +8,17 @@ import httpx2
 import logfire
 import pytest
 from openai import AsyncOpenAI
+from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from pydantic_ai import Agent
+from pydantic_ai.models.instrumented import InstrumentationSettings
 
 import lumiere.observability as telemetry
-from lumiere.adapters.outbound.clients.llm_suggestions import build_movie_suggester
+from lumiere.adapters.outbound.clients.llm_suggestions import (
+    PydanticAIMovieSuggester,
+    build_suggestion_agent,
+)
 from lumiere.application.title_validation import TitleValidator
 from lumiere.application.use_cases.suggest_movies import SuggestMovies
 from lumiere.domain.access import GuestContext
@@ -60,9 +66,28 @@ def seeded_profile(context: GuestContext) -> MemoryProfile:
     return MemoryProfile(following, watchlist)
 
 
-async def test_suggestion_spans_carry_no_names_or_titles(
+def span_dump(spans: Sequence[ReadableSpan]) -> str:
+    return json.dumps(
+        [
+            {
+                "name": s.name,
+                "attributes": {k: str(v) for k, v in (s.attributes or {}).items()},
+                "status": s.status.description,
+                "events": [
+                    {k: str(v) for k, v in (e.attributes or {}).items()}
+                    for e in s.events
+                ],
+            }
+            for s in spans
+        ]
+    )
+
+
+async def test_suggestion_agent_spans_carry_prompt_and_output(
     exporter: InMemorySpanExporter,
 ) -> None:
+    # Suggestion prompts hold only catalog names and titles from our own
+    # database, never guest-typed text, so the agent exports them for debugging.
     telemetry.configure_observability(True)
     prompts: list[str] = []
 
@@ -101,10 +126,12 @@ async def test_suggestion_spans_carry_no_names_or_titles(
     )
     context = GuestContext(uuid4(), "synthetic")
     admission = FakeAdmission()
+    agent = build_suggestion_agent("openai-chat:test-model", client)
+    telemetry.observe_suggestion_agent(agent)
     suggest = telemetry.ObservedSuggestMovies(
         SuggestMovies(
             seeded_profile(context),
-            build_movie_suggester("openai-chat:test-model", client),
+            PydanticAIMovieSuggester(agent),
             admission,
             FakeClock(),
             TitleValidator(
@@ -121,24 +148,33 @@ async def test_suggestion_spans_carry_no_names_or_titles(
     assert [m.title for m in result.movies] == [SUGGESTED]
     assert PERSON in prompts[0] and SAVED in prompts[0]  # the model did see them
     spans = exporter.get_finished_spans()
-    assert [s.name for s in spans if s.name == "movies.suggest"] == ["movies.suggest"]
-    assert any(
-        s.instrumentation_scope and s.instrumentation_scope.name == "pydantic-ai"
+    boundary = [s for s in spans if s.name == "movies.suggest"]
+    assert len(boundary) == 1
+    assert (boundary[0].attributes or {}).get("extracted_count") == 1
+    agent_spans = [
+        s
         for s in spans
-    ), "agent spans were not exported"
-    serialized = json.dumps(
-        [
-            {
-                "name": s.name,
-                "attributes": {k: str(v) for k, v in (s.attributes or {}).items()},
-                "status": s.status.description,
-                "events": [
-                    {k: str(v) for k, v in (e.attributes or {}).items()}
-                    for e in s.events
-                ],
-            }
-            for s in spans
-        ]
+        if s.instrumentation_scope and s.instrumentation_scope.name == "pydantic-ai"
+    ]
+    assert agent_spans, "agent spans were not exported"
+    agent_dump = span_dump(agent_spans)
+    for content in (PERSON, SAVED, SUGGESTED):
+        assert content in agent_dump
+    # The boundary span stays counts-only.
+    boundary_dump = span_dump(boundary)
+    for content in (PERSON, SAVED, SUGGESTED):
+        assert content not in boundary_dump
+    # Only this agent opts in: the default for note and photo agents is unchanged.
+    default = Agent._instrument_default
+    assert isinstance(default, InstrumentationSettings)
+    assert not default.include_content
+
+
+def test_suggestion_agent_is_left_alone_without_telemetry() -> None:
+    telemetry.configure_observability(False)
+    agent = build_suggestion_agent(
+        "openai-chat:test-model",
+        AsyncOpenAI(base_url="http://gateway.test/v1", api_key="synthetic"),
     )
-    for private in (PERSON, SAVED, SUGGESTED):
-        assert private not in serialized
+    telemetry.observe_suggestion_agent(agent)
+    assert agent.instrument is None

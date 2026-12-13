@@ -998,7 +998,9 @@ async def test_suggest_span_records_counts_and_quota_outcome(
                 (
                     sample_movie(1, title="SENTINEL_MOVIE"),
                     sample_movie(2, title="SENTINEL_OTHER"),
-                )
+                ),
+                suggested_count=3,
+                dropped_count=1,
             )
         )
         suggest = telemetry.ObservedSuggestMovies(inner)
@@ -1012,6 +1014,9 @@ async def test_suggest_span_records_counts_and_quota_outcome(
         attributes = [dict(s.attributes or {}) for s in spans]
         assert len(attributes) == 3
         assert attributes[0].get("movie_count") == 2
+        assert attributes[0].get("extracted_count") == 3
+        assert attributes[0].get("dropped_count") == 1
+        assert attributes[0].get("missed_count") == 0
         assert attributes[0].get("quota_outcome") == "admitted"
         assert attributes[1].get("failure_category") == "quota"
         assert attributes[1].get("quota_outcome") == "rejected"

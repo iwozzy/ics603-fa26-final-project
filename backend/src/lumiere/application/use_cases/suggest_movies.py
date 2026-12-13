@@ -47,10 +47,16 @@ class SuggestMovies:
         except Exception:  # noqa: BLE001 — sanitize model failures; cancellation propagates
             raise SearchFailed("provider") from None
         titles = clean_extracted_titles(raw)[:MAX_SUGGESTED_TITLES]
-        rows = assemble_note_movies(await self.validator.search(titles, context))
+        pages = await self.validator.search(titles, context)
+        rows = assemble_note_movies(pages)
         if rows:
             try:
                 self.movies_queue.enqueue(rows)
             except Exception:  # noqa: BLE001, S110 — persistence never gates suggestions
                 pass
-        return SuggestMoviesResult(rows)
+        return SuggestMoviesResult(
+            rows,
+            suggested_count=len(titles),
+            dropped_count=sum(page is None for page in pages),
+            missed_count=sum(page == () for page in pages),
+        )

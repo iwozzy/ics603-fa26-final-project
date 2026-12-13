@@ -12,7 +12,10 @@ from lumiere.adapters.outbound.clients.embeddings import (
     PydanticAITextEmbedder,
     build_text_embedder,
 )
-from lumiere.adapters.outbound.clients.llm_suggestions import build_movie_suggester
+from lumiere.adapters.outbound.clients.llm_suggestions import (
+    PydanticAIMovieSuggester,
+    build_suggestion_agent,
+)
 from lumiere.adapters.outbound.clients.llm_titles import (
     PydanticAIMovieTitleExtractor,
     build_movie_title_extractor,
@@ -93,6 +96,7 @@ from lumiere.observability import (
     observe_people_write,
     observe_query_embedding,
     observe_services,
+    observe_suggestion_agent,
     record_catalog_counts,
     record_hydration,
     record_movie_credits_write,
@@ -303,9 +307,11 @@ def build_container(settings: Settings) -> AppContainer:
         settings.ai_gateway_api_key.get_secret_value(),
     )
     # Shares the extractor's gateway client, which the extractor closes.
-    movie_suggester = build_movie_suggester(
+    suggestion_agent = build_suggestion_agent(
         settings.ai_llm_suggestion_model, title_extractor.client
     )
+    observe_suggestion_agent(suggestion_agent)
+    movie_suggester = PydanticAIMovieSuggester(suggestion_agent)
     services = HttpServices(
         search,
         GuestIdentityService(uows, policy),

@@ -60,9 +60,10 @@ flowchart TD
 
 ## Telemetry
 
-- The service span `movies.suggest` records `movie_count` and `quota_outcome` (`admitted`, `rejected`, `failed`), plus a finite `failure_category` on failure.
+- The service span `movies.suggest` records counts only: `movie_count`, `extracted_count` (non-blank titles from the model, at most 3), `dropped_count` (searches that never answered), `missed_count` (searches TMDB answered with no match), and `quota_outcome` (`admitted`, `rejected`, `failed`), plus a finite `failure_category` on failure.
+- A search drops out when the provider gate refuses it (the guest's `people_provider` budget is spent, a 429 cooldown outlasts the 10 s phase, or shutdown has begun), times out, or fails. A refused search makes no TMDB request, so it leaves no `catalog.http` span. `dropped_count` is the only trace it leaves.
 - The HTTP span for `POST` on the path is `http.movies.suggest`. A `GET` there is `http.other`, not `http.movies.details`.
-- Agent instrumentation runs with `include_content=False`. `tests/unit/test_suggestion_agent_telemetry.py` proves that no followed name, saved title or suggested title reaches any exported span.
+- The suggestion agent exports its content: `observe_suggestion_agent` sets per-agent instrumentation with `include_content=True`, which overrides the global `include_content=False`. Its prompt holds only followed names and saved or seen titles from our own database, and its output holds movie titles. Neither contains text the guest typed. Note and photo agents keep the content-free default. `tests/unit/test_suggestion_agent_telemetry.py` checks that the agent spans carry the prompt and output, that the boundary span carries no names or titles, and that the global default is unchanged.
 
 ## Client
 

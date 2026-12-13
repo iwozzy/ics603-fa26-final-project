@@ -1,4 +1,8 @@
-"""Explicit boundary spans. No request URLs, content, SQL parameters, or exceptions."""
+"""Explicit boundary spans. No request URLs, content, SQL parameters, or exceptions.
+
+One exception for content: the suggestion agent exports its prompt and output,
+which hold only catalog names and titles from our own database.
+"""
 
 import os
 from collections.abc import Iterator
@@ -73,6 +77,8 @@ _ALLOWED = {
     "selected_count",
     "movie_count",
     "extracted_count",
+    "dropped_count",
+    "missed_count",
     "invalid_count",
     "failure_category",
     "quota_outcome",
@@ -188,6 +194,22 @@ def configure_observability(enabled: bool) -> None:
         except Exception:  # noqa: BLE001 — diagnostics cannot block the application
             Agent.instrument_all(False)
             Embedder.instrument_all(False)
+
+
+def observe_suggestion_agent(agent: Agent[None, list[str]]) -> None:
+    """Export the suggestion agent's prompt and output when telemetry is on.
+
+    The prompt is the guest's followed names and saved/seen titles, and the
+    output is movie titles: catalog data from our own database, never text the
+    guest typed. Note and photo agents keep the content-free default.
+    """
+    if not _enabled:
+        return
+    # Like the embedder settings, this uses the global tracer provider that
+    # Logfire installs; the agent setting overrides ``Agent.instrument_all``.
+    agent.instrument = InstrumentationSettings(
+        include_content=True, include_binary_content=False
+    )
 
 
 @contextmanager
@@ -307,7 +329,7 @@ class ObservedMovieExtractSearch:
 
 
 class ObservedSuggestMovies:
-    """Boundary span for suggestions; never records names, titles or prompts."""
+    """Boundary span for suggestions: counts only. The agent span has the content."""
 
     def __init__(self, inner: SuggestMoviesPort) -> None:
         self.inner = inner
@@ -317,7 +339,11 @@ class ObservedSuggestMovies:
             try:
                 result = await self.inner.execute(context)
                 attributes.update(
-                    movie_count=len(result.movies), quota_outcome="admitted"
+                    movie_count=len(result.movies),
+                    extracted_count=result.suggested_count,
+                    dropped_count=result.dropped_count,
+                    missed_count=result.missed_count,
+                    quota_outcome="admitted",
                 )
                 return result
             except SearchFailed as error:

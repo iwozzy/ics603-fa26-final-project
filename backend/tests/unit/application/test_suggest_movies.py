@@ -136,7 +136,7 @@ async def test_duplicates_collapse() -> None:
     result = await suggest(
         FakeMovieSuggester(("A", "A", "B")), catalog=catalog, queue=queue
     ).execute(CONTEXT)
-    assert result == SuggestMoviesResult((a,))
+    assert result == SuggestMoviesResult((a,), suggested_count=3)
     assert queue.batches == [(a,)]
 
 
@@ -145,8 +145,37 @@ async def test_zero_movies_is_success() -> None:
     result = await suggest(
         FakeMovieSuggester(("A", "B", "C")), catalog=FakeMovieCatalog(), queue=queue
     ).execute(CONTEXT)
-    assert result == SuggestMoviesResult(())
+    assert result == SuggestMoviesResult((), suggested_count=3, missed_count=3)
     assert queue.batches == []
+
+
+async def test_empty_model_reply_searches_nothing() -> None:
+    catalog = FakeMovieCatalog()
+    result = await suggest(FakeMovieSuggester(("", "  ")), catalog=catalog).execute(
+        CONTEXT
+    )
+    assert result == SuggestMoviesResult(())
+    assert catalog.queries == []
+
+
+async def test_refused_searches_count_as_dropped() -> None:
+    # The model call is admitted, but the provider gate refuses every search
+    # (e.g. the guest's TMDB budget is spent): no catalog request is made.
+    admission = FakeAdmission()
+    gate = AdmittingGate(admission)
+    gate.error = SearchFailed("quota")
+    catalog = FakeMovieCatalog((sample_movie(1, title="A"),))
+    use_case = SuggestMovies(
+        MemoryProfile(MemoryFollowing(), MemoryWatchlist()),
+        FakeMovieSuggester(("A", "B", "C")),
+        admission,
+        FakeClock(),
+        TitleValidator(catalog, gate),
+        FakeMoviesQueue(),
+    )
+    result = await use_case.execute(CONTEXT)
+    assert result == SuggestMoviesResult((), suggested_count=3, dropped_count=3)
+    assert catalog.queries == []
 
 
 async def test_queue_error_ignored() -> None:

@@ -45,3 +45,9 @@ def preferences_from(
 @dataclass(frozen=True)
 class SuggestMoviesResult:
     movies: tuple[MovieSearchCandidate, ...]
+    # Diagnostics for the boundary span; the HTTP response carries only movies.
+    suggested_count: int = 0  # non-blank titles from the model, at most 3
+    # Searches that never answered: gate refusal (quota, 429 cooldown past the
+    # phase deadline, shutdown), a timeout or a provider error.
+    dropped_count: int = 0
+    missed_count: int = 0  # searches the catalog answered with no match
