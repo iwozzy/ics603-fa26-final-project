@@ -21,7 +21,7 @@ export function resultSetKey(state: Pick<MovieSearchState, 'submittedAttachmentI
   return state.submittedAttachmentId !== null ? photoKey(state.submittedAttachmentId) : state.submittedQuery;
 }
 
-export interface MovieSearchControls { setDraft(value: string): void; submit(): Promise<void>; reset(): void; attach(image: Blob): void; removeAttachment(): void; }
+export interface MovieSearchControls { setDraft(value: string): void; submit(): Promise<void>; reset(): void; attach(image: Blob): void; removeAttachment(): void; searchFor(query: string): Promise<void>; }
 
 export function useSearchMovies(): MovieSearchState & MovieSearchControls {
   const ports = useContext(MoviesSearchContext);
@@ -103,5 +103,13 @@ export function useSearchMovies(): MovieSearchState & MovieSearchControls {
     }
     await run(query, { submittedQuery: query, submittedAttachmentId: null }, signal => searchMovies.execute(query, signal));
   }, [run, searchMovies]);
-  return { ...state, setDraft, submit, reset, attach, removeAttachment };
+  // An example tap: ignored while a search runs; otherwise it drops any chip and searches the text.
+  const searchFor = useCallback(async (query: string) => {
+    if (pending.current) return;
+    attachment.current = null;
+    draft.current = query;
+    setState(previous => ({ ...previous, draft: query, attachment: null }));
+    await submit();
+  }, [submit]);
+  return { ...state, setDraft, submit, reset, attach, removeAttachment, searchFor };
 }

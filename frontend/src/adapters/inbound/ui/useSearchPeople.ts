@@ -5,7 +5,7 @@ import { PeopleSearchContext } from './PeopleSearchContext';
 export interface SearchState { draft: string; submittedQuery: string; phase: 'initial' | 'loading' | 'results' | 'blank'; people: readonly PersonSummary[]; }
 const initial: SearchState = { draft: '', submittedQuery: '', phase: 'initial', people: [] };
 
-export function useSearchPeople(): SearchState & { setDraft(value: string): void; submit(): Promise<void>; reset(): void } {
+export function useSearchPeople(): SearchState & { setDraft(value: string): void; submit(): Promise<void>; reset(): void; searchFor(query: string): Promise<void> } {
   const ports = useContext(PeopleSearchContext);
   if (!ports) throw new Error('PeopleSearchContext is required');
   const { searchPeople } = ports;
@@ -51,5 +51,12 @@ export function useSearchPeople(): SearchState & { setDraft(value: string): void
       if (generation.current === current) pending.current = undefined;
     }
   }, [searchPeople]);
-  return { ...state, setDraft, submit, reset };
+  // An example tap: ignored while a search runs, so a stray tap never replaces it.
+  const searchFor = useCallback(async (query: string) => {
+    if (pending.current) return;
+    draft.current = query;
+    setState(previous => ({ ...previous, draft: query }));
+    await submit();
+  }, [submit]);
+  return { ...state, setDraft, submit, reset, searchFor };
 }

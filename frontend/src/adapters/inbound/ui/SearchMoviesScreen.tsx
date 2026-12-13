@@ -1,6 +1,7 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ExampleSearch } from './ExampleSearch';
 import { MovieSearchResults } from './MovieSearchResults';
 import { resultSetKey, useSearchMovies } from './useSearchMovies';
 import { useThemedStyles, type ThemeColors, useTheme } from './theme';
@@ -18,6 +19,7 @@ export default function SearchMoviesScreen({ active = true }: { active?: boolean
   const currentKey = state.attachment ? resultSetKey({ submittedAttachmentId: state.attachment.id, submittedQuery: '' }) : state.draft.trim();
   const duplicate = busy && currentKey === resultSetKey(state);
   const submit = () => { void state.submit(); if (active) input.current?.focus(); };
+  const searchFor = (query: string) => { void state.searchFor(query); if (active) input.current?.focus(); };
   const attachImage = async () => {
     try {
       const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: false });
@@ -47,7 +49,7 @@ export default function SearchMoviesScreen({ active = true }: { active?: boolean
         {state.attachment ? <View accessible accessibilityLabel="Attached image" focusable={false} style={styles.chip}>
           <Text style={styles.chipText} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">Attached image</Text>{imageIcon}
         </View> : null}
-        <TextInput ref={input} onKeyPress={event => onKeyPress(event.nativeEvent.key, event.target)} onSelectionChange={event => { selection.current = event.nativeEvent.selection; }} accessibilityLabel="Search movies" placeholder="Search for movie titles" placeholderTextColor={colors.placeholder} value={state.draft} onChangeText={state.setDraft} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={styles.input} returnKeyType="search" blurOnSubmit={false} autoCapitalize="none" onSubmitEditing={event => {
+        <TextInput ref={input} onKeyPress={event => onKeyPress(event.nativeEvent.key, event.target)} onSelectionChange={event => { selection.current = event.nativeEvent.selection; }} accessibilityLabel="Search movies" placeholder="Search for movies to add" placeholderTextColor={colors.placeholder} value={state.draft} onChangeText={state.setDraft} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={styles.input} returnKeyType="search" blurOnSubmit={false} autoCapitalize="none" onSubmitEditing={event => {
           const native = event.nativeEvent as { isComposing?: boolean; keyCode?: number };
           if (!native.isComposing && native.keyCode !== 229) submit();
         }} />
@@ -62,7 +64,7 @@ export default function SearchMoviesScreen({ active = true }: { active?: boolean
             <Text style={styles.attachText}>Attach image</Text>{imageIcon}
           </Pressable>
         </View>
-        <Text style={styles.example}>Type a movie title</Text>
+        <ExampleSearch label="The Breakfast Club" style={styles.example} onPress={() => searchFor('The Breakfast Club')} />
         <Text style={styles.example}>Paste your movie list note</Text>
         <Text style={styles.example}>Attach a photo or screenshot of your movie collection</Text>
       </View> : <View style={styles.results}><MovieSearchResults active={active} movies={state.movies} resultSetKey={resultSetKey(state)} /></View>}

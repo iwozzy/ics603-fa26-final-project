@@ -8,14 +8,15 @@ test('movie copy, explicit submission, composition and loading action', async ()
   const repository = new DeferredMovieRepository();
   await renderMovieSearch(<SearchMoviesScreen />, repository);
   expect(screen.getByText('Example searches:')).toBeTruthy();
-  expect(screen.getByText('Type a movie title')).toBeTruthy();
+  expect(screen.getByText('The Breakfast Club')).toBeTruthy();
+  expect(screen.queryByText('Type a movie title')).toBeNull();
   expect(screen.getByText('Paste your movie list note')).toBeTruthy();
   expect(screen.getByText('Attach a photo or screenshot of your movie collection')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Attach image' })).toBeTruthy();
   expect(screen.queryByLabelText('Attached image')).toBeNull();
   expect(screen.queryByText(/Add|Seen|Play|Details/)).toBeNull();
   const input = screen.getByLabelText('Search movies');
-  expect(input.props.placeholder).toBe('Search for movie titles');
+  expect(input.props.placeholder).toBe('Search for movies to add');
   await fireEvent.changeText(input, 'A');
   expect(repository.calls).toHaveLength(0);
   for (const nativeEvent of [{ isComposing: true }, { keyCode: 229 }]) await fireEvent(input, 'submitEditing', { nativeEvent });
@@ -61,6 +62,48 @@ const key = (input: ReturnType<typeof screen.getByLabelText>, name: string) => f
 const caret = (input: ReturnType<typeof screen.getByLabelText>, start: number, end = start) => fireEvent(input, 'selectionChange', { nativeEvent: { selection: { start, end } } });
 
 beforeEach(() => { launch.mockReset(); });
+
+// The pressable that wraps an example's text.
+const exampleTarget = (label: string) => {
+  let node = screen.getByText(label).parent;
+  while (node && node.props.tabIndex === undefined) node = node.parent;
+  return node;
+};
+
+test('tapping The Breakfast Club fills the field and searches it', async () => {
+  const repository = new DeferredMovieRepository();
+  await renderMovieSearch(<SearchMoviesScreen />, repository);
+  await fireEvent.press(screen.getByText('The Breakfast Club'));
+  expect(repository.calls).toHaveLength(1);
+  expect(repository.calls[0].query).toBe('The Breakfast Club');
+  expect(screen.getByLabelText('Search movies').props.value).toBe('The Breakfast Club');
+});
+
+test('examples ignore taps while a search runs', async () => {
+  const repository = new DeferredMovieRepository();
+  await renderMovieSearch(<SearchMoviesScreen />, repository);
+  const input = screen.getByLabelText('Search movies');
+  await fireEvent.changeText(input, 'A');
+  await fireEvent(input, 'submitEditing', { nativeEvent: {} });
+  await fireEvent.press(screen.getByText('The Breakfast Club'));
+  expect(repository.calls).toHaveLength(1);
+  expect(screen.getByLabelText('Search movies').props.value).toBe('A');
+});
+
+test('an example replaces an attached chip', async () => {
+  const { repository } = await renderWithChip();
+  await fireEvent.press(screen.getByText('The Breakfast Club'));
+  expect(repository.calls.map(call => call.query)).toEqual(['The Breakfast Club']);
+  expect(repository.photoCalls).toHaveLength(0);
+  expect(screen.queryByLabelText('Attached image')).toBeNull();
+});
+
+test('the movie example stays out of the tab order and the other examples stay plain text', async () => {
+  await renderMovieSearch(<SearchMoviesScreen />, new DeferredMovieRepository());
+  expect(exampleTarget('The Breakfast Club')?.props.tabIndex).toBe(-1);
+  expect(exampleTarget('Paste your movie list note')).toBeNull();
+  expect(exampleTarget('Attach a photo or screenshot of your movie collection')).toBeNull();
+});
 
 test('attach image picks one image and shows chip', async () => {
   const repository = new DeferredMovieRepository();

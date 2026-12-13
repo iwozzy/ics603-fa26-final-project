@@ -1,8 +1,15 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ExampleSearch } from './ExampleSearch';
 import { SearchResults } from './SearchResults';
 import { useSearchPeople } from './useSearchPeople';
 import { useThemedStyles, type ThemeColors, useTheme } from './theme';
+
+const examples = [
+  { label: 'Angelina LookingGlass (Actress)', query: 'Angelina LookingGlass' },
+  { label: 'Hayao Miyazaki (Director, Writer)', query: 'Hayao Miyazaki' },
+  { label: 'Autumn Durald Arkapaw (Cinematographer)', query: 'Autumn Durald Arkapaw' },
+];
 
 export default function SearchPeopleScreen({ active = true }: { active?: boolean }) {
   const colors = useTheme();
@@ -14,6 +21,7 @@ export default function SearchPeopleScreen({ active = true }: { active?: boolean
   const busy = state.phase === 'loading';
   const duplicate = busy && state.draft.trim() === state.submittedQuery;
   const submit = () => { void state.submit(); if (active) input.current?.focus(); };
+  const searchFor = (query: string) => { void state.searchFor(query); if (active) input.current?.focus(); };
   return <ScrollView style={{ backgroundColor: colors.background }} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
     <View style={styles.content}>
       <View style={[styles.field, focused && styles.focused]}>
@@ -27,9 +35,7 @@ export default function SearchPeopleScreen({ active = true }: { active?: boolean
       </View>
       {state.phase === 'initial' || busy ? <View style={styles.examples}>
         <Text style={styles.examplesTitle}>Example searches:</Text>
-        <Text style={styles.example}>Timothée Chalamet (Actor)</Text>
-        <Text style={styles.example}>Hayao Miyazaki (Director, Writer)</Text>
-        <Text style={styles.example}>Autumn Durald Arkapaw (Cinematographer)</Text>
+        {examples.map(example => <ExampleSearch key={example.label} label={example.label} style={styles.example} onPress={() => searchFor(example.query)} />)}
       </View> : <View style={styles.results}><SearchResults active={active} people={state.people} resultSetKey={state.submittedQuery} /></View>}
     </View>
   </ScrollView>;
