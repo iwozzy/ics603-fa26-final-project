@@ -41,6 +41,7 @@ from tests.fakes.hydration import RecordingFilmographyQueue
 from tests.fakes.movie_details import movie_details_use_case
 from tests.fakes.movie_note import FakeTitleExtractor
 from tests.fakes.movie_search import FakeMovieCatalog, FakeMoviesQueue, sample_movie
+from tests.fakes.movie_suggestions import FakeSuggestMovies
 from tests.fakes.profile import MemoryProfile
 from tests.fakes.search import FakeAdmission, FakeCatalog, FakeClock, FakePeopleQueue
 from tests.fakes.watchlist import MemoryWatchlist
@@ -140,6 +141,7 @@ async def test_sanitized_correlated_boundary_spans(
             set_movie_seen=SetMovieSeen(MemoryWatchlist()),
             get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())),
             get_movie_details=movie_details_use_case(),
+            suggest_movies=FakeSuggestMovies(),
         )
         app = create_app(telemetry.observe_services(services))
         telemetry.instrument_http(app)
@@ -747,6 +749,7 @@ async def test_http_spans_name_watchlist_and_profile(
         set_movie_seen=SetMovieSeen(MemoryWatchlist()),
         get_profile=GetProfile(MemoryProfile(following, MemoryWatchlist())),
         get_movie_details=movie_details_use_case(),
+        suggest_movies=FakeSuggestMovies(),
     )
     app = create_app(telemetry.observe_services(services))
     telemetry.instrument_http(app)
@@ -965,10 +968,100 @@ def test_observe_services_wraps_note_search() -> None:
         set_movie_seen=SetMovieSeen(MemoryWatchlist()),
         get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())),
         get_movie_details=movie_details_use_case(),
+        suggest_movies=FakeSuggestMovies(),
     )
     observed = telemetry.observe_services(services).search_movie_extract
     assert isinstance(observed, telemetry.ObservedMovieExtractSearch)
     assert observed.inner is note_search
+
+
+async def test_suggest_span_records_counts_and_quota_outcome(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import lumiere.observability as telemetry
+    from lumiere.domain.movie_suggestions import SuggestMoviesResult
+    from tests.fakes.movie_suggestions import FakeSuggestMovies
+
+    exporter = InMemorySpanExporter()
+    logfire.configure(
+        send_to_logfire=False,
+        console=False,
+        inspect_arguments=False,
+        add_baggage_to_attributes=False,
+        additional_span_processors=[SimpleSpanProcessor(exporter)],
+    )
+    monkeypatch.setattr(telemetry, "_configure_export", lambda: True)
+    telemetry.configure_observability(True)
+    try:
+        inner = FakeSuggestMovies(
+            SuggestMoviesResult(
+                (
+                    sample_movie(1, title="SENTINEL_MOVIE"),
+                    sample_movie(2, title="SENTINEL_OTHER"),
+                )
+            )
+        )
+        suggest = telemetry.ObservedSuggestMovies(inner)
+        context = GuestContext(uuid4(), "SENTINEL_IP")
+        await suggest.execute(context)
+        for error in (SearchFailed("quota"), SearchFailed("SENTINEL_CATEGORY")):
+            inner.error = error
+            with pytest.raises(SearchFailed):
+                await suggest.execute(context)
+        spans = [s for s in exporter.get_finished_spans() if s.name == "movies.suggest"]
+        attributes = [dict(s.attributes or {}) for s in spans]
+        assert len(attributes) == 3
+        assert attributes[0].get("movie_count") == 2
+        assert attributes[0].get("quota_outcome") == "admitted"
+        assert attributes[1].get("failure_category") == "quota"
+        assert attributes[1].get("quota_outcome") == "rejected"
+        assert attributes[2].get("failure_category") == "internal"
+        assert attributes[2].get("quota_outcome") == "failed"
+        assert "SENTINEL" not in json.dumps(attributes, default=str)
+    finally:
+        telemetry.configure_observability(False)
+
+
+def test_observe_services_wraps_suggestions() -> None:
+    import lumiere.observability as telemetry
+    from tests.fakes.movie_suggestions import FakeSuggestMovies
+
+    inner = FakeSuggestMovies()
+    services = HttpServices(
+        SearchPeople(
+            FakeCatalog(),
+            AdmittingGate(FakeAdmission(), FakeClock()),
+            FakePeopleQueue(),
+        ),
+        GuestIdentityService(MemoryAccess(), UsagePolicy(*(100 for _ in range(16)))),
+        b"synthetic-key",
+        search_movies=SearchMovies(
+            FakeMovieCatalog(),
+            AdmittingGate(FakeAdmission(), FakeClock()),
+            FakeMoviesQueue(),
+        ),
+        search_movie_extract=SearchMovieExtract(
+            FakeTitleExtractor(),
+            FakeAdmission(),
+            FakeClock(),
+            FakeMovieCatalog(),
+            AdmittingGate(FakeAdmission()),
+            FakeMoviesQueue(),
+        ),
+        list_following=ListFollowing(MemoryFollowing()),
+        follow_person=FollowPerson(MemoryFollowing(), RecordingFilmographyQueue()),
+        unfollow_person=UnfollowPerson(MemoryFollowing()),
+        list_timeline=RejectedTimeline(),
+        save_movie=SaveMovie(MemoryWatchlist()),
+        remove_movie=RemoveMovie(MemoryWatchlist()),
+        set_movie_seen=SetMovieSeen(MemoryWatchlist()),
+        get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())),
+        get_movie_details=movie_details_use_case(),
+        suggest_movies=inner,
+    )
+    observed = telemetry.observe_services(services).suggest_movies
+    assert isinstance(observed, telemetry.ObservedSuggestMovies)
+    assert observed.inner is inner
 
 
 async def test_timeline_search_spans_record_query_presence_cache_and_provider(
@@ -1290,6 +1383,8 @@ async def test_query_embedding_span_encloses_the_provider_call_on_a_miss(
         ),
         ("GET", "/api/v1/movies/search", None, "http.movies.search", None),
         ("POST", "/api/v1/movies/550", None, "http.other", None),
+        ("POST", "/api/v1/movies/suggestions", None, "http.movies.suggest", None),
+        ("GET", "/api/v1/movies/suggestions", None, "http.other", None),
     ],
 )
 async def test_movie_details_requests_get_their_own_http_span(

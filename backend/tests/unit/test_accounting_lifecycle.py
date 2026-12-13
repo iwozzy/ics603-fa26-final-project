@@ -40,6 +40,7 @@ from tests.fakes.movie_search import (
     FakeMovieCatalog,
     FakeMoviesQueue,
 )
+from tests.fakes.movie_suggestions import FakeSuggestMovies
 from tests.fakes.people import ControlledPeoplePersistence
 from tests.fakes.profile import MemoryProfile
 from tests.fakes.search import FakeAdmission, FakeCatalog, FakeClock, FakePeopleQueue
@@ -98,6 +99,7 @@ def make_container(
         set_movie_seen=SetMovieSeen(MemoryWatchlist()),
         get_profile=GetProfile(MemoryProfile(MemoryFollowing(), MemoryWatchlist())),
         get_movie_details=movie_details_use_case(),
+        suggest_movies=FakeSuggestMovies(),
     )
     return AppContainer(
         services,

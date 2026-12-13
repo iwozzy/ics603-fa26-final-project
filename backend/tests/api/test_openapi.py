@@ -290,3 +290,18 @@ def test_openapi_movie_details_contract(api: Api) -> None:
     assert credit["properties"]["provider_id"]["type"] == "integer"
     id_types = {item.get("type") for item in credit["properties"]["id"]["anyOf"]}
     assert id_types == {"integer", "null"}
+
+
+def test_openapi_suggestions_contract(api: Api) -> None:
+    document = create_app(api.services).openapi()
+    path = document["paths"]["/api/v1/movies/suggestions"]
+    assert set(path) == {"post"}
+    operation = path["post"]
+    assert operation["operationId"] == "suggestMovies"
+    assert set(operation["responses"]) == {"200", "500"}
+    assert "content" not in operation["responses"]["500"]
+    assert "requestBody" not in operation
+    assert "parameters" not in operation
+    schema = document["components"]["schemas"]["SuggestMoviesResponse"]
+    assert schema["required"] == ["movies"]
+    assert schema["properties"]["movies"]["maxItems"] == 3

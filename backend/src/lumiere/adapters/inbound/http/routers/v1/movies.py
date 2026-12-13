@@ -12,6 +12,7 @@ from lumiere.adapters.inbound.http.deps import HttpServices
 from lumiere.adapters.inbound.http.schemas.movie_details import MovieDetailsResponse
 from lumiere.adapters.inbound.http.schemas.movies import (
     SearchMoviesResponse,
+    SuggestMoviesResponse,
     note_response,
 )
 from lumiere.domain.errors import SearchFailed
@@ -99,7 +100,25 @@ def movies_router(services: HttpServices) -> APIRouter:
         response.headers["Cache-Control"] = "no-store"
         return note_response(result)
 
-    # Registered after both search routes so /api/v1/movies/search never
+    @router.post(
+        "/api/v1/movies/suggestions",
+        operation_id="suggestMovies",
+        response_model=SuggestMoviesResponse,
+        responses={500: {"description": "Suggestions failed"}},
+    )
+    async def suggest(request: Request, response: Response) -> SuggestMoviesResponse:
+        # The server reads the guest's follows and watchlist; the request has no body.
+        check_origin(request, services)
+        context = await services.guests.resolve(
+            request.cookies.get(COOKIE_NAME),
+            quota_ip_key(request, services),
+            datetime.now(UTC),
+        )
+        result = await services.suggest_movies.execute(context)
+        response.headers["Cache-Control"] = "no-store"
+        return SuggestMoviesResponse.from_result(result)
+
+    # Registered after the search and suggestion routes so neither path ever
     # parses as a movie id.
     @router.get(
         "/api/v1/movies/{movie_id}",

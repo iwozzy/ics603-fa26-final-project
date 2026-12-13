@@ -32,6 +32,8 @@ TIMELINE_FAILURE_CATEGORIES = {
 
 
 MOVIE_SEARCH_PATH = "/api/v1/movies/search"
+MOVIE_SUGGESTIONS_PATH = "/api/v1/movies/suggestions"
+# Every check on this prefix must rule out the search and suggestion paths first.
 MOVIE_DETAILS_PREFIX = "/api/v1/movies/"
 
 
@@ -46,7 +48,11 @@ async def validation_failure(request: Request, exc: RequestValidationError) -> R
     if request.url.path == "/api/v1/timeline":
         request.state.failure_category = "invalid_request"
         return failure_response()
-    if request.url.path in {"/api/v1/people/search", MOVIE_SEARCH_PATH}:
+    if request.url.path in {
+        "/api/v1/people/search",
+        MOVIE_SEARCH_PATH,
+        MOVIE_SUGGESTIONS_PATH,
+    }:
         return failure_response()
     if request.url.path.startswith(MOVIE_DETAILS_PREFIX):
         request.state.failure_category = "invalid_request"
@@ -140,6 +146,7 @@ class FailureBoundary:
         note_search_deadline: float = 35,
         photo_upload_deadline: float = 60,
         photo_search_deadline: float = 45,
+        suggestion_deadline: float = 35,
     ) -> None:
         self.app = app
         self.deadline = deadline
@@ -149,6 +156,8 @@ class FailureBoundary:
         # (30 s photo model, 10 s title phase, 5 s margin) starts at the final chunk.
         self.photo_upload_deadline = photo_upload_deadline
         self.photo_search_deadline = photo_search_deadline
+        # Suggestions: 20 s for the model plus the 10 s title phase, with margin.
+        self.suggestion_deadline = suggestion_deadline
         self._operations: set[asyncio.Task[None]] = set()
 
     def _deadline_for(self, scope: Scope) -> float | None:
@@ -156,6 +165,10 @@ class FailureBoundary:
         # would cut a large bundle short on a slow connection.
         if not is_reserved_path(scope["path"]):
             return None
+        if scope["path"] == MOVIE_SUGGESTIONS_PATH:
+            return (
+                self.suggestion_deadline if scope["method"] == "POST" else self.deadline
+            )
         if scope["path"] != MOVIE_SEARCH_PATH:
             return self.deadline
         # Parse as Starlette does and judge the value FastAPI binds (the last one).

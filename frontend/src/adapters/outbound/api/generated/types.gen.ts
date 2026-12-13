@@ -328,6 +328,16 @@ export type SearchPeopleResponse = {
     query: string;
 };
 
+/**
+ * SuggestMoviesResponse
+ */
+export type SuggestMoviesResponse = {
+    /**
+     * Movies
+     */
+    movies: Array<MovieSearchCandidateResponse>;
+};
+
 export type TimelineDirection = 'older' | 'newer';
 
 /**
@@ -577,6 +587,29 @@ export type SearchMoviesByPhotoResponses = {
 };
 
 export type SearchMoviesByPhotoResponse = SearchMoviesByPhotoResponses[keyof SearchMoviesByPhotoResponses];
+
+export type SuggestMoviesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/movies/suggestions';
+};
+
+export type SuggestMoviesErrors = {
+    /**
+     * Suggestions failed
+     */
+    500: unknown;
+};
+
+export type SuggestMoviesResponses = {
+    /**
+     * Successful Response
+     */
+    200: SuggestMoviesResponse;
+};
+
+export type SuggestMoviesResponse2 = SuggestMoviesResponses[keyof SuggestMoviesResponses];
 
 export type GetMovieDetailsData = {
     body?: never;

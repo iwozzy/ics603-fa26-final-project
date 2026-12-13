@@ -8,6 +8,7 @@ from asgi_lifespan import LifespanManager
 
 from lumiere.adapters.inbound.http.deps import HttpServices
 from lumiere.adapters.inbound.http.timeline_cursor import Base64TimelineCursorCodec
+from lumiere.application.title_validation import TitleValidator
 from lumiere.application.use_cases.following import (
     FollowPerson,
     ListFollowing,
@@ -20,6 +21,7 @@ from lumiere.application.use_cases.profile import GetProfile
 from lumiere.application.use_cases.search_movie_extract import SearchMovieExtract
 from lumiere.application.use_cases.search_movies import SearchMovies
 from lumiere.application.use_cases.search_people import SearchPeople
+from lumiere.application.use_cases.suggest_movies import SuggestMovies
 from lumiere.application.use_cases.watchlist import RemoveMovie, SaveMovie, SetMovieSeen
 from lumiere.domain.access import UsagePolicy
 from lumiere.domain.timeline import TimelineWindow
@@ -32,6 +34,7 @@ from tests.fakes.movie_credits import ScriptedMovieCreditsCatalog
 from tests.fakes.movie_details import RecordingMovieCreditsQueue, StubMovieDetails
 from tests.fakes.movie_note import FakeTitleExtractor
 from tests.fakes.movie_search import FakeMovieCatalog, FakeMoviesQueue, sample_movie
+from tests.fakes.movie_suggestions import FakeMovieSuggester
 from tests.fakes.profile import MemoryProfile
 from tests.fakes.search import (
     FakeAdmission,
@@ -61,6 +64,7 @@ class Api:
     movie_details: StubMovieDetails
     movie_credits: ScriptedMovieCreditsCatalog
     movie_credits_queue: RecordingMovieCreditsQueue
+    suggester: FakeMovieSuggester
 
 
 @pytest.fixture
@@ -103,6 +107,7 @@ async def api() -> AsyncIterator[Api]:
     movie_details.hydrated_at = FakeClock().now()
     movie_credits = ScriptedMovieCreditsCatalog()
     movie_credits_queue = RecordingMovieCreditsQueue()
+    suggester = FakeMovieSuggester()
     services = HttpServices(
         SearchPeople(catalog, AdmittingGate(admission, FakeClock()), FakePeopleQueue()),
         sessions,
@@ -135,6 +140,14 @@ async def api() -> AsyncIterator[Api]:
             movie_credits_queue,
             FakeClock(),
         ),
+        suggest_movies=SuggestMovies(
+            profile,
+            suggester,
+            admission,
+            FakeClock(),
+            TitleValidator(movies, AdmittingGate(admission, FakeClock())),
+            movies_queue,
+        ),
     )
     app = create_app(services)
     async with (
@@ -160,4 +173,5 @@ async def api() -> AsyncIterator[Api]:
             movie_details,
             movie_credits,
             movie_credits_queue,
+            suggester,
         )
