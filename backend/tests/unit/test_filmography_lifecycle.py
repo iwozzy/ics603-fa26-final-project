@@ -13,6 +13,7 @@ from lumiere.adapters.outbound.clients.tmdb_filmography.client import (
 )
 from lumiere.adapters.outbound.persistence.pools import PoolRegistry
 from lumiere.application.filmography_hydrator import FilmographyHydrator
+from lumiere.application.movie_credits_writer import MovieCreditsWriter
 from lumiere.application.movies_writer import MoviesWriter
 from lumiere.application.people_writer import PeopleWriter
 from lumiere.application.provider_dispatch import ProviderDispatch
@@ -40,7 +41,7 @@ from tests.fakes.embeddings import idle_embedding_worker, synthetic_text_embedde
 from tests.fakes.following import MemoryFollowing
 from tests.fakes.gate import AdmittingGate
 from tests.fakes.hydration import ControlledFilmography, ControlledHydrationClock
-from tests.fakes.movie_credits import idle_movie_credits_worker
+from tests.fakes.movie_credits import MemoryMovieCredits, idle_movie_credits_worker
 from tests.fakes.movie_details import StubMovieDetails
 from tests.fakes.movie_note import FakeTitleExtractor, synthetic_title_extractor
 from tests.fakes.movie_search import (
@@ -164,6 +165,7 @@ def runtime(monkeypatch: pytest.MonkeyPatch, *, attempt_timeout: float = 5) -> R
         synthetic_text_embedder(),
         idle_embedding_worker(),
         idle_movie_credits_worker(),
+        MovieCreditsWriter(MemoryMovieCredits()),
     )
     return Runtime(
         container, clock, store, access, requests, tuple(dispose.values()), following

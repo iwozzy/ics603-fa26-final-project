@@ -27,6 +27,20 @@ class PendingMovie:
     provider_id: int
 
 
+@dataclass(frozen=True)
+class StampOnly:
+    """A movie TMDB answered permanently: stamp it so it is not fetched for a week."""
+
+    provider_id: int
+
+
+type MovieCreditsEntry = HydratedMovie | StampOnly
+
+
+class MovieCreditsQueue(Protocol):
+    def enqueue(self, batch: tuple[MovieCreditsEntry, ...]) -> bool: ...
+
+
 class MovieCreditsCatalog(Protocol):
     async def fetch(self, provider_id: int) -> HydratedMovie: ...
 

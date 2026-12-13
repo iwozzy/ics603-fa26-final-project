@@ -58,6 +58,7 @@ from lumiere.adapters.outbound.persistence.watchlist_unit_of_work import (
 )
 from lumiere.application.filmography_hydrator import FilmographyHydrator
 from lumiere.application.movie_credits_worker import MovieCreditsWorker
+from lumiere.application.movie_credits_writer import MovieCreditsWriter
 from lumiere.application.movies_writer import MoviesWriter
 from lumiere.application.overview_embedding_worker import OverviewEmbeddingWorker
 from lumiere.application.people_writer import PeopleWriter
@@ -88,12 +89,14 @@ from lumiere.observability import (
     observe_embedding_pass,
     observe_movie_credits_batch,
     observe_movie_credits_pass,
+    observe_movie_credits_write,
     observe_movies_write,
     observe_people_write,
     observe_query_embedding,
     observe_services,
     record_catalog_counts,
     record_hydration,
+    record_movie_credits_write,
     record_movies_write,
     record_people_write,
 )
@@ -123,12 +126,14 @@ class AppContainer:
     text_embedder: PydanticAITextEmbedder
     embedding_worker: OverviewEmbeddingWorker
     movie_credits_worker: MovieCreditsWorker
+    movie_credits_writer: MovieCreditsWriter
     _closing: asyncio.Task[None] | None = field(default=None, init=False, repr=False)
 
     async def startup(self) -> None:
         await self.admission.start(SystemClock().now())
         self.people_writer.start()
         self.movies_writer.start()
+        self.movie_credits_writer.start()
         self.filmography_hydrator.start()
         self.embedding_worker.start()
         self.embedding_worker.request()
@@ -156,6 +161,7 @@ class AppContainer:
             self.admission.close(),
             self.people_writer.close(),
             self.movies_writer.close(),
+            self.movie_credits_writer.close(),
             self.embedding_worker.close(),
             self.movie_credits_worker.close(),
             return_exceptions=True,
@@ -189,6 +195,7 @@ def build_container(settings: Settings) -> AppContainer:
     people_pool = pools.register("people_writer", database_url)
     hydration_pool = pools.register("movie_hydration", database_url)
     movies_pool = pools.register("movie_writer", database_url)
+    movie_credits_writer_pool = pools.register("movie_credits_writer", database_url)
     embeddings_pool = pools.register(
         "embeddings_worker", database_url, pool_size=1, max_overflow=0
     )
@@ -199,6 +206,7 @@ def build_container(settings: Settings) -> AppContainer:
     instrument_database(people_pool.engine.sync_engine)
     instrument_database(hydration_pool.engine.sync_engine)
     instrument_database(movies_pool.engine.sync_engine)
+    instrument_database(movie_credits_writer_pool.engine.sync_engine)
     instrument_database(embeddings_pool.engine.sync_engine)
     instrument_database(movie_credits_pool.engine.sync_engine)
     client = httpx.AsyncClient(
@@ -254,6 +262,11 @@ def build_container(settings: Settings) -> AppContainer:
     )
     movies_writer = MoviesWriter(
         movies_uows, report=record_movies_write, observe=observe_movies_write
+    )
+    movie_credits_writer = MovieCreditsWriter(
+        partial(PostgresMovieCreditsUnitOfWork, movie_credits_writer_pool.sessions),
+        report=record_movie_credits_write,
+        observe=observe_movie_credits_write,
     )
     clock = SystemClock()
     dispatch = ProviderDispatch(admission, clock)
@@ -353,4 +366,5 @@ def build_container(settings: Settings) -> AppContainer:
         text_embedder,
         embedding_worker,
         movie_credits_worker,
+        movie_credits_writer,
     )

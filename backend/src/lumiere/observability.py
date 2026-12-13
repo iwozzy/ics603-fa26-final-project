@@ -483,6 +483,12 @@ def observe_movies_write(
     return _observe_write("movies.persistence", observation)
 
 
+def observe_movie_credits_write(
+    observation: WriteObservation,
+) -> AbstractContextManager[None]:
+    return _observe_write("movie_credits.persistence", observation)
+
+
 def _record_write(name: str, event: WriteEvent) -> None:
     if not _enabled or event.kind in {"started", "succeeded", "failed"}:
         return
@@ -505,6 +511,10 @@ def record_people_write(event: PeopleWriteEvent) -> None:
 
 def record_movies_write(event: WriteEvent) -> None:
     _record_write("movies.persistence", event)
+
+
+def record_movie_credits_write(event: WriteEvent) -> None:
+    _record_write("movie_credits.persistence", event)
 
 
 class ObservedListTimeline:
