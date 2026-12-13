@@ -18,6 +18,7 @@ from lumiere.adapters.outbound.persistence.people_repository import (
     PostgresPeopleRepository,
 )
 from lumiere.application.use_cases.following import (
+    GUEST_FOLLOW_LIMIT,
     FollowPerson,
     ListFollowing,
     UnfollowPerson,
@@ -32,6 +33,11 @@ from tests.fakes.search import sample_person
 Factory = Callable[[], PostgresFollowingUnitOfWork]
 
 
+# The people that fill the list to the cap; OVER is one past it.
+FULL = tuple(range(1, GUEST_FOLLOW_LIMIT + 1))
+OVER = GUEST_FOLLOW_LIMIT + 1
+
+
 def identity(i: int) -> PersonIdentity:
     return PersonIdentity(CatalogProvider.TMDB, i)
 
@@ -41,7 +47,7 @@ async def seed(factory: Factory) -> GuestContext:
     async with factory() as uow:
         uow.session.add(GuestProfileRow(id=context.profile_id))
         await PostgresPeopleRepository(uow.session).upsert_batch(
-            tuple(sample_person(i) for i in range(1, 5))
+            tuple(sample_person(i) for i in range(1, GUEST_FOLLOW_LIMIT + 2))
         )
         await uow.commit()
     return context
@@ -51,8 +57,8 @@ async def seed(factory: Factory) -> GuestContext:
     ("existing", "target", "failure", "expected"),
     [
         ((), 4, None, [4]),
-        ((1, 2, 3), 1, None, [3, 2, 1]),
-        ((1, 2, 3), 4, "follow_limit", [3, 2, 1]),
+        (FULL, 1, None, list(reversed(FULL))),
+        (FULL, OVER, "follow_limit", list(reversed(FULL))),
     ],
 )
 async def test_follow_uses_three_statements(
@@ -86,13 +92,13 @@ async def test_follow_uses_three_statements(
                     await follow.execute(identity(target), context)
         finally:
             event.remove(engine, "before_cursor_execute", capture)
-    # A fresh transaction must never see the speculative fourth membership.
+    # A fresh transaction must never see the speculative over-cap membership.
     result = await ListFollowing(following_uows).execute(context)
     assert [p.provider_id for p in result.people] == expected
     assert len(statements) == 3
 
 
-@pytest.mark.parametrize("existing", [(), (1, 2, 3)])
+@pytest.mark.parametrize("existing", [(), FULL])
 async def test_missing_person_fails_even_at_cap(
     following_uows: Factory, existing: tuple[int, ...]
 ) -> None:
@@ -150,11 +156,11 @@ async def test_two_concurrent_distinct_follows_from_two_allow_exactly_one(
 ) -> None:
     context = await seed(following_uows)
     follow = FollowPerson(following_uows, RecordingFilmographyQueue())
-    for i in (1, 2):
+    for i in range(1, GUEST_FOLLOW_LIMIT):
         await follow.execute(identity(i), context)
     results = await asyncio.wait_for(
         asyncio.gather(
-            *(follow.execute(identity(i), context) for i in (3, 4)),
+            *(follow.execute(identity(i), context) for i in (GUEST_FOLLOW_LIMIT, OVER)),
             return_exceptions=True,
         ),
         3,
@@ -163,7 +169,9 @@ async def test_two_concurrent_distinct_follows_from_two_allow_exactly_one(
     failures = [r for r in results if isinstance(r, FollowingFailed)]
     assert len(failures) == 1 and failures[0].category == "follow_limit"
     async with following_uows() as uow:
-        assert len(await uow.follows.list_people(context.profile_id)) == 3
+        assert (
+            len(await uow.follows.list_people(context.profile_id)) == GUEST_FOLLOW_LIMIT
+        )
 
 
 async def test_concurrent_repeat_creates_one_row(following_uows: Factory) -> None:
@@ -420,9 +428,9 @@ async def test_sequential_follow_and_unfollow_preserve_action_order(
 ) -> None:
     context = await seed(following_uows)
     follow = FollowPerson(following_uows, RecordingFilmographyQueue())
-    for i in (1, 2, 3):
+    for i in FULL:
         await follow.execute(identity(i), context)
-    target = identity(1 if same_person else 4)
+    target = identity(1 if same_person else OVER)
     if delete_first:
         await UnfollowPerson(following_uows).execute(identity(1), context)
         await follow.execute(target, context)
@@ -437,12 +445,13 @@ async def test_sequential_follow_and_unfollow_preserve_action_order(
         p.provider_id
         for p in (await ListFollowing(following_uows).execute(context)).people
     }
+    rest = set(FULL) - {1}
     assert result == (
-        {1, 2, 3}
+        set(FULL)
         if same_person and delete_first
-        else {2, 3, 4}
+        else rest | {OVER}
         if delete_first
-        else {2, 3}
+        else rest
     )
 
 

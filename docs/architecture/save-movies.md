@@ -1,6 +1,6 @@
 # F005 save movies architecture
 
-Implemented from the [approved F005 design](../superpowers/specs/2026-11-30-F005-save-movies-design.md), 2026-11-30. Guests save movies from Movies search to a watchlist of at most ten movies, optionally marking a movie seen. Seen implies saved: a watchlist movie is either **saved** or **saved and seen**. F005 itself had no Watchlist screen, removal, or un-seeing; [F006 watchlist](watchlist.md) adds them on a separate tab, and Search stays one-way. The same increment adds `GET /api/v1/profile`, the single read the client now uses for following and watchlist. Behavior mirrors [F002 following](follow-people.md) wherever the design is silent.
+Implemented from the [approved F005 design](../superpowers/specs/2026-11-30-F005-save-movies-design.md), 2026-11-30. Guests save movies from Movies search to a watchlist of at most one hundred movies (ten until the 2026-12-13 UI polish batch), optionally marking a movie seen. Seen implies saved: a watchlist movie is either **saved** or **saved and seen**. F005 itself had no Watchlist screen, removal, or un-seeing; [F006 watchlist](watchlist.md) adds them on a separate tab, and Search stays one-way. The same increment adds `GET /api/v1/profile`, the single read the client now uses for following and watchlist. Behavior mirrors [F002 following](follow-people.md) wherever the design is silent.
 
 ```mermaid
 flowchart TD
@@ -27,7 +27,7 @@ flowchart TD
 {"movies": [{"provider": "tmdb", "provider_id": 122906, "title": "About Time",
              "release_date": "2013-06-27", "poster_image_url": "https://image.tmdb.org/t/p/w92/…",
              "overview": "…", "seen": false}],
- "limit": 10}
+ "limit": 100}
 ```
 
 Each movie has the search candidate's six public fields plus `seen`. `poster_image_url` expands the stored bare TMDB path with the same `w92` helper Movies search uses (`poster_image_url()` in `tmdb_movies/mapper.py`); Since F006, `release_date` (ISO date, `null` when undated) replaces `release_year` here and in Movies search, and movies are ordered `release_date DESC NULLS FIRST, title ASC, movie_id DESC` (F005 shipped `release_year` and `saved_at DESC, movie_id DESC`). Internal IDs and `saved_at` are not exposed. There is no watchlist `GET`; F006 adds `DELETE` and `PATCH` (see [watchlist](watchlist.md)).
@@ -35,7 +35,7 @@ Each movie has the search candidate's six public fields plus `seen`. `poster_ima
 `GET /api/v1/profile` (operation `getProfile`) returns both lists, each with exactly the shape of its POST response:
 
 ```json
-{"following": {"people": [], "limit": 3}, "watchlist": {"movies": [], "limit": 10}}
+{"following": {"people": [], "limit": 50}, "watchlist": {"movies": [], "limit": 100}}
 ```
 
 Both endpoints use existing guest-cookie resolution and return `Cache-Control: no-store` on success and failure. Every failure is an empty `500`, including invalid body/identity/origin, missing profile or movie, the cap, storage, and deadline; OpenAPI advertises no `422`. POST applies the existing origin check. Neither endpoint calls the provider, charges usage, writes catalog data, or enqueues hydration.
@@ -63,9 +63,9 @@ A row's existence means the movie is saved. Downgrade drops only `watchlist`.
 1. Lock the resolved guest profile with `SELECT … FOR UPDATE`; a missing profile fails (`session`).
 2. One upsert statement resolves `movies.tmdb_id` in a CTE and runs `INSERT … SELECT … ON CONFLICT (profile_id, movie_id) DO UPDATE SET seen = watchlist.seen OR excluded.seen`, then selects the movie CTE so repeats still report that the local movie exists. A missing movie fails (`missing_movie`). `saved_at` is never updated on conflict, and `seen` is never cleared.
 3. Read the watchlist.
-4. More than ten movies fails (`watchlist_limit`) and rolls back; otherwise commit, then return.
+4. More than one hundred movies fails (`watchlist_limit`) and rolls back; otherwise commit, then return.
 
-The profile lock serializes saves per guest, so concurrent saves never commit an eleventh movie. Re-saving or marking seen an already-saved movie succeeds at the cap, because it does not add a row.
+The profile lock serializes saves per guest, so concurrent saves never commit a hundred-and-first movie. Re-saving or marking seen an already-saved movie succeeds at the cap, because it does not add a row.
 
 `GetProfile` reads following then watchlist inside one `PostgresProfileUnitOfWork`, which opens its connection with REPEATABLE READ and read-only execution options, sent as part of BEGIN, so both lists reflect the same snapshot.
 
@@ -79,7 +79,7 @@ Movie rows exist only after Movies search's best-effort background writer has st
 - **Per-list state.** Each list has its own confirmed snapshot, load phase, revision, and serial intent queue. A slow follow never delays a save, and the reverse also holds. Click order is preserved within each list.
 - **Staleness.** A profile read records both lists' revisions when it starts. On success it adopts each list only if that list is unchanged since then. For example, a save made during a read keeps its projection, while the read's following is still adopted. On failure, only unchanged lists become `failed`. A settling mutation changes only its own list's data and phase, so a watchlist save cannot mark following ready. A guest change aborts the read and both queues and clears both lists.
 - **Mutations.** Follow POST replaces confirmed following, and unfollow DELETE removes locally (unchanged from F002). Save POST replaces confirmed watchlist. A failure removes only that intent. There is no retry and no reconciliation read.
-- **Projection.** The watchlist view replays pending save intents over the confirmed watchlist. An absent movie is added with the intent's `seen` (since F006 the projected list is then sorted by release date, so it lands in its final position). A present movie becomes `seen = existing.seen || intent.seen`. Pending movies use the search candidate summary until the server returns its own. `canSave` means the watchlist is known and has fewer than ten projected movies. `requestSave` rejects no-ops: `Add +` on a projected movie, `Seen?` on a projected seen movie, and either action on an unsaved movie at the cap.
+- **Projection.** The watchlist view replays pending save intents over the confirmed watchlist. An absent movie is added with the intent's `seen` (since F006 the projected list is then sorted by release date, so it lands in its final position). A present movie becomes `seen = existing.seen || intent.seen`. Pending movies use the search candidate summary until the server returns its own. `canSave` means the watchlist is known and has fewer than `limit` (one hundred) projected movies. `requestSave` rejects no-ops: `Add +` on a projected movie, `Seen?` on a projected seen movie, and either action on an unsaved movie at the cap.
 
 The rollback rules follow from replay. A failed `Seen?` on a saved movie restores `Seen?`. A failed `Seen?` on an unsaved movie restores both buttons, unless an `Add +` for it is still pending or confirmed. A queued `Seen?` survives a failed `Add +` before it.
 

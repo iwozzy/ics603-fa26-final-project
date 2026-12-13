@@ -4,6 +4,7 @@ from dataclasses import replace
 import httpx
 import pytest
 
+from lumiere.application.use_cases.following import GUEST_FOLLOW_LIMIT
 from lumiere.domain.errors import FollowingFailed, SearchFailed
 from lumiere.main import create_app
 from tests.api.conftest import Api
@@ -15,7 +16,7 @@ async def bootstrap(api: Api) -> None:
     api.following.profiles.update(
         identity.profile_id for identity in api.access.tokens.values()
     )
-    for i in (4139, 2, 3, 4):
+    for i in (4139, *range(2, GUEST_FOLLOW_LIMIT + 2)):
         api.following.people[i] = sample_person(i, known_for=("Alien",))
 
 
@@ -31,14 +32,14 @@ async def test_list_empty_and_follow_exact_snapshot_without_catalog_work(
     await bootstrap(api)
     response = await api.client.get("/api/v1/following")
     assert response.status_code == 200
-    assert response.json() == {"people": [], "limit": 3}
+    assert response.json() == {"people": [], "limit": 50}
     assert response.headers["cache-control"] == "no-store"
     response = await api.client.post(
         "/api/v1/following", json={"provider": "tmdb", "provider_id": 4139}
     )
     assert response.status_code == 200
     assert response.json() == {
-        "limit": 3,
+        "limit": 50,
         "people": [
             {
                 "id": 4139,
@@ -92,14 +93,14 @@ async def test_malformed_json_is_silent(api: Api, method: str, content: bytes) -
     )
 
 
-async def test_missing_person_cap_and_repeat_at_three(api: Api) -> None:
+async def test_missing_person_cap_and_repeat_at_the_limit(api: Api) -> None:
     await bootstrap(api)
     assert_failure(
         await api.client.post(
             "/api/v1/following", json={"provider": "tmdb", "provider_id": 999}
         )
     )
-    for i in (4139, 2, 3):
+    for i in (4139, *range(2, GUEST_FOLLOW_LIMIT + 1)):
         assert (
             await api.client.post(
                 "/api/v1/following", json={"provider": "tmdb", "provider_id": i}
@@ -108,7 +109,8 @@ async def test_missing_person_cap_and_repeat_at_three(api: Api) -> None:
     before = dict(api.following.memberships)
     assert_failure(
         await api.client.post(
-            "/api/v1/following", json={"provider": "tmdb", "provider_id": 4}
+            "/api/v1/following",
+            json={"provider": "tmdb", "provider_id": GUEST_FOLLOW_LIMIT + 1},
         )
     )
     assert (

@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -26,7 +26,12 @@ from lumiere.adapters.outbound.persistence.unit_of_work import PostgresAccessUni
 from lumiere.adapters.outbound.persistence.watchlist_unit_of_work import (
     PostgresWatchlistUnitOfWork,
 )
-from lumiere.application.use_cases.watchlist import RemoveMovie, SaveMovie, SetMovieSeen
+from lumiere.application.use_cases.watchlist import (
+    GUEST_WATCHLIST_LIMIT,
+    RemoveMovie,
+    SaveMovie,
+    SetMovieSeen,
+)
 from lumiere.domain.access import GuestContext
 from lumiere.domain.errors import WatchlistFailed
 from lumiere.domain.people import CatalogProvider
@@ -46,7 +51,9 @@ def identity(i: int) -> MovieIdentity:
     return MovieIdentity(CatalogProvider.TMDB, i)
 
 
-async def seed(factory: Factory, count: int = 12) -> GuestContext:
+async def seed(
+    factory: Factory, count: int = GUEST_WATCHLIST_LIMIT + 2
+) -> GuestContext:
     context = GuestContext(uuid4(), "synthetic")
     async with factory() as uow:
         uow.session.add(GuestProfileRow(id=context.profile_id))
@@ -55,7 +62,7 @@ async def seed(factory: Factory, count: int = 12) -> GuestContext:
                 sample_movie(
                     i,
                     title=f"Movie {i}",
-                    release_date=date(2013, 1, i),
+                    release_date=date(2013, 1, 1) + timedelta(days=i - 1),
                     provider_poster_path=None,
                 )
                 for i in range(1, count + 1)
@@ -158,7 +165,7 @@ async def test_list_maps_fields(watchlist_uows: Factory) -> None:
                 ids[1],
             ),
         ),
-        10,
+        GUEST_WATCHLIST_LIMIT,
     )
 
 
@@ -219,14 +226,19 @@ async def test_list_orders_undated_first_then_newest_then_title_then_id(
     ]
 
 
-async def test_concurrent_saves_never_commit_eleventh(watchlist_uows: Factory) -> None:
+async def test_concurrent_saves_never_commit_past_the_limit(
+    watchlist_uows: Factory,
+) -> None:
     context = await seed(watchlist_uows)
     save = SaveMovie(watchlist_uows)
-    for i in range(1, 10):
+    for i in range(1, GUEST_WATCHLIST_LIMIT):
         await save.execute(identity(i), False, context)
     results = await asyncio.wait_for(
         asyncio.gather(
-            *(save.execute(identity(i), False, context) for i in (10, 11)),
+            *(
+                save.execute(identity(i), False, context)
+                for i in (GUEST_WATCHLIST_LIMIT, GUEST_WATCHLIST_LIMIT + 1)
+            ),
             return_exceptions=True,
         ),
         3,
@@ -234,18 +246,18 @@ async def test_concurrent_saves_never_commit_eleventh(watchlist_uows: Factory) -
     assert len([r for r in results if isinstance(r, WatchlistSnapshot)]) == 1
     failures = [r for r in results if isinstance(r, WatchlistFailed)]
     assert len(failures) == 1 and failures[0].category == "watchlist_limit"
-    assert len(await rows(watchlist_uows)) == 10
+    assert len(await rows(watchlist_uows)) == GUEST_WATCHLIST_LIMIT
 
 
 async def test_mark_seen_at_cap_succeeds(watchlist_uows: Factory) -> None:
     context = await seed(watchlist_uows)
     save = SaveMovie(watchlist_uows)
-    for i in range(1, 11):
+    for i in range(1, GUEST_WATCHLIST_LIMIT + 1):
         await save.execute(identity(i), False, context)
     result = await save.execute(identity(3), True, context)
-    assert len(result.movies) == 10
+    assert len(result.movies) == GUEST_WATCHLIST_LIMIT
     assert next(m for m in result.movies if m.provider_id == 3).seen is True
-    assert len(await rows(watchlist_uows)) == 10
+    assert len(await rows(watchlist_uows)) == GUEST_WATCHLIST_LIMIT
 
 
 async def saved(factory: Factory) -> dict[int, tuple[datetime, bool]]:
@@ -304,14 +316,14 @@ async def test_set_seen_never_inserts(watchlist_uows: Factory) -> None:
 async def test_remove_frees_a_slot_at_cap(watchlist_uows: Factory) -> None:
     context = await seed(watchlist_uows)
     save = SaveMovie(watchlist_uows)
-    for i in range(1, 11):
+    for i in range(1, GUEST_WATCHLIST_LIMIT + 1):
         await save.execute(identity(i), False, context)
     await RemoveMovie(watchlist_uows).execute(identity(3), context)
-    result = await save.execute(identity(11), False, context)
-    assert len(result.movies) == 10
-    assert 3 not in {m.provider_id for m in result.movies} and 11 in {
-        m.provider_id for m in result.movies
-    }
+    result = await save.execute(identity(GUEST_WATCHLIST_LIMIT + 1), False, context)
+    assert len(result.movies) == GUEST_WATCHLIST_LIMIT
+    assert 3 not in {m.provider_id for m in result.movies} and (
+        GUEST_WATCHLIST_LIMIT + 1
+    ) in {m.provider_id for m in result.movies}
 
 
 async def test_profile_uow_is_repeatable_read_read_only(

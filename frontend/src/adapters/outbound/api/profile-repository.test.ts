@@ -6,7 +6,7 @@ import { mapProfileSnapshot } from './watchlist-mappers';
 
 const person = { id: 17, provider: 'tmdb', provider_id: 4139, name: 'Tom', known_for_department: null, profile_image_url: null, known_for: ['Alien'] };
 const movie = { id: 550, provider: 'tmdb', provider_id: 122906, title: 'About Time', release_date: '2013-11-08', poster_image_url: 'https://image.tmdb.org/t/p/w92/a.jpg', overview: 'Time travel.', seen: true };
-const payload = { following: { people: [person], limit: 3 }, watchlist: { movies: [movie], limit: 10 } };
+const payload = { following: { people: [person], limit: 50 }, watchlist: { movies: [movie], limit: 100 } };
 const signal = () => new AbortController().signal;
 const response = (body: unknown = payload, ok = true) => ({ ok, status: ok ? 200 : 500, json: async () => body }) as Response;
 
@@ -15,8 +15,8 @@ test('profile GET reads both lists from /api/v1/profile without caching', async 
   const sessions = new FakeSessions();
   const profile = await new HttpProfileRepository(fetcher, sessions).get(signal());
   expect(profile).toEqual({
-    following: { limit: 3, people: [{ id: 17, provider: 'tmdb', providerId: 4139, name: 'Tom', knownForDepartment: null, profileImageUrl: null, knownFor: ['Alien'] }] },
-    watchlist: { limit: 10, movies: [{ id: 550, provider: 'tmdb', providerId: 122906, title: 'About Time', releaseDate: '2013-11-08', posterImageUrl: 'https://image.tmdb.org/t/p/w92/a.jpg', overview: 'Time travel.', seen: true }] },
+    following: { limit: 50, people: [{ id: 17, provider: 'tmdb', providerId: 4139, name: 'Tom', knownForDepartment: null, profileImageUrl: null, knownFor: ['Alien'] }] },
+    watchlist: { limit: 100, movies: [{ id: 550, provider: 'tmdb', providerId: 122906, title: 'About Time', releaseDate: '2013-11-08', posterImageUrl: 'https://image.tmdb.org/t/p/w92/a.jpg', overview: 'Time travel.', seen: true }] },
   });
   expect(fetcher).toHaveBeenCalledTimes(1);
   const [url, init] = fetcher.mock.calls[0];
@@ -57,16 +57,16 @@ test('maps application ids for followed people and watchlist movies', async () =
 });
 
 test('profile mapper validates limits and identities', () => {
-  expect(() => mapProfileSnapshot({ ...payload, watchlist: { movies: [], limit: 9 } })).toThrow();
-  expect(() => mapProfileSnapshot({ ...payload, watchlist: { movies: [{ ...movie, provider_id: 0 }], limit: 10 } })).toThrow();
-  expect(() => mapProfileSnapshot({ ...payload, watchlist: { movies: [{ ...movie, seen: 'yes' }], limit: 10 } })).toThrow();
-  expect(mapProfileSnapshot({ following: { people: [], limit: 3 }, watchlist: { movies: [], limit: 10 } }))
-    .toEqual({ following: { people: [], limit: 3 }, watchlist: { movies: [], limit: 10 } });
+  expect(() => mapProfileSnapshot({ ...payload, watchlist: { movies: [], limit: 99 } })).toThrow();
+  expect(() => mapProfileSnapshot({ ...payload, watchlist: { movies: [{ ...movie, provider_id: 0 }], limit: 100 } })).toThrow();
+  expect(() => mapProfileSnapshot({ ...payload, watchlist: { movies: [{ ...movie, seen: 'yes' }], limit: 100 } })).toThrow();
+  expect(mapProfileSnapshot({ following: { people: [], limit: 50 }, watchlist: { movies: [], limit: 100 } }))
+    .toEqual({ following: { people: [], limit: 50 }, watchlist: { movies: [], limit: 100 } });
 });
 
 test('failed ordinary profile read marks readiness stale so the next read can discover a new guest', async () => {
   let bootstraps = 0, gets = 0;
-  const empty = { following: { people: [], limit: 3 }, watchlist: { movies: [], limit: 10 } };
+  const empty = { following: { people: [], limit: 50 }, watchlist: { movies: [], limit: 100 } };
   const fetcher = jest.fn(async (url: RequestInfo | URL, _init?: RequestInit) => {
     if (url === '/api/v1/guest-session') {
       bootstraps++;

@@ -1,6 +1,7 @@
 import httpx
 import pytest
 
+from lumiere.application.use_cases.watchlist import GUEST_WATCHLIST_LIMIT
 from lumiere.main import create_app
 from tests.api.conftest import Api
 from tests.fakes.watchlist import sample_movie
@@ -21,7 +22,7 @@ async def bootstrap(api: Api) -> None:
     api.watchlist.profiles.update(
         identity.profile_id for identity in api.access.tokens.values()
     )
-    for i in range(1, 12):
+    for i in range(1, GUEST_WATCHLIST_LIMIT + 2):
         api.watchlist.movies[i] = sample_movie(i)
 
 
@@ -38,7 +39,7 @@ async def test_add_returns_only_watchlist_without_catalog_work(api: Api) -> None
     )
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
-    assert response.json() == {"movies": [{**ABOUT_TIME, "seen": False}], "limit": 10}
+    assert response.json() == {"movies": [{**ABOUT_TIME, "seen": False}], "limit": 100}
     assert api.watchlist.commits == 1
     assert (
         not api.catalog.queries
@@ -108,7 +109,7 @@ async def test_missing_movie_cap_and_seen_at_cap(api: Api) -> None:
             json={"provider": "tmdb", "provider_id": 999, "seen": False},
         )
     )
-    for i in range(1, 11):
+    for i in range(1, GUEST_WATCHLIST_LIMIT + 1):
         assert (
             await api.client.post(
                 "/api/v1/watchlist",
@@ -119,7 +120,11 @@ async def test_missing_movie_cap_and_seen_at_cap(api: Api) -> None:
     assert_failure(
         await api.client.post(
             "/api/v1/watchlist",
-            json={"provider": "tmdb", "provider_id": 11, "seen": False},
+            json={
+                "provider": "tmdb",
+                "provider_id": GUEST_WATCHLIST_LIMIT + 1,
+                "seen": False,
+            },
         )
     )
     assert api.watchlist.memberships == before
@@ -127,7 +132,7 @@ async def test_missing_movie_cap_and_seen_at_cap(api: Api) -> None:
         "/api/v1/watchlist", json={"provider": "tmdb", "provider_id": 4, "seen": True}
     )
     assert response.status_code == 200
-    assert len(response.json()["movies"]) == 10
+    assert len(response.json()["movies"]) == GUEST_WATCHLIST_LIMIT
 
 
 async def test_cookie_ownership_and_origin(api: Api) -> None:
@@ -312,7 +317,7 @@ async def test_save_by_id(api: Api) -> None:
     response = await api.client.post("/api/v1/watchlist", json={"id": 1, "seen": False})
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
-    assert response.json() == {"movies": [{**ABOUT_TIME, "seen": False}], "limit": 10}
+    assert response.json() == {"movies": [{**ABOUT_TIME, "seen": False}], "limit": 100}
 
 
 async def test_save_by_id_off_the_timeline_fails(api: Api) -> None:

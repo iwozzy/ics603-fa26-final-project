@@ -113,7 +113,7 @@
       "FollowingResponse": {
         "properties": {
           "limit": {
-            "const": 3,
+            "const": 50,
             "title": "Limit",
             "type": "integer"
           },
@@ -121,7 +121,7 @@
             "items": {
               "$ref": "#/components/schemas/FollowedPersonResponse"
             },
-            "maxItems": 3,
+            "maxItems": 50,
             "title": "People",
             "type": "array"
           }
@@ -867,7 +867,7 @@
       "WatchlistResponse": {
         "properties": {
           "limit": {
-            "const": 10,
+            "const": 100,
             "title": "Limit",
             "type": "integer"
           },
@@ -875,7 +875,7 @@
             "items": {
               "$ref": "#/components/schemas/WatchlistMovieResponse"
             },
-            "maxItems": 10,
+            "maxItems": 100,
             "title": "Movies",
             "type": "array"
           }

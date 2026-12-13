@@ -4,14 +4,14 @@ import { HttpWatchlistRepository } from './watchlist-repository';
 import { mapWatchlistSnapshot } from './watchlist-mappers';
 
 const movie = { id: 1, provider: 'tmdb', provider_id: 5, title: 'About Time', release_date: null, poster_image_url: null, overview: null, seen: true };
-const payload = { movies: [movie], limit: 10 };
+const payload = { movies: [movie], limit: 100 };
 const signal = () => new AbortController().signal;
 const response = (body: unknown = payload, ok = true) => ({ ok, status: ok ? 200 : 500, json: async () => body }) as Response;
 
 test('watchlist POST sends exactly provider, provider_id and seen and maps the response', async () => {
   const fetcher = jest.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => response());
   const snapshot = await new HttpWatchlistRepository(fetcher, new FakeSessions()).save({ provider: 'tmdb', providerId: 5 }, true, signal());
-  expect(snapshot).toEqual({ limit: 10, movies: [{ id: 1, provider: 'tmdb', providerId: 5, title: 'About Time', releaseDate: null, posterImageUrl: null, overview: null, seen: true }] });
+  expect(snapshot).toEqual({ limit: 100, movies: [{ id: 1, provider: 'tmdb', providerId: 5, title: 'About Time', releaseDate: null, posterImageUrl: null, overview: null, seen: true }] });
   const [url, init] = fetcher.mock.calls[0];
   expect(url).toBe('/api/v1/watchlist');
   expect(init).toMatchObject({ method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' } });
@@ -42,7 +42,7 @@ test('rejects non-boolean seen before dispatch', async () => {
 });
 
 test('watchlist mapper rejects more than ten movies', () => {
-  expect(() => mapWatchlistSnapshot({ movies: Array.from({ length: 11 }, (_, i) => ({ ...movie, provider_id: i + 1 })), limit: 10 })).toThrow();
+  expect(() => mapWatchlistSnapshot({ movies: Array.from({ length: 101 }, (_, i) => ({ ...movie, provider_id: i + 1 })), limit: 100 })).toThrow();
 });
 
 const empty = (status: number) => ({ ok: status >= 200 && status < 300, status, json: async () => { throw new Error('no body'); } }) as unknown as Response;

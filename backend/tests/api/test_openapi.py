@@ -175,8 +175,11 @@ def test_openapi_watchlist_and_profile_contracts(api: Api) -> None:
     assert request["additionalProperties"] is False
     assert request["properties"]["seen"]["type"] == "boolean"
     watchlist = schemas["WatchlistResponse"]
-    assert watchlist["properties"]["limit"]["const"] == 10
-    assert watchlist["properties"]["movies"]["maxItems"] == 10
+    assert watchlist["properties"]["limit"]["const"] == 100
+    assert watchlist["properties"]["movies"]["maxItems"] == 100
+    following = schemas["FollowingResponse"]
+    assert following["properties"]["limit"]["const"] == 50
+    assert following["properties"]["people"]["maxItems"] == 50
     movie = schemas[
         watchlist["properties"]["movies"]["items"]["$ref"].rsplit("/", 1)[1]
     ]

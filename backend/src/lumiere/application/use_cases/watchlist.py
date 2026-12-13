@@ -12,7 +12,7 @@ from lumiere.domain.watchlist import (
     WatchlistTarget,
 )
 
-GUEST_WATCHLIST_LIMIT = 10
+GUEST_WATCHLIST_LIMIT = 100
 
 
 def valid_identity(identity: MovieIdentity) -> bool:

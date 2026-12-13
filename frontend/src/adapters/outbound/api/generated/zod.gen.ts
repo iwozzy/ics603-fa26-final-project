@@ -39,8 +39,8 @@ export const zFollowedPersonResponse = z.object({
  * FollowingResponse
  */
 export const zFollowingResponse = z.object({
-    limit: z.literal(3),
-    people: z.array(zFollowedPersonResponse).max(3)
+    limit: z.literal(50),
+    people: z.array(zFollowedPersonResponse).max(50)
 });
 
 /**
@@ -211,8 +211,8 @@ export const zWatchlistMovieResponse = z.object({
  * WatchlistResponse
  */
 export const zWatchlistResponse = z.object({
-    limit: z.literal(10),
-    movies: z.array(zWatchlistMovieResponse).max(10)
+    limit: z.literal(100),
+    movies: z.array(zWatchlistMovieResponse).max(100)
 });
 
 /**

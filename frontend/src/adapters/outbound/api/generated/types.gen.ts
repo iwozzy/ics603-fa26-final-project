@@ -68,7 +68,7 @@ export type FollowingResponse = {
     /**
      * Limit
      */
-    limit: 3;
+    limit: 50;
     /**
      * People
      */
@@ -436,7 +436,7 @@ export type WatchlistResponse = {
     /**
      * Limit
      */
-    limit: 10;
+    limit: 100;
     /**
      * Movies
      */

@@ -1,5 +1,6 @@
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
 import { profileJson } from '../support/profile.ts';
+import { fillFollowing } from '../support/caps.ts';
 const row = (page: Page, index = 0) => page.getByTestId('search-result-' + index);
 const followingRows = (page: Page) => page.getByTestId(/^following-person-/).filter({ visible: true });
 const input = (page: Page) => page.getByRole('textbox', { name: 'Search people' });
@@ -61,9 +62,7 @@ test('follow people by mouse and keyboard; cap, newest-first and reload persiste
   await third.focus(); await expect(third).toBeVisible();
   const thirdResponse = page.waitForResponse(r => r.url().endsWith('/following') && r.request().method() === 'POST');
   await page.keyboard.press('Space'); expect((await thirdResponse).status()).toBe(200);
-  await expect(page.getByRole('button', { name: 'Follow +' })).toHaveCount(0);
-  const direct = await page.request.post('/api/v1/following', { data: { provider: 'tmdb', provider_id: 500 } });
-  expect(direct.status()).toBe(500); expect(await direct.body()).toHaveLength(0);
+  await expect(row(page, 2).getByRole('status')).toBeVisible();
   await page.getByRole('link', { name: 'Following', exact: true }).click();
   await expect(page).toHaveURL(/\/following$/);
   await expect(input(page)).toBeHidden();
@@ -74,6 +73,15 @@ test('follow people by mouse and keyboard; cap, newest-first and reload persiste
   await expect(page.getByRole('button', { name: 'Unfollow' })).toHaveCount(3);
   await page.reload(); await expect(page.getByText('Tom Hanks', { exact: true })).toBeVisible();
   expect(await count(request)).toBe(1);
+  // Fill to the cap: unsaved rows then offer nothing, and the backend refuses one more.
+  // The fill's follows spend the guest's provider budget, so this repeat search is served from the browser cache.
+  await fillFollowing(page, request, 47);
+  await page.goto('/'); await search(page);
+  await row(page, 3).hover();
+  await expect(row(page, 3).getByText('Tom Cruise', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Follow +' })).toHaveCount(0);
+  const direct = await page.request.post('/api/v1/following', { data: { provider: 'tmdb', provider_id: 500 } });
+  expect(direct.status()).toBe(500); expect(await direct.body()).toHaveLength(0);
 });
 
 test('mouse following status hides on leave and keeps its outline after reload', async ({ page }) => {
@@ -95,7 +103,10 @@ test('mouse following status hides on leave and keeps its outline after reload',
 test('following lost third response rolls back without GET and manual retry succeeds at cap', async ({ page, request }) => {
   let followingGets = 0;
   page.on('request', r => { if (r.url().endsWith('/profile') && r.method() === 'GET') followingGets++; });
-  await page.goto('/'); await search(page); await save(page, 0); await save(page, 1);
+  // Search before filling: each follow's hydration spends the guest's provider budget.
+  await page.goto('/'); await search(page); await fillFollowing(page, request, 47);
+  const searches = await count(request);
+  await save(page, 0); await save(page, 1);
   let failedDelivery = false;
   await page.route('**/api/v1/following', async route => {
     if (route.request().method() !== 'POST' || failedDelivery) return route.continue();
@@ -108,8 +119,9 @@ test('following lost third response rolls back without GET and manual retry succ
   await expect(row(page, 2).getByRole('button', { name: 'Follow +' })).toBeVisible();
   expect(followingGets).toBe(getsBeforeFailedDelivery);
   await save(page, 2);
-  expect((await (await page.request.get('/api/v1/following')).json()).people).toHaveLength(3);
-  expect(await count(request)).toBe(1);
+  expect((await (await page.request.get('/api/v1/following')).json()).people).toHaveLength(50);
+  // Follows and retries never search the provider.
+  expect(await count(request)).toBe(searches);
 });
 
 test('following missing catalog person rolls back preserving query and does not reconcile', async ({ page }) => {

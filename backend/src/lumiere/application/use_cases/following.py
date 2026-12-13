@@ -7,7 +7,7 @@ from lumiere.domain.errors import FollowingFailed
 from lumiere.domain.following import FollowingSnapshot, PersonIdentity
 from lumiere.domain.people import MAX_PROVIDER_ID, CatalogProvider
 
-GUEST_FOLLOW_LIMIT = 3
+GUEST_FOLLOW_LIMIT = 50
 
 
 class FollowPerson:

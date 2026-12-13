@@ -30,8 +30,8 @@ async def test_get_profile_returns_both_lists_with_limits() -> None:
         await uow.commit()
     factory = MemoryProfile(following, watchlist)
     profile = await GetProfile(factory).execute(context)
-    assert profile.following.limit == 3
-    assert profile.watchlist.limit == 10
+    assert profile.following.limit == 50
+    assert profile.watchlist.limit == 100
     assert [p.provider_id for p in profile.following.people] == [7]
     assert [(m.provider_id, m.seen) for m in profile.watchlist.movies] == [(9, True)]
     assert factory.opened == 1
@@ -44,4 +44,4 @@ async def test_get_profile_empty_guest() -> None:
     )
     assert profile.following.people == ()
     assert profile.watchlist.movies == ()
-    assert (profile.following.limit, profile.watchlist.limit) == (3, 10)
+    assert (profile.following.limit, profile.watchlist.limit) == (50, 100)

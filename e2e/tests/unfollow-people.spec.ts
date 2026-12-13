@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
+import { fillFollowing } from '../support/caps.ts';
 const searchRow = (page: Page, index = 0) => page.getByTestId('search-result-' + index);
 const rows = (page: Page) => page.getByTestId(/^following-person-/).filter({ visible: true });
 const followingRow = (page: Page, name: string) => rows(page).filter({ has: page.getByText(name, { exact: true }) });
@@ -19,10 +20,20 @@ async function save(page: Page, index: number) {
   }
   throw new Error('Person was not persisted within five explicit user attempts');
 }
+const CAP = 50;
 async function seed(page: Page, count = 1) {
   await page.goto('/'); await search(page);
   for (let index = 0; index < count; index++) await save(page, index);
   await nav(page, 'Following').click(); await expect(rows(page)).toHaveCount(count);
+}
+/**
+ * Follows three Toms, then synthetic people up to the cap. The Toms come first: each follow's
+ * hydration spends the guest's provider budget, so later Tom searches are served from the browser cache.
+ */
+async function seedAtCap(page: Page, request: APIRequestContext) {
+  await seed(page, 3);
+  await fillFollowing(page, request, CAP - 3);
+  await page.reload(); await expect(rows(page)).toHaveCount(CAP);
 }
 async function providerCount(request: APIRequestContext) { return (await (await request.get('http://127.0.0.1:18081/__counts')).json()).total as number; }
 const deletes = (page: Page) => page.waitForResponse(r => r.url().endsWith('/following') && r.request().method() === 'DELETE');
@@ -104,25 +115,28 @@ test('unfollow disappears immediately while DELETE is held and survives navigati
   } finally { release(); }
 });
 
-test('unfollow releases a slot at three and replacement persists without provider work', async ({ page, request }) => {
-  await seed(page, 3);
+test('unfollow releases a slot at the cap and replacement persists without provider work', async ({ page, request }) => {
+  await seedAtCap(page, request);
   const beforeProvider = await providerCount(request);
   const row = followingRow(page, 'Tom Holland'); await row.hover();
   const completed = deletes(page); await row.getByRole('button').click(); expect((await completed).status()).toBe(204);
   await nav(page, 'Search').click(); await search(page);
   const afterSearch = await providerCount(request);
   await save(page, 3);
-  await nav(page, 'Following').click(); await expect(rows(page)).toHaveCount(3);
+  await nav(page, 'Following').click(); await expect(rows(page)).toHaveCount(CAP);
   await expect(followingRow(page, 'Tom Cruise')).toBeVisible();
   await expect(followingRow(page, 'Tom Holland')).toHaveCount(0);
-  await page.reload(); await expect(rows(page)).toHaveCount(3);
+  await page.reload(); await expect(rows(page)).toHaveCount(CAP);
   expect(await providerCount(request)).toBe(afterSearch);
   // Routed/browser-cache settings can affect the second search; mutations cannot.
   expect(afterSearch).toBeGreaterThanOrEqual(beforeProvider);
 });
 
-test('unfollow failure at cap restores original and retains replacement until backend rejects it', async ({ page }) => {
-  await seed(page, 3);
+test('unfollow failure at cap restores original and retains replacement until backend rejects it', async ({ page, request }) => {
+  await seedAtCap(page, request);
+  // Search before routing: routing turns off the browser cache, and the fill spent the provider budget.
+  await nav(page, 'Search').click(); await search(page);
+  await nav(page, 'Following').click(); await expect(rows(page)).toHaveCount(CAP);
   let releaseDelete!: () => void, releasePost!: () => void, posting!: () => void;
   const deletion = new Promise<void>(resolve => { releaseDelete = resolve; });
   const post = new Promise<void>(resolve => { releasePost = resolve; });
@@ -137,7 +151,8 @@ test('unfollow failure at cap restores original and retains replacement until ba
   });
   try {
     const row = followingRow(page, 'Tom Holland'); await row.hover(); await row.getByRole('button').click(); await expect(row).toHaveCount(0);
-    await nav(page, 'Search').click(); await search(page);
+    // Search keeps its results across navigation.
+    await nav(page, 'Search').click(); await expect(searchRow(page, 3)).toContainText('Tom Cruise');
     await searchRow(page, 3).hover(); await searchRow(page, 3).getByRole('button', { name: 'Follow +' }).click();
     await expect(searchRow(page, 3).getByRole('status')).toHaveCount(1);
     releaseDelete(); await sending;
@@ -145,7 +160,7 @@ test('unfollow failure at cap restores original and retains replacement until ba
     await expect(searchRow(page, 3).getByRole('status')).toHaveCount(1);
     await expect(page.getByRole('button', { name: 'Follow +' })).toHaveCount(0);
     releasePost(); await expect(searchRow(page, 3).getByRole('status')).toHaveCount(0);
-    await nav(page, 'Following').click(); await expect(rows(page)).toHaveCount(3);
+    await nav(page, 'Following').click(); await expect(rows(page)).toHaveCount(CAP);
     await expect(followingRow(page, 'Tom Holland')).toBeVisible();
     await expect(followingRow(page, 'Tom Cruise')).toHaveCount(0);
   } finally { releaseDelete(); releasePost(); }
