@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 interface Scenario { delayMs?: number; empty?: boolean; status?: number; prefix?: string; personIds?: number[] }
 interface MovieScenario { delayMs?: number; empty?: boolean; status?: number; prefix?: string; results?: object[] }
 interface Filmography { body?: object; status?: number; delayMs?: number; retryAfter?: string }
+interface MovieDetails { body?: object; status?: number; delayMs?: number }
 interface LlmScenario { delayMs?: number; status?: number; titles?: string[] }
 // Each input gets a one-hot vector: the axis of the first key it contains, else a fixed
 // axis orthogonal to every scripted one. An input containing a failOn key fails the request.
@@ -14,6 +15,7 @@ interface Control {
   scenarios?: Record<string, Scenario>;
   movieScenarios?: Record<string, MovieScenario>;
   filmographies?: Record<string, Filmography>;
+  movieDetails?: Record<string, MovieDetails>;
 }
 const fixture = JSON.parse(await readFile(process.env.LUMIERE_TEST_FIXTURE_PATH ?? new URL('../../docs/samples/api/tmdb/v3/search/person.json', import.meta.url), 'utf8')) as { results: { name: string; [key: string]: unknown }[] };
 
@@ -47,6 +49,7 @@ function emptyCounts() {
     total: 0, completed: 0, byQuery: {} as Record<string, number>,
     filmographyTotal: 0, filmographyCompleted: 0, byPerson: {} as Record<string, number>,
     embeddingsTotal: 0, embeddingsLastInputCount: 0,
+    movieDetailsTotal: 0, byMovie: {} as Record<string, number>,
   };
 }
 let control: Control = {};
@@ -123,6 +126,17 @@ createServer(async (request, response) => {
     response.statusCode = film.status ?? 200;
     if (film.retryAfter !== undefined) response.setHeader('Retry-After', film.retryAfter);
     response.end(JSON.stringify(film.body ?? {}));
+    return;
+  }
+  const movie = /^\/3\/movie\/(\d+)$/.exec(url.pathname)?.[1];
+  if (request.method === 'GET' && movie && url.searchParams.get('append_to_response') === 'credits') {
+    // Unscripted movies answer 404, so the stored credits are served.
+    const scripted = currentControl.movieDetails?.[movie] ?? { status: 404 };
+    current.movieDetailsTotal++;
+    current.byMovie[movie] = (current.byMovie[movie] ?? 0) + 1;
+    if (scripted.delayMs) await new Promise(resolve => setTimeout(resolve, scripted.delayMs));
+    response.statusCode = scripted.status ?? 200;
+    response.end(JSON.stringify(scripted.body ?? {}));
     return;
   }
   if (request.method === 'GET' && url.pathname === '/3/search/movie') {

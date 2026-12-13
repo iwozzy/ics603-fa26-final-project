@@ -27,6 +27,22 @@ export function filmography(id: number, films: Movie[], delayMs = 0) {
   return { body: { id, name: 'Fixture person ' + id, movie_credits: { cast, crew } }, delayMs };
 }
 
+export interface CastMember { id: number; name: string; credit_id: string; character: string | null; order: number; profile_path: string | null }
+export interface CrewMember { id: number; name: string; credit_id: string; department: string; job: string; profile_path: string | null }
+
+/**
+ * A TMDB movie details body with credits, like docs/samples/api/tmdb/v3/movies/details_credits.json.
+ * It repeats the film's own fields: the credits write also stores the movie's title, date and poster.
+ */
+export function movieDetails(film: Movie, cast: CastMember[], crew: CrewMember[]) {
+  return {
+    body: {
+      id: film.id, title: film.title, overview: film.overview, poster_path: film.poster_path, release_date: film.release_date,
+      backdrop_path: null, homepage: '', imdb_id: null, runtime: 100, tagline: '', credits: { cast, crew },
+    },
+  };
+}
+
 export async function prepare(page: Page, fixtures: Record<number, ReturnType<typeof filmography>>, control: object = {}) {
   expect((await page.request.post(fixtureUrl + '/__control', { data: { scenarios: { Tom: { personIds: Object.keys(fixtures).map(Number) } }, filmographies: fixtures, ...control } })).ok()).toBe(true);
   expect((await page.request.post('/api/v1/guest-session')).ok()).toBe(true);

@@ -2,7 +2,7 @@
 
 Date: 2026-12-11
 
-Status: Approved by the project owner on 2026-12-11.
+Status: Approved by the project owner on 2026-12-11. Superseded on 2026-12-12 by [on-demand movie credits](2026-12-12-on-demand-movie-credits-design.md); the batch worker is removed.
 
 ## Intent
 
