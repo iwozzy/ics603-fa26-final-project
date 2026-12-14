@@ -39,7 +39,7 @@ test.each(['Add +', 'Seen?'])('keyboard focus of %s reveals both and outlines on
   expect(focused).toHaveStyle({ opacity: 1 });
   expect(pill(focused)).toHaveStyle({ borderColor: '#a97b26', borderWidth: 2 });
   expect(other).toHaveStyle({ opacity: 1 });
-  expect(pill(other)).toHaveStyle({ borderColor: '#1e1a16', borderWidth: 1 });
+  expect(pill(other)).toHaveStyle({ borderColor: '#1a1b1b', borderWidth: 1 });
   await fireEvent(focused, 'blur');
   expect(other).toHaveStyle({ opacity: 0 });
 });

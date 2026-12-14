@@ -60,7 +60,7 @@ test('unfollow shares hidden styling, hover and focus reveal and rolls back in o
   const h = await loaded(3, 2, 1);
   const action = within(screen.getByTestId('following-person-tmdb:2')).getByRole('button', { name: 'Unfollow' });
   expect(action).toHaveStyle({ opacity: 0, pointerEvents: 'none', minHeight: 44 });
-  expect(within(action).getByTestId('pill')).toHaveStyle({ borderWidth: 1, borderColor: '#1e1a16', backgroundColor: 'transparent', borderRadius: 999, paddingVertical: 7, paddingHorizontal: 15 });
+  expect(within(action).getByTestId('pill')).toHaveStyle({ borderWidth: 1, borderColor: '#1a1b1b', backgroundColor: 'transparent', borderRadius: 999, paddingVertical: 7, paddingHorizontal: 15 });
   await fireEvent(screen.getByText('Person 2'), 'pointerEnter', pointer('mouse'));
   expect(action).toHaveStyle({ opacity: 1 });
   await fireEvent(screen.getByText('Person 2'), 'pointerLeave', pointer('mouse'));

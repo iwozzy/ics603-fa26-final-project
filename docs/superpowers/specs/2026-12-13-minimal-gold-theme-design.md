@@ -54,6 +54,8 @@ The visual reference is the "Minimal" option in the brainstorm mockup (`.superpo
 
 ### Colour
 
+> Revised 2026-12-14: the light palette below was replaced with cool neutral paper by `2026-12-14-cool-neutral-paper-design.md`, and "no cool greys" now applies to dark mode only.
+
 Every existing `ThemeColors` role stays, so components keep working while they move over. One role is added: `accent` (gold). Starting values; the builder may adjust them within the contrast constraint.
 
 | Role | Light | Dark | Notes |
@@ -140,7 +142,7 @@ Done, just a label        Following ✓   Added ✓   Seen ✓     plain muted t
 
 ### Movie details modal
 
-- Corner radius 6 (today 16), a soft shadow, backdrop `rgba(20, 17, 15, 0.45)`.
+- Corner radius 6 (today 16), a soft shadow, backdrop `rgba(20, 17, 15, 0.3)` (0.45 until 2026-12-14).
 - The poster-colour strip stays as it is today: 48 px, fading out at the bottom.
 - Compact CAST / CREW tabs as above. Credits use serif names and hairline dividers.
 - Action buttons are pills, as above.

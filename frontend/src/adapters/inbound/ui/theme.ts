@@ -1,29 +1,30 @@
 import { useMemo } from 'react';
 import { useColorScheme } from 'react-native';
 
-// Warm paper and warm black, with one gold accent. Gold marks only selection,
-// the logo's accent, the check in done states and keyboard focus.
+// Light mode is cool neutral paper with graphite ink; dark mode is warm black.
+// One gold accent in both. Gold marks only selection, the logo's accent, the
+// check in done states and keyboard focus.
 export const light = {
-  background: '#faf7f1',
-  surface: '#f1ece3',
-  text: '#1e1a16',
-  heading: '#1e1a16',
-  body: '#3f3933',
-  secondary: '#5e564d',
-  muted: '#6f665c',
-  hint: '#6f665c',
+  background: '#f7f7f8',
+  surface: '#ecedee',
+  text: '#1a1b1b',
+  heading: '#1a1b1b',
+  body: '#393a3b',
+  secondary: '#565859',
+  muted: '#666869',
+  hint: '#666869',
   // Empty-list placeholders: fainter than hint.
-  emptyHint: '#cdc4b8',
-  placeholder: '#958b80',
-  border: '#d9d0c3',
-  divider: '#e6dfd4',
-  avatarBorder: '#d9d0c3',
-  silhouette: '#a39a8f',
+  emptyHint: '#c4c6c7',
+  placeholder: '#8b8d8f',
+  border: '#d0d1d3',
+  divider: '#dfe0e2',
+  avatarBorder: '#d0d1d3',
+  silhouette: '#9a9c9d',
   accent: '#a97b26',
   focus: '#a97b26',
-  button: '#ece5da',
-  icon: '#6f665c',
-  spinner: '#6f665c',
+  button: '#e5e6e8',
+  icon: '#666869',
+  spinner: '#666869',
 };
 
 export type ThemeColors = typeof light;

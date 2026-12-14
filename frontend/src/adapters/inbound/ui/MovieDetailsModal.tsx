@@ -118,7 +118,7 @@ function usePulseFade(leaving: boolean): { opacity: Animated.Value; gone: boolea
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   overlay: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  backdrop: { backgroundColor: 'rgba(20, 17, 15, 0.45)' },
+  backdrop: { backgroundColor: 'rgba(20, 17, 15, 0.3)' },
   card: { borderRadius: 6, overflow: 'hidden', backgroundColor: colors.background, boxShadow: '0 24px 70px rgba(0, 0, 0, 0.35)' },
   tabs: { alignItems: 'center', paddingTop: 12, paddingHorizontal: 16, flexShrink: 0 },
   list: { flex: 1 },

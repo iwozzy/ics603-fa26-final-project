@@ -47,7 +47,7 @@ test('unfollow mouse reveal, durable empty 204, no GET and final blank row', asy
   const row = followingRow(page, 'Tom Skerritt'); const action = row.getByRole('button', { name: 'Unfollow' });
   await page.mouse.move(0, 0); await expect(action).toHaveCSS('opacity', '0'); await expect(action).toHaveCSS('pointer-events', 'none');
   await row.hover(); await action.hover(); await expect(action).toHaveCSS('opacity', '1');
-  await expect(action.getByTestId('pill')).toHaveCSS('border-color', 'rgb(30, 26, 22)');
+  await expect(action.getByTestId('pill')).toHaveCSS('border-color', 'rgb(26, 27, 27)');
   await page.mouse.move(0, 0); await expect(action).toHaveCSS('opacity', '0');
   const before = gets, completed = deletes(page);
   await row.hover(); await action.click(); const response = await completed;

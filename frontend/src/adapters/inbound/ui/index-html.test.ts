@@ -11,6 +11,11 @@ test('page backgrounds match the theme in both schemes', () => {
   expect(darkCss).toContain('background-color: ' + dark.background);
 });
 
+test('the browser theme-color matches the page background in both schemes', () => {
+  expect(html).toContain(`<meta name="theme-color" content="${light.background}" media="(prefers-color-scheme: light)" />`);
+  expect(html).toContain(`<meta name="theme-color" content="${dark.background}" media="(prefers-color-scheme: dark)" />`);
+});
+
 // :where() gives the rule zero specificity, so a control that draws its own focus (a solid 0px outline) still wins.
 test('any focus ring the app does not draw itself is gold, in both schemes', () => {
   expect(lightCss).toMatch(new RegExp(':where\\(:focus-visible\\)\\s*\\{[^}]*outline: 2px solid ' + light.focus));
