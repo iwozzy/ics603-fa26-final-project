@@ -20,6 +20,7 @@ async function setup(movies: readonly MovieSearchCandidate[] = [movie(1), movie(
   return { fake, store, ...view };
 }
 const row = (position: number) => within(screen.getByTestId('movie-search-result-' + position));
+const tap = async (node: Parameters<typeof fireEvent>[0]) => { await fireEvent(node, 'pointerDown', pointer()); await fireEvent(node, 'pointerUp', pointer()); };
 const hover = (position: number) => fireEvent(row(position).getByText(/^Movie /), 'pointerEnter', pointer('mouse'));
 const labels = (position: number) => [
   ...row(position).queryAllByRole('button').map(node => node.props.accessibilityLabel as string),
@@ -160,3 +161,47 @@ test('touch selection clears when results are replaced and when inactive', async
 });
 
 jest.mock('expo-router', () => ({ useFocusEffect: (effect: () => void) => { const React = jest.requireActual<typeof import('react')>('react'); React.useEffect(effect, [effect]); } }));
+
+test('a second tap on the selected movie hides its actions and a third shows them', async () => {
+  const { unmount, store } = await setup([movie(1)]);
+  const add = () => row(0).getByRole('button', { name: 'Add +' });
+  await tap(row(0).getByText('Movie 1')); expect(add()).toHaveStyle({ opacity: 1 });
+  await tap(row(0).getByText('Movie 1')); expect(add()).toHaveStyle({ opacity: 0, pointerEvents: 'none' });
+  await tap(row(0).getByText('Movie 1')); expect(add()).toHaveStyle({ opacity: 1 });
+  await unmount(); store.stop();
+});
+
+test('a tap on a revealed action or status keeps the actions shown', async () => {
+  const { unmount, store } = await setup([movie(1)]);
+  await tap(row(0).getByText('Movie 1'));
+  const add = row(0).getByRole('button', { name: 'Add +' });
+  await tap(add); await fireEvent.press(add);
+  expect(labels(0)).toEqual(['Added', 'Seen?']);
+  expect(row(0).getByRole('button', { name: 'Seen?' })).toHaveStyle({ opacity: 1 });
+  await tap(row(0).getByRole('status'));
+  expect(row(0).getByRole('status')).toHaveStyle({ opacity: 1 });
+  await tap(row(0).getByText('Movie 1'));
+  expect(row(0).getByRole('button', { name: 'Seen?' })).toHaveStyle({ opacity: 0 });
+  await unmount(); store.stop();
+});
+
+test('a drag across the selected row keeps its actions shown', async () => {
+  const { unmount, store } = await setup([movie(1)]);
+  const name = row(0).getByText('Movie 1');
+  await tap(name);
+  await fireEvent(name, 'pointerDown', pointer()); await fireEvent(name, 'pointerMove', { ...pointer(), clientX: 30 }); await fireEvent(name, 'pointerUp', { ...pointer(), clientX: 30 });
+  expect(row(0).getByRole('button', { name: 'Add +' })).toHaveStyle({ opacity: 1 });
+  await unmount(); store.stop();
+});
+
+test('native: pressing the selected row again hides its actions; pressing an action does not', async () => {
+  jest.replaceProperty(Platform, 'OS', 'ios');
+  const { unmount, store } = await setup([movie(1)]);
+  await fireEvent.press(row(0).getByText('Movie 1'));
+  await fireEvent.press(row(0).getByRole('button', { name: 'Add +' }));
+  expect(labels(0)).toEqual(['Added', 'Seen?']);
+  expect(row(0).getByRole('button', { name: 'Seen?' })).toHaveStyle({ opacity: 1 });
+  await fireEvent.press(row(0).getByText('Movie 1'));
+  expect(row(0).getByRole('button', { name: 'Seen?' })).toHaveStyle({ opacity: 0 });
+  await unmount(); store.stop();
+});

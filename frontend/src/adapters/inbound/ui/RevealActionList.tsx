@@ -75,7 +75,7 @@ export function RevealActionList<T>({ active = true, selectionMode = 'results', 
       ? { ...action, onActivate: () => activate(item, rowId, action) } : action);
     return <View key={rowId} testID={testIdFor(item, position)}>
       <RevealActionRow active={active} rowId={rowId} actions={actions} touchSelected={selected === rowId}
-        onTouchSelect={id => setSelection({ items, key: resultSetKey, rowId: id })}>
+        onTouchSelect={id => setSelection(selected === id ? null : { items, key: resultSetKey, rowId: id })}>
         {(group, revealed) => renderContent(item, group, revealed)}
       </RevealActionRow>
     </View>;
