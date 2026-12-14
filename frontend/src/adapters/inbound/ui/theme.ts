@@ -10,9 +10,8 @@ const light = {
   secondary: '#59616b',
   muted: '#6c737c',
   hint: '#737b85',
-  // Empty-list placeholders: fainter than hint, with a darker top edge so the text looks pressed in.
+  // Empty-list placeholders: fainter than hint.
   emptyHint: '#c2c7cd',
-  emptyHintShadow: 'rgba(0, 0, 0, 0.16)',
   placeholder: '#9299a2',
   border: '#c3c7cc',
   divider: '#e1e4e8',
@@ -36,7 +35,6 @@ const dark: ThemeColors = {
   muted: '#aab4c1',
   hint: '#aab4c1',
   emptyHint: '#4b5462',
-  emptyHintShadow: 'rgba(0, 0, 0, 0.7)',
   placeholder: '#9aa5b3',
   border: '#596575',
   divider: '#343d49',

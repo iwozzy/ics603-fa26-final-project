@@ -52,6 +52,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   search: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.button, borderWidth: 2, borderColor: 'transparent' },
   buttonFocused: { borderColor: colors.focus }, icon: { width: 23, height: 23 }, lens: { width: 16, height: 16, borderWidth: 2, borderColor: colors.icon, borderRadius: 8 }, handle: { position: 'absolute', width: 10, height: 2, backgroundColor: colors.icon, left: 13, top: 17, transform: [{ rotate: '45deg' }] },
   // Keeps the × clear of the search icon.
-  clear: { marginRight: 12 },
+  clear: { marginRight: 6 },
   examples: { marginTop: 24, paddingHorizontal: 12, gap: 10 }, examplesTitle: { color: colors.hint, fontSize: 15, marginBottom: 10 }, example: { color: colors.hint, fontSize: 15, lineHeight: 23 }, results: { marginTop: 24, paddingHorizontal: 8 },
 });

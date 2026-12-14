@@ -100,6 +100,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   attach: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 2, borderColor: 'transparent' },
   attachText: { color: colors.secondary, fontSize: 17 },
   // Keeps the × clear of the search icon.
-  clear: { marginRight: 12 },
+  clear: { marginRight: 6 },
   examples: { marginTop: 24, paddingHorizontal: 12, gap: 10 }, examplesTitle: { color: colors.hint, fontSize: 15 }, example: { color: colors.hint, fontSize: 15, lineHeight: 23 }, results: { marginTop: 24, paddingHorizontal: 8 },
 });
