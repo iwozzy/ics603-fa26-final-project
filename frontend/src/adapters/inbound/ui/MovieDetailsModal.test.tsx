@@ -200,7 +200,7 @@ it('shows 64 px avatars and no divider above the actions', async () => {
 it('dims the timeline behind it with a warm shade', async () => {
   await setup();
   const backdrop = screen.getByLabelText('Close movie details', { includeHiddenElements: true });
-  expect(StyleSheet.flatten(backdrop.props.style)).toMatchObject({ backgroundColor: 'rgba(20, 17, 15, 0.45)' });
+  expect(StyleSheet.flatten(backdrop.props.style)).toMatchObject({ backgroundColor: 'rgba(20, 17, 15, 0.3)' });
 });
 
 it('uses the fallback strip when the poster cannot be sampled', async () => {
@@ -312,7 +312,7 @@ it('switching tabs keeps each panel\'s rows', async () => {
 it('dresses the card quietly: small radius, soft shadow, warm backdrop', async () => {
   await setup();
   expect(StyleSheet.flatten(dialog().props.style)).toMatchObject({ borderRadius: 6, boxShadow: '0 24px 70px rgba(0, 0, 0, 0.35)' });
-  expect(StyleSheet.flatten(screen.getByLabelText('Close movie details', { includeHiddenElements: true }).props.style)).toMatchObject({ backgroundColor: 'rgba(20, 17, 15, 0.45)' });
+  expect(StyleSheet.flatten(screen.getByLabelText('Close movie details', { includeHiddenElements: true }).props.style)).toMatchObject({ backgroundColor: 'rgba(20, 17, 15, 0.3)' });
 });
 
 it('every action keeps a 44px hit area around its pill', async () => {

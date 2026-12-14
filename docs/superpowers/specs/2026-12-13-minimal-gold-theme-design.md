@@ -142,7 +142,7 @@ Done, just a label        Following ✓   Added ✓   Seen ✓     plain muted t
 
 ### Movie details modal
 
-- Corner radius 6 (today 16), a soft shadow, backdrop `rgba(20, 17, 15, 0.45)`.
+- Corner radius 6 (today 16), a soft shadow, backdrop `rgba(20, 17, 15, 0.3)` (0.45 until 2026-12-14).
 - The poster-colour strip stays as it is today: 48 px, fading out at the bottom.
 - Compact CAST / CREW tabs as above. Credits use serif names and hairline dividers.
 - Action buttons are pills, as above.
