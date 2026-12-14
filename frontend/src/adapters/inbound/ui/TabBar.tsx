@@ -64,7 +64,7 @@ export function TabBar<T extends string>({ tabs, selected, onSelect, label, idPr
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   tabs: { flexDirection: 'row' },
   // The bottom padding holds the selection line: about 12px under a large label, 8px under a compact one.
-  tab: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4, paddingBottom: 14, borderRadius: 2, outlineWidth: 0 },
+  tab: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4, paddingBottom: 14, borderRadius: 2, outlineStyle: 'solid', outlineWidth: 0 },
   compactTab: { paddingBottom: 10 },
   focused: { outlineColor: colors.focus, outlineStyle: 'solid', outlineWidth: 2 },
   label: { ...type.tabLarge, color: colors.muted },

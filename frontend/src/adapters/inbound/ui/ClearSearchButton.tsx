@@ -14,7 +14,7 @@ export function ClearSearchButton({ onPress, style }: { onPress(): void; style?:
 }
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
-  clear: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
+  clear: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent', outlineStyle: 'solid', outlineWidth: 0 },
   focused: { borderColor: colors.focus },
   clearText: { color: colors.icon, fontSize: 18, lineHeight: 20 },
 });

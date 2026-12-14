@@ -71,6 +71,7 @@ it('large tabs: a 22px gold line under the selected serif label only, and no und
   for (const tab of screen.getAllByRole('tab')) {
     expect(flat(tab).borderBottomWidth).toBeUndefined();
     expect(flat(tab).minHeight).toBeGreaterThanOrEqual(44);
+    expect(flat(tab)).toMatchObject({ outlineStyle: 'solid', outlineWidth: 0 });
   }
   expect(flat(screen.getByText('Saved')).fontWeight).toBeUndefined();
 });

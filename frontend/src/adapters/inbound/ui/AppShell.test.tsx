@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { StyleSheet, Text } from 'react-native';
 import { AppShell } from './AppShell';
 import { light } from './theme';
@@ -54,4 +54,13 @@ test('narrow links drop the room for the side dash, so four fit beside the logo'
   mockNarrow = true;
   await render(<AppShell><Text>Content</Text></AppShell>);
   for (const link of screen.getAllByRole('link')) expect(StyleSheet.flatten(link.props.style)).toMatchObject({ paddingLeft: 4, paddingRight: 4 });
+});
+test('a keyboard-focused link shows a gold outline instead of the browser ring', async () => {
+  await render(<AppShell><Text>Content</Text></AppShell>);
+  const link = () => StyleSheet.flatten(screen.getByRole('link', { name: 'Following' }).props.style);
+  expect(link()).toMatchObject({ outlineStyle: 'solid', outlineWidth: 0 });
+  await fireEvent(screen.getByRole('link', { name: 'Following' }), 'focus');
+  expect(link()).toMatchObject({ outlineStyle: 'solid', outlineWidth: 2, outlineColor: light.focus });
+  await fireEvent(screen.getByRole('link', { name: 'Following' }), 'blur');
+  expect(link()).toMatchObject({ outlineWidth: 0 });
 });

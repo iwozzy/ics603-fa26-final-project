@@ -90,7 +90,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   // No box: one ink underline, gold and 2px on focus, with 1px less padding below so nothing shifts.
   field: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: colors.text, borderRadius: 0, paddingHorizontal: 0, paddingTop: 8, paddingBottom: 8, minHeight: 68 },
   focused: { borderBottomWidth: 2, borderBottomColor: colors.focus, paddingBottom: 7 }, input: { ...type.input, flex: 1, minWidth: 0, paddingVertical: 10, paddingHorizontal: 0, color: colors.text, outlineStyle: 'solid', outlineWidth: 0 },
-  search: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent', borderWidth: 2, borderColor: 'transparent', outlineWidth: 0 },
+  search: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent', borderWidth: 2, borderColor: 'transparent', outlineStyle: 'solid', outlineWidth: 0 },
   buttonFocused: { borderColor: colors.focus }, icon: { width: 23, height: 23 }, lens: { width: 16, height: 16, borderWidth: 2, borderColor: colors.icon, borderRadius: 8 }, handle: { position: 'absolute', width: 10, height: 2, backgroundColor: colors.icon, left: 13, top: 17, transform: [{ rotate: '45deg' }] },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, marginRight: 10 },
   chipText: { ...type.hint, color: colors.secondary },
@@ -101,7 +101,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   noteLine: { height: 1.5, backgroundColor: colors.icon },
   noteLineShort: { width: '60%' },
   examplesHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
-  attach: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 2, borderColor: 'transparent' },
+  attach: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 2, borderColor: 'transparent', outlineStyle: 'solid', outlineWidth: 0 },
   attachText: { ...type.hint, color: colors.secondary },
   // Keeps the × clear of the search icon.
   clear: { marginRight: 6 },

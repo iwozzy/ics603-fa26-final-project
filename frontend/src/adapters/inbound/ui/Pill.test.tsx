@@ -25,7 +25,8 @@ test('primary and secondary labels carry no check', async () => {
 test('pill styles: filled ink for the main action, outlined for the rest, plain text for statuses, 44px hit area', async () => {
   const { result } = await renderHook(() => usePillStyles());
   const styles = result.current;
-  expect(styles.hit).toMatchObject({ minHeight: 44, justifyContent: 'center' });
+  // A solid zero-width outline, so the browser's own ring never doubles the gold one.
+  expect(styles.hit).toMatchObject({ minHeight: 44, justifyContent: 'center', outlineStyle: 'solid', outlineWidth: 0 });
   expect(StyleSheet.flatten(styles.pill('primary'))).toMatchObject({ backgroundColor: light.text, borderColor: light.text, borderWidth: 1, borderRadius: 999, paddingVertical: 7, paddingHorizontal: 15 });
   expect(StyleSheet.flatten(styles.label('primary'))).toMatchObject({ color: light.background, fontFamily: fonts.sansMedium, fontSize: 13 });
   for (const tone of ['secondary', 'done'] as const) {

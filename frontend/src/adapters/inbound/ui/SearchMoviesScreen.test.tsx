@@ -298,6 +298,7 @@ test('the movies field is a single ink underline that turns gold and 2px on focu
 
 test('the movies search button is a bare icon, and examples are quiet Inter hints', async () => {
   await renderMovieSearch(<SearchMoviesScreen />, new DeferredMovieRepository());
+  for (const name of ['Search', 'Attach image']) expect(flat(screen.getByRole('button', { name }))).toMatchObject({ outlineStyle: 'solid', outlineWidth: 0 });
   expect(flat(screen.getByRole('button', { name: 'Search' }))).toMatchObject({ backgroundColor: 'transparent' });
   expect(flat(screen.getByText('The Breakfast Club'))).toMatchObject({ ...type.hint, color: light.hint });
   expect(flat(screen.getByText('Example searches:'))).toMatchObject({ fontFamily: fonts.sans, color: light.hint });

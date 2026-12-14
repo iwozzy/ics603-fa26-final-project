@@ -1,7 +1,8 @@
-import type { PropsWithChildren } from 'react';
+import { useState, type PropsWithChildren } from 'react';
 import { Link, usePathname } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { useNarrowLayout } from './layout';
+import { keyboardFocus } from './keyboardFocus';
 import { Logo } from './Logo';
 import { SelectionMark } from './SelectionMark';
 import { useThemedStyles, type ThemeColors } from './theme';
@@ -10,14 +11,18 @@ export function AppShell({ children }: PropsWithChildren) {
   const styles = useThemedStyles(createStyles);
   const pathname = usePathname();
   const narrow = useNarrowLayout();
+  const [focused, setFocused] = useState<string | null>(null);
   return <View style={[styles.shell, narrow && styles.narrow]}>
     <View style={[styles.sidebar, narrow && styles.topbar]}>
       <View style={!narrow && styles.brand}><Logo narrow={narrow} /></View>
       <View role="navigation" accessibilityLabel="Main navigation" style={[styles.links, narrow && styles.horizontal]}>
         {([{ href: '/', label: 'Search' }, { href: '/timeline', label: 'Timeline' }, { href: '/following', label: 'Following' }, { href: '/watchlist', label: 'Watchlist' }] as const).map(({ href, label }) => {
           const current = pathname === href;
-          return <View key={href} testID={`nav-${label}`} style={styles.item}>
-            <Link href={href} aria-current={current ? 'page' : undefined} style={[styles.link, narrow && styles.compactLink, current && styles.current]}>{label}</Link>
+          // Link takes no focus handlers; its focus events bubble to this wrapper.
+          return <View key={href} testID={`nav-${label}`} style={styles.item}
+            onFocus={() => setFocused(keyboardFocus() ? href : null)} onBlur={() => setFocused(previous => previous === href ? null : previous)}>
+            <Link href={href} aria-current={current ? 'page' : undefined}
+              style={[styles.link, narrow && styles.compactLink, current && styles.current, focused === href && styles.focused]}>{label}</Link>
             {current && <SelectionMark width={12} placement={narrow ? 'below' : 'left'} />}
           </View>;
         })}
@@ -35,7 +40,9 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   links: { gap: 8 }, horizontal: { flexDirection: 'row', gap: 2 },
   item: { position: 'relative' },
   // The left padding leaves room for the 12px selection dash.
-  link: { ...type.navLink, minHeight: 44, lineHeight: 20, paddingVertical: 12, paddingRight: 12, paddingLeft: 24, color: colors.muted }, current: { ...type.navLinkCurrent, color: colors.text },
+  link: { ...type.navLink, minHeight: 44, lineHeight: 20, borderRadius: 2, outlineStyle: 'solid', outlineWidth: 0, paddingVertical: 12, paddingRight: 12, paddingLeft: 24, color: colors.muted }, current: { ...type.navLinkCurrent, color: colors.text },
+  // The browser's ring is replaced by a gold one, on keyboard focus only.
+  focused: { outlineWidth: 2, outlineColor: colors.focus },
   // Four destinations must fit a 375px top bar beside the brand.
   compactLink: { ...type.navLinkNarrow, paddingLeft: 4, paddingRight: 4 },
   content: { flex: 1, minWidth: 0, minHeight: 0 },

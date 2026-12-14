@@ -30,7 +30,8 @@ export interface PillStyles {
 }
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
-  hit: { minHeight: 44, justifyContent: 'center', outlineWidth: 0 },
+  // A solid zero-width outline: the browser's own ring would double the gold one.
+  hit: { minHeight: 44, justifyContent: 'center', outlineStyle: 'solid', outlineWidth: 0 },
   pill: { borderRadius: 999, paddingVertical: 7, paddingHorizontal: 15, borderWidth: 1, borderColor: colors.text, backgroundColor: 'transparent' },
   primary: { backgroundColor: colors.text },
   label: { ...type.pill, color: colors.text },

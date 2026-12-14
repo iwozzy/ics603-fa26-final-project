@@ -174,5 +174,7 @@ test('the people field is a single ink underline that turns gold and 2px on focu
   expect(StyleSheet.flatten(screen.getByLabelText('Search people').props.style)).toMatchObject(type.input);
   await fireEvent(screen.getByLabelText('Search people'), 'focus');
   expect(field()).toMatchObject({ borderBottomWidth: 2, borderBottomColor: light.accent, paddingBottom: 7 });
-  expect(StyleSheet.flatten(screen.getByRole('button', { name: 'Search' }).props.style)).toMatchObject({ backgroundColor: 'transparent' });
+  expect(StyleSheet.flatten(screen.getByRole('button', { name: 'Search' }).props.style)).toMatchObject({ backgroundColor: 'transparent', outlineStyle: 'solid', outlineWidth: 0 });
+  await fireEvent.changeText(screen.getByLabelText('Search people'), 'A');
+  expect(StyleSheet.flatten(screen.getByRole('button', { name: 'Clear search' }).props.style)).toMatchObject({ outlineStyle: 'solid', outlineWidth: 0 });
 });

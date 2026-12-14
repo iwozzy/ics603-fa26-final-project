@@ -135,7 +135,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   entry: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 },
   gone: { display: 'none' },
   input: { ...type.input, fontSize: 16, flex: 1, minWidth: 0, padding: 8, color: colors.text, outlineStyle: 'solid', outlineWidth: 0 },
-  search: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.button, borderWidth: 2, borderColor: 'transparent' },
+  search: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.button, borderWidth: 2, borderColor: 'transparent', outlineStyle: 'solid', outlineWidth: 0 },
   buttonFocused: { borderColor: colors.focus },
   icon: { width: 23, height: 23 },
   lens: { width: 16, height: 16, borderWidth: 2, borderColor: colors.icon, borderRadius: 8 },
