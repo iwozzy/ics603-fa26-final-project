@@ -11,11 +11,11 @@ describe('clearOf', () => {
 describe('contrastRatio', () => {
   test('follows WCAG relative luminance', () => {
     expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 5);
-    expect(contrastRatio('#a97b26', '#faf7f1')).toBeCloseTo(3.54, 1);
+    expect(contrastRatio('#a97b26', '#f7f7f8')).toBeCloseTo(3.54, 1);
   });
 
   test('is symmetric', () => {
-    expect(contrastRatio('#faf7f1', '#a97b26')).toBeCloseTo(contrastRatio('#a97b26', '#faf7f1'), 10);
+    expect(contrastRatio('#f7f7f8', '#a97b26')).toBeCloseTo(contrastRatio('#a97b26', '#f7f7f8'), 10);
   });
 });
 
@@ -41,8 +41,10 @@ describe.each([['light', light], ['dark', dark]] as [string, ThemeColors][])('%s
   });
 });
 
-test('warm paper and warm black, with brass and champagne gold', () => {
-  expect(light.background).toBe('#faf7f1');
+test('cool neutral paper and warm black, with brass and champagne gold', () => {
+  expect(light.background).toBe('#f7f7f8');
+  expect(light.surface).toBe('#ecedee');
+  expect(light.text).toBe('#1a1b1b');
   expect(dark.background).toBe('#131110');
   expect(light.accent).toBe('#a97b26');
   expect(dark.accent).toBe('#dcb062');

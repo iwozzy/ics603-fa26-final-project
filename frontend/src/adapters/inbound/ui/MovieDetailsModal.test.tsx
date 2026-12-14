@@ -319,7 +319,7 @@ it('every action keeps a 44px hit area around its pill', async () => {
   await setup();
   for (const name of ['Add +', 'Seen?']) {
     expect(StyleSheet.flatten(button(name)!.props.style).minHeight).toBe(44);
-    expect(StyleSheet.flatten(within(button(name)!).getByTestId('pill').props.style)).toMatchObject({ backgroundColor: '#1e1a16', borderRadius: 999 });
+    expect(StyleSheet.flatten(within(button(name)!).getByTestId('pill').props.style)).toMatchObject({ backgroundColor: '#1a1b1b', borderRadius: 999 });
   }
 });
 

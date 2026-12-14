@@ -54,6 +54,8 @@ The visual reference is the "Minimal" option in the brainstorm mockup (`.superpo
 
 ### Colour
 
+> Revised 2026-12-14: the light palette below was replaced with cool neutral paper by `2026-12-14-cool-neutral-paper-design.md`, and "no cool greys" now applies to dark mode only.
+
 Every existing `ThemeColors` role stays, so components keep working while they move over. One role is added: `accent` (gold). Starting values; the builder may adjust them within the contrast constraint.
 
 | Role | Light | Dark | Notes |
