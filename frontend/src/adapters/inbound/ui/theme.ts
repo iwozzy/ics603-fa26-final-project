@@ -28,6 +28,9 @@ export const light = {
 
 export type ThemeColors = typeof light;
 
+/** Rows draw a 1px divider below themselves, counted in fixed row heights. */
+export const DIVIDER_WIDTH = 1;
+
 export const dark: ThemeColors = {
   background: '#131110',
   surface: '#1f1c19',

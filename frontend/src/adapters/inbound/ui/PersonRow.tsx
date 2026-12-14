@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { PersonSummary } from '../../../domain/people';
 import { PersonAvatar } from './PersonAvatar';
-import { useThemedStyles, type ThemeColors } from './theme';
+import { DIVIDER_WIDTH, useThemedStyles, type ThemeColors } from './theme';
+import { type } from './typography';
 
 export function PersonRow({ person, action }: { person: PersonSummary; action?: ReactNode }) {
   const styles = useThemedStyles(createStyles);
@@ -14,6 +15,6 @@ export function PersonRow({ person, action }: { person: PersonSummary; action?: 
   </View>;
 }
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 14 },
-  details: { flex: 1, minWidth: 0, gap: 6 }, name: { fontSize: 21, fontWeight: '600', color: colors.text }, metadata: { fontSize: 15, color: colors.muted, lineHeight: 22 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 14, borderBottomWidth: DIVIDER_WIDTH, borderBottomColor: colors.divider },
+  details: { flex: 1, minWidth: 0, gap: 4 }, name: { ...type.rowTitle, color: colors.text }, metadata: { ...type.rowMeta, color: colors.muted },
 });

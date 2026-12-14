@@ -332,3 +332,15 @@ it('a keyboard-focused action shows a gold border, and loses it on blur', async 
   await fireEvent(seen, 'blur');
   expect(StyleSheet.flatten(within(seen).getByTestId('pill').props.style)).toMatchObject({ borderWidth: 1 });
 });
+
+it('on a 1000px tall window shows 3.6 credit rows, dividers included, so a cut-off row hints at scrolling', async () => {
+  const window = Dimensions.get('window');
+  const screenSize = Dimensions.get('screen');
+  try {
+    await act(() => Dimensions.set({ window: { ...window, height: 1000 }, screen: { ...screenSize, height: 1000 } }));
+    await setup();
+    expect(StyleSheet.flatten(dialog().props.style).height).toBeCloseTo(48 + 56 + 16 + 3.6 * 85 + 76, 5);
+  } finally {
+    await act(() => Dimensions.set({ window, screen: screenSize }));
+  }
+});

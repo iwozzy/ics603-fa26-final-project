@@ -159,7 +159,7 @@ export function TimelineList({ ref, state, active, onAnchor, onScrollSettled, on
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   region: { flex: 1, minHeight: 0, backgroundColor: colors.background },
   // Inset like MovieRow's content.
-  hint: { width: '100%', maxWidth: 880, alignSelf: 'center', paddingVertical: 16, paddingHorizontal: 20 },
+  hint: { width: '100%', maxWidth: 880, alignSelf: 'center', paddingVertical: 26, paddingHorizontal: 20 },
   // Clears the floating search button (12 above, 48 tall, 8 below).
   narrowHint: { paddingTop: 68 },
 });

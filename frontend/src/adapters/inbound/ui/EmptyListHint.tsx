@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useThemedStyles, type ThemeColors } from './theme';
+import { type } from './typography';
 
 /**
  * Faint, centred text where a list's first row would be, once the list is known to be empty.
@@ -14,5 +15,5 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   // Rows pad 14 above and below their content; the hint lines up with the first one.
   hint: { paddingVertical: 14 },
   // Centred and fainter than the example-search hints.
-  text: { color: colors.emptyHint, fontSize: 15, lineHeight: 23, textAlign: 'center' },
+  text: { ...type.hint, color: colors.emptyHint, textAlign: 'center' },
 });

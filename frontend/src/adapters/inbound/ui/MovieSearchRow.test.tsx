@@ -1,5 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
+import { light } from './theme';
+import { fonts, type } from './typography';
 import { movieResult } from '../../../test-utils/fakes/movie-search';
 import { MovieSearchRow } from './MovieSearchRow';
 
@@ -41,4 +43,22 @@ test('action group overlays the details', async () => {
 test('a row without actions has no backdrop', async () => {
   await render(<MovieSearchRow movie={movieResult('Title').movies[0]} />);
   expect(screen.queryByTestId('action-backdrop')).toBeNull();
+});
+
+test('a search row has a serif title, Inter meta, a divider and a 2px poster radius', async () => {
+  await render(<MovieSearchRow movie={movieResult('Title').movies[0]} />);
+  const title = screen.getByText('Title');
+  expect(StyleSheet.flatten(title.props.style)).toMatchObject({ ...type.rowTitle, color: light.text });
+  expect(StyleSheet.flatten(screen.getByTestId('movie-search-metadata').props.style)).toMatchObject({ ...type.rowMeta, color: light.muted });
+  expect(screen.getByTestId('movie-search-poster-placeholder', { includeHiddenElements: true })).toHaveStyle({ borderRadius: 2 });
+  let row = title.parent;
+  while (row && StyleSheet.flatten(row.props.style)?.flexDirection !== 'row') row = row.parent;
+  expect(StyleSheet.flatten(row!.props.style)).toMatchObject({ borderBottomWidth: 1, borderBottomColor: light.divider });
+});
+
+test('a very long serif title still leaves the actions overlaid, not pushed below', async () => {
+  const movie = movieResult('A'.repeat(200)).movies[0];
+  await render(<MovieSearchRow movie={movie} actionGroup={<Text testID="group">Add +</Text>} actionsRevealed />);
+  expect(screen.getByTestId('action-backdrop')).toHaveStyle({ position: 'absolute', right: 0 });
+  expect(StyleSheet.flatten(screen.getByText(movie.title).props.style).fontFamily).toBe(fonts.serif);
 });
