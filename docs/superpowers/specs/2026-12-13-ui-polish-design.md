@@ -44,7 +44,8 @@ Wrap up a list of small UI tweaks before moving on: higher guest limits, clearer
 
 - Tappable examples keep their exact look: no pointer cursor, no hover style, and they are not added to the keyboard tab order. They are a shortcut; the field stays the main path.
 - **Owner decision:** tapping an example while a search is running does nothing, so a stray tap can't replace the search. The examples are there for delightful discovery, not as a second way to search.
-- Placeholders sit where the first row would be, left-aligned with the list content, at the size and color of the existing "Example searches" hint.
+- Placeholders sit where the first row would be, at the size of the existing "Example searches" hint. **Owner decision (after build):** they are centred, fainter than that hint, and debossed (a thin shadow along the top edge of each letter).
+- **Owner decision (after build):** on the Cast & Crew and Movies fields, the × sits 12 px further from the search icon.
 - On the Movies tab, the × also removes a chip, not just the text.
 - `.superpowers/` (visual companion mockups) is added to `.gitignore`.
 - Once the Timeline placeholder has shown, it stays through tab-return reloads instead of flickering. A failed first load stays blank.

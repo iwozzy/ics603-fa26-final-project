@@ -2,7 +2,7 @@ import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-na
 import { useThemedStyles, type ThemeColors } from './theme';
 
 /**
- * Faint text where a list's first row would be, once the list is known to be empty.
+ * Faint, centred, debossed text where a list's first row would be, once the list is known to be empty.
  * `style` insets it to match the rows of a list that pads them itself.
  */
 export function EmptyListHint({ text, style }: { text: string; style?: StyleProp<ViewStyle> }) {
@@ -13,5 +13,6 @@ export function EmptyListHint({ text, style }: { text: string; style?: StyleProp
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   // Rows pad 14 above and below their content; the hint lines up with the first one.
   hint: { paddingVertical: 14 },
-  text: { color: colors.hint, fontSize: 15, lineHeight: 23 },
+  // Centred, faint and debossed: a thin shadow along the top edge reads as pressed into the page.
+  text: { color: colors.emptyHint, fontSize: 15, lineHeight: 23, textAlign: 'center', textShadowColor: colors.emptyHintShadow, textShadowOffset: { width: 0, height: -1 }, textShadowRadius: 0 },
 });

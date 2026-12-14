@@ -273,3 +273,9 @@ test('clear removes the note chip', async () => {
   expect(screen.queryByLabelText('Pasted note')).toBeNull();
   expect(screen.getByText('Example searches:')).toBeTruthy();
 });
+
+test('the clear button keeps 12 px from the search icon', async () => {
+  await renderMovieSearch(<SearchMoviesScreen />, new DeferredMovieRepository());
+  await fireEvent.changeText(screen.getByLabelText('Search movies'), 'Heat');
+  expect(screen.getByRole('button', { name: 'Clear search' })).toHaveStyle({ marginRight: 12 });
+});

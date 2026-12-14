@@ -61,7 +61,7 @@ export default function SearchMoviesScreen({ active = true }: { active?: boolean
           const native = event.nativeEvent as { isComposing?: boolean; keyCode?: number };
           if (!native.isComposing && native.keyCode !== 229) submit();
         }} />
-        {state.draft !== '' || state.attachment !== null ? <ClearSearchButton onPress={clear} /> : null}
+        {state.draft !== '' || state.attachment !== null ? <ClearSearchButton onPress={clear} style={styles.clear} /> : null}
         <Pressable accessibilityRole="button" accessibilityLabel="Search" aria-busy={busy} accessibilityState={{ busy, disabled: duplicate }} disabled={duplicate} onPress={submit} onFocus={() => setButtonFocused(true)} onBlur={() => setButtonFocused(false)} style={[styles.search, buttonFocused && styles.buttonFocused]}>
           {duplicate ? <ActivityIndicator color={colors.spinner} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" /> : <View accessible={false} style={styles.icon}><View style={styles.lens} /><View style={styles.handle} /></View>}
         </Pressable>
@@ -99,5 +99,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   examplesHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   attach: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 2, borderColor: 'transparent' },
   attachText: { color: colors.secondary, fontSize: 17 },
+  // Keeps the × clear of the search icon.
+  clear: { marginRight: 12 },
   examples: { marginTop: 24, paddingHorizontal: 12, gap: 10 }, examplesTitle: { color: colors.hint, fontSize: 15 }, example: { color: colors.hint, fontSize: 15, lineHeight: 23 }, results: { marginTop: 24, paddingHorizontal: 8 },
 });

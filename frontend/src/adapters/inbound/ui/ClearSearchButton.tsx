@@ -1,14 +1,14 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 import { useThemedStyles, type ThemeColors } from './theme';
 
 /** The × that empties a search field; the caller decides when it shows and puts focus back. */
-export function ClearSearchButton({ onPress }: { onPress(): void }) {
+export function ClearSearchButton({ onPress, style }: { onPress(): void; style?: StyleProp<ViewStyle> }) {
   const styles = useThemedStyles(createStyles);
   const [focused, setFocused] = useState(false);
   return <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={onPress}
     onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-    style={[styles.clear, focused && styles.focused]}>
+    style={[styles.clear, style, focused && styles.focused]}>
     <Text style={styles.clearText} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">×</Text>
   </Pressable>;
 }

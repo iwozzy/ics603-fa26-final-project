@@ -157,3 +157,9 @@ test('clear empties the field and restores examples', async () => {
     expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
   } finally { focus.mockRestore(); }
 });
+
+test('the clear button keeps 12 px from the search icon', async () => {
+  await renderWithPorts(<SearchPeopleScreen />, new DeferredRepository());
+  await fireEvent.changeText(screen.getByPlaceholderText(placeholder), 'Tom');
+  expect(screen.getByRole('button', { name: 'Clear search' })).toHaveStyle({ marginRight: 12 });
+});
