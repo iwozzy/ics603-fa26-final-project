@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-13-minimal-gold-theme-design.md`. Read it first; its tables are the source of every value below.
 
+**Status:** approved by the owner, 2026-12-13.
+
 ## Global Constraints
 
 - Branch `style/theme`, one commit per task.
