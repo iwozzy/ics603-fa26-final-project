@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import type { ComponentRef } from 'react';
 import { Dimensions, FlatList, StyleSheet, TextInput, type View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { fonts } from './typography';
 import * as viewportModule from './useTimelineViewport';
 import { renderTimeline } from '../../../test-utils/renderTimeline';
 import * as listModule from './TimelineList';
@@ -310,6 +311,9 @@ describe('storyline search field', () => {
     expect(input.props.returnKeyType).toBe('search');
     expect(screen.getByRole('button', { name: 'Search' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+    // The storyline field keeps its rounded outline: on phones it floats over posters.
+    expect(StyleSheet.flatten(screen.getByTestId('timeline-search-field').props.style)).toMatchObject({ borderWidth: 2, borderRadius: 16 });
+    expect(StyleSheet.flatten(input.props.style)).toMatchObject({ fontFamily: fonts.sans, fontSize: 16 });
   });
 
   test('enter_and_button_submit_but_ime_composition_does_not', async () => {
