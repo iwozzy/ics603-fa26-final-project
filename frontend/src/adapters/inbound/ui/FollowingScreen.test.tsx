@@ -59,7 +59,8 @@ afterEach(() => { jest.restoreAllMocks(); });
 test('unfollow shares hidden styling, hover and focus reveal and rolls back in original order', async () => {
   const h = await loaded(3, 2, 1);
   const action = within(screen.getByTestId('following-person-tmdb:2')).getByRole('button', { name: 'Unfollow' });
-  expect(action).toHaveStyle({ opacity: 0, pointerEvents: 'none', borderWidth: 2, borderColor: '#c3c7cc', borderRadius: 10, paddingVertical: 9, paddingHorizontal: 14 });
+  expect(action).toHaveStyle({ opacity: 0, pointerEvents: 'none', minHeight: 44 });
+  expect(within(action).getByTestId('pill')).toHaveStyle({ borderWidth: 1, borderColor: '#1e1a16', backgroundColor: 'transparent', borderRadius: 999, paddingVertical: 7, paddingHorizontal: 15 });
   await fireEvent(screen.getByText('Person 2'), 'pointerEnter', pointer('mouse'));
   expect(action).toHaveStyle({ opacity: 1 });
   await fireEvent(screen.getByText('Person 2'), 'pointerLeave', pointer('mouse'));
@@ -67,7 +68,7 @@ test('unfollow shares hidden styling, hover and focus reveal and rolls back in o
   await fireEvent(action, 'focus');
   // A preceding mouse hover keeps mouse modality; a keyboard-focused fresh row reveals.
   const keyboard = within(screen.getByTestId('following-person-tmdb:3')).getByRole('button');
-  await fireEvent(keyboard, 'focus'); expect(keyboard).toHaveStyle({ opacity: 1, borderColor: '#4279b2' });
+  await fireEvent(keyboard, 'focus'); expect(keyboard).toHaveStyle({ opacity: 1 }); expect(within(keyboard).getByTestId('pill')).toHaveStyle({ borderColor: '#a97b26' });
   await fireEvent.press(keyboard);
   expect(screen.queryByText('Person 3')).toBeNull();
   await act(flush); h.fake.unfollowCalls[0].reject(new Error('lost response')); await act(flush);

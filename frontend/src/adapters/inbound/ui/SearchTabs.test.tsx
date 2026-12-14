@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Dimensions, Platform, StyleSheet } from 'react-native';
 import { SearchTabs } from './SearchTabs';
+import { type } from './typography';
 test('tab roles, selected state, associations and roving stop', async () => {
   const select = jest.fn();
   await render(<SearchTabs selected="people" onSelect={select} />);
@@ -21,4 +22,15 @@ test.each([['ArrowRight', 'movies'], ['ArrowLeft', 'movies'], ['End', 'movies'],
     await fireEvent(screen.getByRole('tab', { name: 'Cast & Crew' }), 'keyDown', { key, preventDefault });
     expect(select).toHaveBeenCalledWith(expected); expect(preventDefault).toHaveBeenCalled();
   } finally { jest.restoreAllMocks(); }
+});
+test.each([[320, type.tabLargeNarrow], [1024, type.tabLarge]])('at %i px the serif tabs use the matching size', async (width, size) => {
+  const window = Dimensions.get('window');
+  const screenSize = Dimensions.get('screen');
+  try {
+    await act(() => Dimensions.set({ window: { ...window, width }, screen: { ...screenSize, width } }));
+    await render(<SearchTabs selected="people" onSelect={jest.fn()} />);
+    expect(StyleSheet.flatten(screen.getByText('Movies').props.style)).toMatchObject(size);
+  } finally {
+    await act(() => Dimensions.set({ window, screen: screenSize }));
+  }
 });

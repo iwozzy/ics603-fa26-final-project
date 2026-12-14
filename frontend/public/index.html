@@ -5,8 +5,8 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#15181d" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#faf7f1" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#131110" media="(prefers-color-scheme: dark)" />
     <title>%WEB_TITLE%</title>
     <style id="expo-reset">
       html,
@@ -26,15 +26,22 @@
       :root {
         color-scheme: light dark;
       }
-      /* Keep these backgrounds and theme-color hints in sync with ui/theme.ts. */
+      /* Keep these backgrounds, focus rings and theme-color hints in sync with ui/theme.ts. */
       html,
       body {
-        background-color: #ffffff;
+        background-color: #faf7f1;
+      }
+      /* Gold keyboard focus for controls that don't draw their own (those set a solid 0px outline). */
+      :where(:focus-visible) {
+        outline: 2px solid #a97b26;
       }
       @media (prefers-color-scheme: dark) {
         html,
         body {
-          background-color: #15181d;
+          background-color: #131110;
+        }
+        :where(:focus-visible) {
+          outline: 2px solid #dcb062;
         }
       }
     </style>

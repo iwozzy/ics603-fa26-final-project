@@ -21,8 +21,8 @@ export default function WatchlistScreen() {
   const { state: { watchlist: state }, refresh, remove, setSeen } = useProfile();
   useFocusEffect(useCallback(() => { setRouteActive(true); void refresh(); return () => setRouteActive(false); }, [refresh]));
   const actionsFor = (movie: WatchlistMovie): readonly RevealAction[] => state.confirmed === null ? [] : [
-    { kind: 'button', label: 'Remove', onActivate: () => { remove(movie); } },
-    { kind: 'button', label: movie.seen ? 'Seen ✔' : 'Seen?', onActivate: () => { setSeen(movie, !movie.seen); } },
+    { kind: 'button', label: 'Remove', tone: 'secondary', onActivate: () => { remove(movie); } },
+    { kind: 'button', ...(movie.seen ? { label: 'Seen', tone: 'done' as const } : { label: 'Seen?', tone: 'primary' as const }), onActivate: () => { setSeen(movie, !movie.seen); } },
   ];
   const list = (tab: 'saved' | 'seen') => { const items = state.movies.filter(movie => movie.seen === (tab === 'seen')); return <ScrollView style={styles.background} contentContainerStyle={styles.page}><View style={styles.list}>
     <RevealActionList active={routeActive && selected === tab} selectionMode="membership"

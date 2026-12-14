@@ -2,7 +2,7 @@ import { render } from '@testing-library/react-native';
 import { Text } from 'react-native';
 import { ActionBackdrop } from './ActionBackdrop.web';
 // The light theme's page background; tests render in the light scheme.
-const BACKGROUND = '#fff';
+const BACKGROUND = '#faf7f1';
 
 async function backdropStyle(revealed: boolean) {
   const view = await render(<ActionBackdrop revealed={revealed}><Text>Add +</Text></ActionBackdrop>);

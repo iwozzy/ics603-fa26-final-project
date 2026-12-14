@@ -2,7 +2,8 @@ import { useState, type ReactNode } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import type { MovieSearchCandidate } from '../../../domain/movie-search';
 import { ActionBackdrop } from './ActionBackdrop';
-import { useThemedStyles, type ThemeColors } from './theme';
+import { DIVIDER_WIDTH, useThemedStyles, type ThemeColors } from './theme';
+import { type } from './typography';
 
 export function MovieSearchRow({ movie, actionGroup, actionsRevealed }: { movie: Pick<MovieSearchCandidate, 'title' | 'releaseDate' | 'posterImageUrl' | 'overview'>; actionGroup?: ReactNode; actionsRevealed?: boolean }) {
   const styles = useThemedStyles(createStyles);
@@ -22,10 +23,10 @@ export function MovieSearchRow({ movie, actionGroup, actionsRevealed }: { movie:
   </View>;
 }
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 16, paddingVertical: 14 },
-  poster: { width: 46, height: 69, borderRadius: 4, flexShrink: 0 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 16, paddingVertical: 14, borderBottomWidth: DIVIDER_WIDTH, borderBottomColor: colors.divider },
+  poster: { width: 46, height: 69, borderRadius: 2, flexShrink: 0 },
   placeholder: { backgroundColor: colors.surface },
-  details: { flex: 1, minWidth: 0, gap: 6 },
-  title: { fontSize: 21, fontWeight: '600', color: colors.text },
-  metadata: { fontSize: 15, color: colors.muted, lineHeight: 22 },
+  details: { flex: 1, minWidth: 0, gap: 4 },
+  title: { ...type.rowTitle, color: colors.text },
+  metadata: { ...type.rowMeta, color: colors.muted },
 });

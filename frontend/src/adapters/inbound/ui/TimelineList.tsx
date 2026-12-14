@@ -145,6 +145,9 @@ export function TimelineList({ ref, state, active, onAnchor, onScrollSettled, on
   return <View testID="timeline-gestures" ref={viewportRef} collapsable={false} style={styles.region} {...gestures.touchHandlers}>
     <FlatList ref={listRef} data={state.items} renderItem={renderItem} keyExtractor={movieKey}
       initialScrollIndex={initialWindow.revision === state.restoration?.revision && initialWindow.index > 0 ? initialWindow.index : undefined}
+      // 15 viewports either side: a whole page of tall serif rows renders before End or a fling reaches its edge,
+      // so the edge check sees the real end instead of an estimate that grows after the jump.
+      windowSize={31}
       role="region" accessibilityLabel="Movie timeline" style={styles.region} scrollEventThrottle={16} onScroll={onScroll}
       onLayout={event => { viewport.onViewportHeight(event.nativeEvent.layout.height); layout(); }}
       onContentSizeChange={(_width, height) => { viewport.onContentHeight(height); layout(); }}
@@ -159,7 +162,7 @@ export function TimelineList({ ref, state, active, onAnchor, onScrollSettled, on
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   region: { flex: 1, minHeight: 0, backgroundColor: colors.background },
   // Inset like MovieRow's content.
-  hint: { width: '100%', maxWidth: 880, alignSelf: 'center', paddingVertical: 16, paddingHorizontal: 20 },
+  hint: { width: '100%', maxWidth: 880, alignSelf: 'center', paddingVertical: 26, paddingHorizontal: 20 },
   // Clears the floating search button (12 above, 48 tall, 8 below).
   narrowHint: { paddingTop: 68 },
 });

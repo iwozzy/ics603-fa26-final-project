@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import type { MovieSearchCandidate } from '../../../domain/movie-search';
 import type { WatchlistSnapshot } from '../../../domain/watchlist';
 import { DeferredFollowing, movie, profile, profileStoreFor, snapshot, watchlist } from '../../../test-utils/fakes/following';
@@ -24,7 +24,7 @@ const tap = async (node: Parameters<typeof fireEvent>[0]) => { await fireEvent(n
 const hover = (position: number) => fireEvent(row(position).getByText(/^Movie /), 'pointerEnter', pointer('mouse'));
 const labels = (position: number) => [
   ...row(position).queryAllByRole('button').map(node => node.props.accessibilityLabel as string),
-  ...row(position).queryAllByRole('status').map(node => within(node).getByText(/./).props.children as string),
+  ...row(position).queryAllByRole('status').map(node => node.props.accessibilityLabel as string),
 ].sort();
 
 test('test_duplicate_movie_ids_have_separate_rows', async () => {
@@ -48,30 +48,30 @@ test('Add + shows Added and Seen?', async () => {
   const { fake, unmount, store } = await setup();
   await hover(0);
   await fireEvent.press(row(0).getByRole('button', { name: 'Add +' }));
-  expect(labels(0)).toEqual(['Added', 'Seen?']);
+  expect(labels(0)).toEqual(['Added ✓', 'Seen?']);
   await act(flush);
   expect(fake.saveCalls.map(c => [c.identity.providerId, c.seen])).toEqual([[1, false]]);
   await act(async () => { fake.saveCalls[0].resolve(watchlist(1)); await flush(); });
-  expect(labels(0)).toEqual(['Added', 'Seen?']);
+  expect(labels(0)).toEqual(['Added ✓', 'Seen?']);
   await unmount(); store.stop();
 });
 
-test('Seen? on unsaved shows Added and Seen ✔', async () => {
+test('Seen? on unsaved shows Added and Seen ✓', async () => {
   const { fake, unmount, store } = await setup();
   await hover(0);
   await fireEvent.press(row(0).getByRole('button', { name: 'Seen?' }));
-  expect(labels(0)).toEqual(['Added', 'Seen ✔']);
+  expect(labels(0)).toEqual(['Added ✓', 'Seen ✓']);
   await act(flush);
   expect(fake.saveCalls.map(c => [c.identity.providerId, c.seen])).toEqual([[1, true]]);
   await unmount(); store.stop();
 });
 
-test('Seen? on added shows Seen ✔', async () => {
+test('Seen? on added shows Seen ✓', async () => {
   const { fake, unmount, store } = await setup([movie(1)], watchlist(1));
   await hover(0);
-  expect(labels(0)).toEqual(['Added', 'Seen?']);
+  expect(labels(0)).toEqual(['Added ✓', 'Seen?']);
   await fireEvent.press(row(0).getByRole('button', { name: 'Seen?' }));
-  expect(labels(0)).toEqual(['Added', 'Seen ✔']);
+  expect(labels(0)).toEqual(['Added ✓', 'Seen ✓']);
   await act(flush);
   expect(fake.saveCalls.map(c => c.seen)).toEqual([true]);
   await unmount(); store.stop();
@@ -99,16 +99,16 @@ test('no actions before profile is ready', async () => {
 test('at cap unsaved movies show no actions', async () => {
   const { unmount, store } = await setup([movie(11), movie(1)], watchlist(1, 2, 3, 4, 5, 6, 7, 8, 9, 10));
   expect(labels(0)).toEqual([]);
-  expect(labels(1)).toEqual(['Added', 'Seen?']);
+  expect(labels(1)).toEqual(['Added ✓', 'Seen?']);
   await unmount(); store.stop();
 });
 
 test('at cap a saved unseen movie still offers Seen?', async () => {
   const { fake, unmount, store } = await setup([movie(3), movie(4)], watchlist(1, 2, 3, -4, 5, 6, 7, 8, 9, 10));
-  expect(labels(1)).toEqual(['Added', 'Seen ✔']);
+  expect(labels(1)).toEqual(['Added ✓', 'Seen ✓']);
   await hover(0);
   await fireEvent.press(row(0).getByRole('button', { name: 'Seen?' }));
-  expect(labels(0)).toEqual(['Added', 'Seen ✔']);
+  expect(labels(0)).toEqual(['Added ✓', 'Seen ✓']);
   await act(flush);
   expect(fake.saveCalls.map(c => [c.identity.providerId, c.seen])).toEqual([[3, true]]);
   await unmount(); store.stop();
@@ -131,8 +131,8 @@ test('duplicate movies share state but not selection', async () => {
   const add = row(0).getByRole('button', { name: 'Add +' });
   await fireEvent(add, 'pointerDown', pointer()); await fireEvent(add, 'pointerUp', pointer());
   await fireEvent.press(add);
-  expect(labels(0)).toEqual(['Added', 'Seen?']);
-  expect(labels(2)).toEqual(['Added', 'Seen?']);
+  expect(labels(0)).toEqual(['Added ✓', 'Seen?']);
+  expect(labels(2)).toEqual(['Added ✓', 'Seen?']);
   expect(row(2).getByRole('status')).toHaveStyle({ opacity: 0 });
   await hover(2);
   expect(row(2).getByRole('status')).toHaveStyle({ opacity: 1 });
@@ -143,8 +143,9 @@ test('statuses are not buttons', async () => {
   const { unmount, store } = await setup([movie(1)], watchlist(-1));
   expect(row(0).queryAllByRole('button')).toHaveLength(0);
   expect(row(0).getAllByRole('status')).toHaveLength(2);
-  expect(row(0).getByText('Added')).toBeTruthy();
-  expect(row(0).getByText('Seen ✔')).toBeTruthy();
+  expect(row(0).getByText('Added ✓')).toBeTruthy();
+  expect(row(0).getByText('Seen ✓')).toBeTruthy();
+  for (const status of row(0).getAllByRole('status')) expect(StyleSheet.flatten(within(status).getByTestId('pill').props.style).borderWidth).toBeUndefined();
   await unmount(); store.stop();
 });
 
@@ -176,7 +177,7 @@ test('a tap on a revealed action or status keeps the actions shown', async () =>
   await tap(row(0).getByText('Movie 1'));
   const add = row(0).getByRole('button', { name: 'Add +' });
   await tap(add); await fireEvent.press(add);
-  expect(labels(0)).toEqual(['Added', 'Seen?']);
+  expect(labels(0)).toEqual(['Added ✓', 'Seen?']);
   expect(row(0).getByRole('button', { name: 'Seen?' })).toHaveStyle({ opacity: 1 });
   await tap(row(0).getByRole('status'));
   expect(row(0).getByRole('status')).toHaveStyle({ opacity: 1 });
@@ -199,7 +200,7 @@ test('native: pressing the selected row again hides its actions; pressing an act
   const { unmount, store } = await setup([movie(1)]);
   await fireEvent.press(row(0).getByText('Movie 1'));
   await fireEvent.press(row(0).getByRole('button', { name: 'Add +' }));
-  expect(labels(0)).toEqual(['Added', 'Seen?']);
+  expect(labels(0)).toEqual(['Added ✓', 'Seen?']);
   expect(row(0).getByRole('button', { name: 'Seen?' })).toHaveStyle({ opacity: 1 });
   await fireEvent.press(row(0).getByText('Movie 1'));
   expect(row(0).getByRole('button', { name: 'Seen?' })).toHaveStyle({ opacity: 0 });

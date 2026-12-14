@@ -3,6 +3,7 @@ import { ActivityIndicator, Animated, Platform, Pressable, StyleSheet, TextInput
 import { ClearSearchButton } from './ClearSearchButton';
 import { useNarrowLayout } from './layout';
 import { clearOf, useTheme, useThemedStyles, type ThemeColors } from './theme';
+import { type } from './typography';
 
 interface Props {
   draft: string;
@@ -133,8 +134,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   focused: { borderColor: colors.focus },
   entry: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 },
   gone: { display: 'none' },
-  input: { flex: 1, minWidth: 0, fontSize: 16, padding: 8, color: colors.text, outlineStyle: 'solid', outlineWidth: 0 },
-  search: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.button, borderWidth: 2, borderColor: 'transparent' },
+  input: { ...type.input, fontSize: 16, flex: 1, minWidth: 0, padding: 8, color: colors.text, outlineStyle: 'solid', outlineWidth: 0 },
+  search: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.button, borderWidth: 2, borderColor: 'transparent', outlineStyle: 'solid', outlineWidth: 0 },
   buttonFocused: { borderColor: colors.focus },
   icon: { width: 23, height: 23 },
   lens: { width: 16, height: 16, borderWidth: 2, borderColor: colors.icon, borderRadius: 8 },

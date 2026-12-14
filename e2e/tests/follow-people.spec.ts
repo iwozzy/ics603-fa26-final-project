@@ -84,10 +84,9 @@ test('follow people by mouse and keyboard; cap, newest-first and reload persiste
   expect(direct.status()).toBe(500); expect(await direct.body()).toHaveLength(0);
 });
 
-test('mouse following status hides on leave and keeps its outline after reload', async ({ page }) => {
+test('mouse following status hides on leave and shows again after reload', async ({ page }) => {
   await page.goto('/'); await search(page); await save(page, 0);
   const status = row(page).getByRole('status');
-  await expect(status).toHaveCSS('border-color', 'rgb(195, 199, 204)');
   await page.mouse.move(0, 0);
   await expect(status).toHaveCSS('opacity', '0');
   await row(page).hover();
@@ -95,7 +94,6 @@ test('mouse following status hides on leave and keeps its outline after reload',
   await page.reload(); await search(page);
   await row(page).hover();
   await expect(status).toHaveCSS('opacity', '1');
-  await expect(status).toHaveCSS('border-color', 'rgb(195, 199, 204)');
   await page.mouse.move(0, 0);
   await expect(status).toHaveCSS('opacity', '0');
 });

@@ -67,7 +67,7 @@ test('routed profile: undated movies appear first and same-date movies by title'
   await expect(watchRow(page, 4).getByTestId('movie-search-metadata')).toHaveText('2020 · Overview 4');
 });
 
-for (const [width, fontSize] of [[320, '24px'], [360, '28px'], [375, '28px']] as const) {
+for (const [width, fontSize] of [[320, '27px'], [360, '27px'], [375, '27px']] as const) {
   test(`at ${width}px the Watchlist tabs use Search's large style and fit`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 });
     await page.route('**/api/v1/profile', route => route.fulfill({ json: profileJson() }));
@@ -111,7 +111,7 @@ test('remove by mouse disappears immediately, is durable across reload, and Sear
   await searchRow(page, 0).hover();
   await expect(searchRow(page, 0).getByRole('button', { name: 'Add +' })).toBeVisible();
   await searchRow(page, 1).hover();
-  await expect(searchRow(page, 1).getByRole('status')).toHaveText('Added');
+  await expect(searchRow(page, 1).getByRole('status')).toHaveText('Added ✓');
 });
 
 test('seen toggle by keyboard moves the row between Saved and Seen with focus on the list, and persists', async ({ page }) => {
@@ -130,11 +130,11 @@ test('seen toggle by keyboard moves the row between Saved and Seen with focus on
   let response = await completed; expect(response.status()).toBe(204); expect(await response.body()).toHaveLength(0);
   await tab(page, 'Seen').click();
   await expect(rows(page)).toHaveCount(1);
-  await expect(row.getByRole('button', { name: 'Seen ✔' })).toHaveCount(1);
+  await expect(row.getByRole('button', { name: 'Seen ✓' })).toHaveCount(1);
   await page.reload();
   await expect(tab(page, 'Saved')).toHaveAttribute('aria-selected', 'true');
-  await tab(page, 'Seen').click(); await expect(row.getByRole('button', { name: 'Seen ✔' })).toHaveCount(1);
-  await page.mouse.move(0, 0); await row.getByRole('button', { name: 'Seen ✔' }).focus();
+  await tab(page, 'Seen').click(); await expect(row.getByRole('button', { name: 'Seen ✓' })).toHaveCount(1);
+  await page.mouse.move(0, 0); await row.getByRole('button', { name: 'Seen ✓' }).focus();
   completed = watchlistResponse(page, 'PATCH');
   await page.keyboard.press('Enter');
   await expect(rows(page)).toHaveCount(0);
@@ -145,7 +145,7 @@ test('seen toggle by keyboard moves the row between Saved and Seen with focus on
   await page.reload(); await expect(row.getByRole('button', { name: 'Seen?' })).toHaveCount(1);
   await backToSearch(page);
   await searchRow(page, 0).hover();
-  await expect(searchRow(page, 0).getByRole('status')).toHaveText('Added');
+  await expect(searchRow(page, 0).getByRole('status')).toHaveText('Added ✓');
   await expect(searchRow(page, 0).getByRole('button', { name: 'Seen?' })).toBeVisible();
 });
 
@@ -190,7 +190,7 @@ test('real touch reveals, second tap activates, outside tap dismisses', async ({
     await page.touchscreen.tap(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2);
     await expect(remove).toHaveCSS('opacity', '1'); await expect(toggle).toHaveCSS('opacity', '1');
     expect(removals).toBe(0);
-    await page.getByText('Lumière', { exact: true }).tap();
+    await page.getByTestId('logo').tap();
     await expect(remove).toHaveCSS('opacity', '0');
     const box = await first.boundingBox();
     await page.touchscreen.tap(box!.x + 20, box!.y + 20); await expect(toggle).toHaveCSS('opacity', '1');

@@ -1,6 +1,9 @@
 import { useRef, useState, type ComponentRef, type KeyboardEvent } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useNarrowLayout } from './layout';
+import { SelectionMark } from './SelectionMark';
 import { useThemedStyles, type ThemeColors } from './theme';
+import { type } from './typography';
 
 export interface TabBarProps<T extends string> {
   readonly tabs: readonly { readonly key: T; readonly label: string }[];
@@ -11,13 +14,14 @@ export interface TabBarProps<T extends string> {
   /** Tabs get `${idPrefix}-tab-${key}` and control `${idPrefix}-panel-${key}`. */
   readonly idPrefix: string;
   readonly size: 'large' | 'compact';
-  /** Overrides the large label's 28 px font size, for screens too narrow for it. */
+  /** Overrides the large serif label's size, for screens too narrow for it. */
   readonly fontSize?: number;
 }
 
 /** ARIA tabs with a roving tab stop: arrows wrap, Home/End jump, Space selects the focused tab. */
 export function TabBar<T extends string>({ tabs, selected, onSelect, label, idPrefix, size, fontSize }: TabBarProps<T>) {
   const styles = useThemedStyles(createStyles);
+  const narrow = useNarrowLayout();
   const [focused, setFocused] = useState<T | null>(null);
   const refs = useRef(new Map<T, ComponentRef<typeof Pressable> | null>());
   const tabId = (key: T) => idPrefix + '-tab-' + key;
@@ -46,8 +50,11 @@ export function TabBar<T extends string>({ tabs, selected, onSelect, label, idPr
     onPress={() => onSelect(key)}
     onFocus={() => setFocused(Platform.OS !== 'web' || document.activeElement?.matches(':focus-visible') ? key : null)}
     onBlur={() => setFocused(null)}
-    style={[styles.tab, compact && styles.compactTab, selected === key && styles.selected, focused === key && styles.focused]}>
-    <Text style={[compact ? styles.compactLabel : styles.label, !compact && fontSize !== undefined && { fontSize }, selected === key && styles.selectedLabel]}>{text}</Text>
+    style={[styles.tab, compact && styles.compactTab, focused === key && styles.focused]}>
+    <Text style={compact
+      ? [styles.compactLabel, selected === key && styles.compactSelectedLabel]
+      : [styles.label, narrow && styles.narrowLabel, fontSize !== undefined && { fontSize }, selected === key && styles.selectedLabel]}>{text}</Text>
+    {selected === key && <SelectionMark width={compact ? 16 : 22} placement="below" />}
   </Pressable>);
   return Platform.OS === 'web'
     ? <div role="tablist" aria-label={label} onKeyDown={keyDown} onPointerDown={() => setFocused(null)} style={{ display: 'flex', gap }}>{items}</div>
@@ -56,11 +63,13 @@ export function TabBar<T extends string>({ tabs, selected, onSelect, label, idPr
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   tabs: { flexDirection: 'row' },
-  tab: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4, paddingBottom: 7, borderBottomWidth: 2, borderBottomColor: 'transparent', borderRadius: 2, outlineWidth: 0 },
-  compactTab: { paddingBottom: 5 },
-  selected: { borderBottomColor: colors.body },
+  // The bottom padding holds the selection line: about 12px under a large label, 8px under a compact one.
+  tab: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4, paddingBottom: 14, borderRadius: 2, outlineStyle: 'solid', outlineWidth: 0 },
+  compactTab: { paddingBottom: 10 },
   focused: { outlineColor: colors.focus, outlineStyle: 'solid', outlineWidth: 2 },
-  label: { fontSize: 28, fontWeight: '400', color: colors.muted },
-  compactLabel: { fontSize: 15, fontWeight: '400', letterSpacing: 1, textTransform: 'uppercase', color: colors.muted },
-  selectedLabel: { fontWeight: '600', color: colors.heading },
+  label: { ...type.tabLarge, color: colors.muted },
+  narrowLabel: { fontSize: type.tabLargeNarrow.fontSize },
+  selectedLabel: { color: colors.heading },
+  compactLabel: { ...type.tabCompact, color: colors.muted },
+  compactSelectedLabel: { ...type.tabCompactSelected, color: colors.heading },
 });

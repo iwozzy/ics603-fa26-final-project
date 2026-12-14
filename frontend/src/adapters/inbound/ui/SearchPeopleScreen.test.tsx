@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { TextInput } from 'react-native';
+import { light } from './theme';
+import { type } from './typography';
+import { StyleSheet, TextInput } from 'react-native';
 import { DeferredRepository, result } from '../../../test-utils/fakes/people-search';
 import { renderWithPorts } from '../../../test-utils/renderWithPorts';
 import SearchPeopleScreen from './SearchPeopleScreen';
@@ -162,4 +164,17 @@ test('the clear button keeps 6 px from the search icon', async () => {
   await renderWithPorts(<SearchPeopleScreen />, new DeferredRepository());
   await fireEvent.changeText(screen.getByPlaceholderText(placeholder), 'Tom');
   expect(screen.getByRole('button', { name: 'Clear search' })).toHaveStyle({ marginRight: 6 });
+});
+
+test('the people field is a single ink underline that turns gold and 2px on focus', async () => {
+  await renderWithPorts(<SearchPeopleScreen />, new DeferredRepository());
+  const field = () => StyleSheet.flatten(screen.getByTestId('people-search-field').props.style);
+  expect(field().borderWidth).toBeUndefined();
+  expect(field()).toMatchObject({ borderBottomWidth: 1, borderBottomColor: light.text, borderRadius: 0 });
+  expect(StyleSheet.flatten(screen.getByLabelText('Search people').props.style)).toMatchObject(type.input);
+  await fireEvent(screen.getByLabelText('Search people'), 'focus');
+  expect(field()).toMatchObject({ borderBottomWidth: 2, borderBottomColor: light.accent, paddingBottom: 7 });
+  expect(StyleSheet.flatten(screen.getByRole('button', { name: 'Search' }).props.style)).toMatchObject({ backgroundColor: 'transparent', outlineStyle: 'solid', outlineWidth: 0 });
+  await fireEvent.changeText(screen.getByLabelText('Search people'), 'A');
+  expect(StyleSheet.flatten(screen.getByRole('button', { name: 'Clear search' }).props.style)).toMatchObject({ outlineStyle: 'solid', outlineWidth: 0 });
 });

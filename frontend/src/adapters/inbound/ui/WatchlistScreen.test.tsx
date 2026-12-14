@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import WatchlistScreen from './WatchlistScreen';
 import { ProfileContext } from './ProfileContext';
 import { MovieSuggestionsContext } from './MovieSuggestionsContext';
@@ -101,7 +101,7 @@ test('rows render in store order with year and one-line overview', async () => {
   await h.unmount(); h.store.stop();
 });
 
-test('revealed row offers Remove and Seen? for unseen, Remove and Seen ✔ for seen, both as buttons', async () => {
+test('revealed row offers Remove and Seen? for unseen, Remove and Seen ✓ for seen, both as buttons', async () => {
   const h = await loaded(watchlist(1, -2));
   expect(row(1).getAllByRole('button').map(b => b.props.accessibilityLabel)).toEqual(['Remove', 'Seen?']);
   expect(screen.queryByRole('status')).toBeNull();
@@ -111,7 +111,7 @@ test('revealed row offers Remove and Seen? for unseen, Remove and Seen ✔ for s
   expect(remove).toHaveStyle({ opacity: 1 });
   expect(row(1).getByRole('button', { name: 'Seen?' })).toHaveStyle({ opacity: 1 });
   await selectTab('Seen');
-  expect(row(2).getAllByRole('button').map(b => b.props.accessibilityLabel)).toEqual(['Remove', 'Seen ✔']);
+  expect(row(2).getAllByRole('button').map(b => b.props.accessibilityLabel)).toEqual(['Remove', 'Seen ✓']);
   await h.unmount(); h.store.stop();
 });
 
@@ -145,12 +145,17 @@ test('lands on Saved', async () => {
   await h.unmount(); h.store.stop();
 });
 
-test('Seen tab lists seen movies with Remove and Seen ✔', async () => {
+test('Seen tab lists seen movies with Remove and Seen ✓', async () => {
   const h = await loaded(watchlist(1, -2, -3));
   await selectTab('Seen');
   expect(screen.getByRole('tab', { name: 'Seen' })).toBeSelected();
   expect(titles()).toEqual(['Movie 2', 'Movie 3']);
-  expect(row(2).getAllByRole('button').map(b => b.props.accessibilityLabel)).toEqual(['Remove', 'Seen ✔']);
+  expect(row(2).getAllByRole('button').map(b => b.props.accessibilityLabel)).toEqual(['Remove', 'Seen ✓']);
+  // Seen ✓ stays an outlined, pressable undo; Remove is the outlined second choice.
+  for (const name of ['Remove', 'Seen ✓']) {
+    expect(StyleSheet.flatten(within(row(2).getByRole('button', { name })).getByTestId('pill').props.style)).toMatchObject({ borderWidth: 1, backgroundColor: 'transparent' });
+  }
+  expect(row(2).getByText('Seen ✓')).toBeTruthy();
   await h.unmount(); h.store.stop();
 });
 
@@ -164,7 +169,7 @@ test('Seen? on Saved moves the row to Seen', async () => {
   expect(titles()).toEqual(['Movie 2']);
   await selectTab('Seen');
   expect(titles()).toEqual(['Movie 1']);
-  expect(row(1).getAllByRole('button').map(b => b.props.accessibilityLabel)).toEqual(['Remove', 'Seen ✔']);
+  expect(row(1).getAllByRole('button').map(b => b.props.accessibilityLabel)).toEqual(['Remove', 'Seen ✓']);
   await h.unmount(); h.store.stop();
 });
 
@@ -179,10 +184,10 @@ test('failed Seen? restores the row on Saved', async () => {
   await h.unmount(); h.store.stop();
 });
 
-test('Seen ✔ on Seen moves the row back to Saved', async () => {
+test('Seen ✓ on Seen moves the row back to Saved', async () => {
   const h = await loaded(watchlist(-1, 2));
   await selectTab('Seen');
-  await press(1, 'Seen ✔');
+  await press(1, 'Seen ✓');
   expect(titles()).toEqual([]);
   await act(flush);
   expect(h.fake.setSeenCalls.map(c => [c.identity.providerId, c.seen])).toEqual([[1, false]]);

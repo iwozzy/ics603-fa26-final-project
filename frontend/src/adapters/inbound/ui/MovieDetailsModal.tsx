@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { actionsVisible, castPeople, crewPeople } from '../../../domain/movie-details';
 import type { MovieSummary } from '../../../domain/timeline';
 import { CREDIT_ROW_HEIGHT, CreditRow } from './CreditRow';
 import { LoadingPulse } from './LoadingPulse';
+import { accessibleName, PillLabel, usePillStyles, type PillTone } from './Pill';
 import { posterGradient, samplePosterPalette } from './poster-palette';
 import { TabBar } from './TabBar';
 import { pickPosterColors, STRIP_HEIGHT } from './strip-style';
@@ -34,6 +35,8 @@ const TABS = [{ key: 'cast', label: 'CAST' }, { key: 'crew', label: 'CREW' }] as
  */
 export function MovieDetailsModal({ movie, poster, onClose }: { movie: MovieSummary; poster: unknown; onClose(): void }) {
   const styles = useThemedStyles(createStyles);
+  const pill = usePillStyles();
+  const [focusedSlot, setFocusedSlot] = useState<number | null>(null);
   const window = useWindowDimensions();
   const { state: { following, watchlist }, save, remove, setSeen } = useProfile();
   const theme = useTheme();
@@ -59,9 +62,9 @@ export function MovieDetailsModal({ movie, poster, onClose }: { movie: MovieSumm
     && (entry !== undefined || watchlist.canSave);
   const target = { id: movie.id };
   const facts = { id: movie.id, title: movie.title, releaseDate: movie.releaseDate, posterImageUrl: movie.posterImageUrl, overview: movie.overview };
-  const actions = entry
-    ? [{ label: 'Added', run: () => remove(target) }, { label: entry.seen ? 'Seen ✔' : 'Seen?', run: () => setSeen(target, !entry.seen) }]
-    : [{ label: 'Add +', run: () => save(facts, false) }, { label: 'Seen?', run: () => save(facts, true) }];
+  const actions: { label: string; tone: PillTone; run(): void }[] = entry
+    ? [{ label: 'Added', tone: 'done', run: () => remove(target) }, { ...(entry.seen ? { label: 'Seen', tone: 'done' as const } : { label: 'Seen?', tone: 'primary' as const }), run: () => setSeen(target, !entry.seen) }]
+    : [{ label: 'Add +', tone: 'primary', run: () => save(facts, false) }, { label: 'Seen?', tone: 'primary', run: () => save(facts, true) }];
 
   const size = { width: Math.min(420, window.width - 48), height: Math.min(CARD_HEIGHT, window.height - 64) };
   return <Modal transparent visible animationType="fade" onRequestClose={onClose}>
@@ -89,8 +92,10 @@ export function MovieDetailsModal({ movie, poster, onClose }: { movie: MovieSumm
         </View>
         {showActions && <View style={styles.actions}>
           {/* Keyed by slot, not label: a press relabels its button, and a remount would drop keyboard focus. */}
-          {actions.map((action, slot) => <Pressable key={slot} accessibilityRole="button" onPress={() => { action.run(); }} style={styles.action}>
-            <Text style={styles.actionText}>{action.label}</Text>
+          {actions.map((action, slot) => <Pressable key={slot} accessibilityRole="button" accessibilityLabel={accessibleName(action.label, action.tone)} onPress={() => { action.run(); }}
+            onFocus={() => setFocusedSlot(Platform.OS !== 'web' || document.activeElement?.matches(':focus-visible') ? slot : null)}
+            onBlur={() => setFocusedSlot(current => current === slot ? null : current)} style={pill.hit}>
+            <View testID="pill" style={[pill.pill(action.tone), focusedSlot === slot && pill.focused]}><PillLabel label={action.label} tone={action.tone} /></View>
           </Pressable>)}
         </View>}
       </View>
@@ -113,8 +118,8 @@ function usePulseFade(leaving: boolean): { opacity: Animated.Value; gone: boolea
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   overlay: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  backdrop: { backgroundColor: 'rgba(0, 0, 0, 0.2)' },
-  card: { borderRadius: 16, overflow: 'hidden', backgroundColor: colors.background },
+  backdrop: { backgroundColor: 'rgba(20, 17, 15, 0.45)' },
+  card: { borderRadius: 6, overflow: 'hidden', backgroundColor: colors.background, boxShadow: '0 24px 70px rgba(0, 0, 0, 0.35)' },
   tabs: { alignItems: 'center', paddingTop: 12, paddingHorizontal: 16, flexShrink: 0 },
   list: { flex: 1 },
   panel: { flex: 1 },
@@ -122,6 +127,4 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   hiddenPanel: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, opacity: 0 },
   listContent: { paddingHorizontal: 20, paddingVertical: LIST_PADDING },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, padding: ACTIONS_PADDING, flexShrink: 0 },
-  action: { minHeight: 44, justifyContent: 'center', paddingVertical: 9, paddingHorizontal: 14, borderWidth: 2, borderColor: colors.border, borderRadius: 10 },
-  actionText: { fontSize: 15, color: colors.body },
 });

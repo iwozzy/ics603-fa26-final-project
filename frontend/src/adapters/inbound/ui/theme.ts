@@ -1,49 +1,56 @@
 import { useMemo } from 'react';
 import { useColorScheme } from 'react-native';
 
-const light = {
-  background: '#fff',
-  surface: '#eff0f2',
-  text: '#22262c',
-  heading: '#24282d',
-  body: '#343941',
-  secondary: '#59616b',
-  muted: '#6c737c',
-  hint: '#737b85',
+// Warm paper and warm black, with one gold accent. Gold marks only selection,
+// the logo's accent, the check in done states and keyboard focus.
+export const light = {
+  background: '#faf7f1',
+  surface: '#f1ece3',
+  text: '#1e1a16',
+  heading: '#1e1a16',
+  body: '#3f3933',
+  secondary: '#5e564d',
+  muted: '#6f665c',
+  hint: '#6f665c',
   // Empty-list placeholders: fainter than hint.
-  emptyHint: '#c2c7cd',
-  placeholder: '#9299a2',
-  border: '#c3c7cc',
-  divider: '#e1e4e8',
-  avatarBorder: '#c8ccd1',
-  silhouette: '#8a939e',
-  focus: '#4279b2',
-  button: '#e3e7ec',
-  icon: '#697786',
-  spinner: '#667180',
+  emptyHint: '#cdc4b8',
+  placeholder: '#958b80',
+  border: '#d9d0c3',
+  divider: '#e6dfd4',
+  avatarBorder: '#d9d0c3',
+  silhouette: '#a39a8f',
+  accent: '#a97b26',
+  focus: '#a97b26',
+  button: '#ece5da',
+  icon: '#6f665c',
+  spinner: '#6f665c',
 };
 
 export type ThemeColors = typeof light;
 
-const dark: ThemeColors = {
-  background: '#15181d',
-  surface: '#252b33',
-  text: '#f0f2f5',
-  heading: '#f0f2f5',
-  body: '#d8dde5',
-  secondary: '#b4becb',
-  muted: '#aab4c1',
-  hint: '#aab4c1',
-  emptyHint: '#4b5462',
-  placeholder: '#9aa5b3',
-  border: '#596575',
-  divider: '#343d49',
-  avatarBorder: '#596575',
-  silhouette: '#9aa5b3',
-  focus: '#80b7f0',
-  button: '#343d49',
-  icon: '#c3cedb',
-  spinner: '#c3cedb',
+/** Rows draw a 1px divider below themselves, counted in fixed row heights. */
+export const DIVIDER_WIDTH = 1;
+
+export const dark: ThemeColors = {
+  background: '#131110',
+  surface: '#1f1c19',
+  text: '#f3eee6',
+  heading: '#f3eee6',
+  body: '#d3ccc2',
+  secondary: '#b5ada2',
+  muted: '#968d82',
+  hint: '#968d82',
+  emptyHint: '#4a443e',
+  placeholder: '#7d7469',
+  border: '#3d3833',
+  divider: '#2c2825',
+  avatarBorder: '#3d3833',
+  silhouette: '#7d7469',
+  accent: '#dcb062',
+  focus: '#dcb062',
+  button: '#2c2825',
+  icon: '#b5ada2',
+  spinner: '#b5ada2',
 };
 
 export function useTheme(): ThemeColors {
@@ -55,10 +62,28 @@ export function useThemedStyles<T>(createStyles: (colors: ThemeColors) => T): T 
   return useMemo(() => createStyles(colors), [colors, createStyles]);
 }
 
-/** A hex colour at zero alpha: fading from it changes only opacity, never the hue. */
-export function clearOf(hex: string): string {
+function channels(hex: string): number[] {
   const digits = hex.replace('#', '');
   const full = digits.length === 3 ? [...digits].map(digit => digit + digit).join('') : digits;
-  const [r, g, b] = [0, 2, 4].map(start => parseInt(full.slice(start, start + 2), 16));
+  return [0, 2, 4].map(start => parseInt(full.slice(start, start + 2), 16));
+}
+
+function relativeLuminance(hex: string): number {
+  const [r, g, b] = channels(hex).map(channel => {
+    const value = channel / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** WCAG contrast ratio between two hex colours, from 1 to 21. */
+export function contrastRatio(foreground: string, background: string): number {
+  const [lighter, darker] = [relativeLuminance(foreground), relativeLuminance(background)].sort((a, b) => b - a);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/** A hex colour at zero alpha: fading from it changes only opacity, never the hue. */
+export function clearOf(hex: string): string {
+  const [r, g, b] = channels(hex);
   return `rgba(${r}, ${g}, ${b}, 0)`;
 }

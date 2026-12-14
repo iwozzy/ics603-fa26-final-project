@@ -10,10 +10,10 @@ export function MovieSearchResults({ movies, resultSetKey, active = true, testId
   const { state: { watchlist }, save } = useProfile();
   const actionsFor = (movie: MovieSearchCandidate): readonly RevealAction[] => {
     if (watchlist.confirmed === null) return [];
-    const seen: RevealAction = { kind: 'button', label: 'Seen?', onActivate: () => { save(movie, true); } };
+    const seen: RevealAction = { kind: 'button', label: 'Seen?', tone: 'primary', onActivate: () => { save(movie, true); } };
     const entry = watchlist.movies.find(saved => sameWatchlistMovie(saved, movie));
-    if (!entry) return watchlist.canSave ? [{ kind: 'button', label: 'Add +', onActivate: () => { save(movie, false); } }, seen] : [];
-    return [{ kind: 'status', label: 'Added' }, entry.seen ? { kind: 'status', label: 'Seen ✔' } : seen];
+    if (!entry) return watchlist.canSave ? [{ kind: 'button', label: 'Add +', tone: 'primary', onActivate: () => { save(movie, false); } }, seen] : [];
+    return [{ kind: 'status', label: 'Added' }, entry.seen ? { kind: 'status', label: 'Seen' } : seen];
   };
   return <RevealActionList active={active} items={movies} resultSetKey={resultSetKey} actionsFor={actionsFor}
     rowIdFor={(_movie, position) => resultSetKey + ':' + position} testIdFor={(_movie, position) => testIdPrefix + position}

@@ -1,6 +1,8 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { TextInput } from 'react-native';
+import { StyleSheet, TextInput } from 'react-native';
+import { light } from './theme';
+import { fonts, type } from './typography';
 import { DeferredMovieRepository, movieResult } from '../../../test-utils/fakes/movie-search';
 import { renderMovieSearch } from '../../../test-utils/renderMovieSearch';
 import SearchMoviesScreen from './SearchMoviesScreen';
@@ -255,6 +257,8 @@ async function renderWithNote(repository = new DeferredMovieRepository()) {
 test('a pasted note shows its chip and searches the note', async () => {
   const { repository, input } = await renderWithNote();
   expect(screen.getByLabelText('Pasted note')).toBeTruthy();
+  expect(flat(screen.getByLabelText('Pasted note'))).toMatchObject({ backgroundColor: light.surface, borderRadius: 999 });
+  expect(flat(screen.getByText('Pasted note', { includeHiddenElements: true }))).toMatchObject({ ...type.hint, color: light.secondary });
   expect(input.props.value).toBe('');
   await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
   expect(repository.calls.map(call => call.query)).toEqual([longNote]);
@@ -278,4 +282,24 @@ test('the clear button keeps 6 px from the search icon', async () => {
   await renderMovieSearch(<SearchMoviesScreen />, new DeferredMovieRepository());
   await fireEvent.changeText(screen.getByLabelText('Search movies'), 'Heat');
   expect(screen.getByRole('button', { name: 'Clear search' })).toHaveStyle({ marginRight: 6 });
+});
+
+const flat = (node: { props: { style?: unknown } }) => StyleSheet.flatten(node.props.style as never);
+
+test('the movies field is a single ink underline that turns gold and 2px on focus, without shifting', async () => {
+  await renderMovieSearch(<SearchMoviesScreen />, new DeferredMovieRepository());
+  const field = () => flat(screen.getByTestId('movies-search-field'));
+  expect(field().borderWidth).toBeUndefined();
+  expect(field()).toMatchObject({ borderBottomWidth: 1, borderBottomColor: light.text, borderRadius: 0, paddingBottom: 8 });
+  expect(flat(screen.getByLabelText('Search movies'))).toMatchObject({ ...type.input, color: light.text });
+  await fireEvent(screen.getByLabelText('Search movies'), 'focus');
+  expect(field()).toMatchObject({ borderBottomWidth: 2, borderBottomColor: light.accent, paddingBottom: 7 });
+});
+
+test('the movies search button is a bare icon, and examples are quiet Inter hints', async () => {
+  await renderMovieSearch(<SearchMoviesScreen />, new DeferredMovieRepository());
+  for (const name of ['Search', 'Attach image']) expect(flat(screen.getByRole('button', { name }))).toMatchObject({ outlineStyle: 'solid', outlineWidth: 0 });
+  expect(flat(screen.getByRole('button', { name: 'Search' }))).toMatchObject({ backgroundColor: 'transparent' });
+  expect(flat(screen.getByText('The Breakfast Club'))).toMatchObject({ ...type.hint, color: light.hint });
+  expect(flat(screen.getByText('Example searches:'))).toMatchObject({ fontFamily: fonts.sans, color: light.hint });
 });
