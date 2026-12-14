@@ -1,6 +1,6 @@
 # Minimal gold theme — design
 
-Status: draft for owner review, 2026-12-13. Branch: `style/theme`.
+Status: approved by owner, 2026-12-13. Branch: `style/theme`.
 
 ## Intent
 
@@ -121,15 +121,15 @@ All are Inter 13 / 500. Every pressable one keeps a 44 px hit area. There are fo
 ```
 Do it (main action)     [ Follow + ]  [ Add + ]  [ Seen? ]   filled ink pill
 Second choice           ( Remove )    ( Unfollow )           outlined pill
-Done, press to undo     ( ✓ Added )   ( ✓ Seen )             outlined pill, gold ✓
-Done, just a label        ✓ Following   ✓ Added   ✓ Seen     plain muted text, gold ✓
+Done, press to undo     ( Added ✓ )   ( Seen ✓ )             outlined pill, gold ✓
+Done, just a label        Following ✓   Added ✓   Seen ✓     plain muted text, gold ✓
 ```
 
 - **Main action:** a fully rounded pill, ink background, background-coloured text, about 7 × 15 px padding. "Follow +", "Add +" and **"Seen?" wherever it appears** are main actions. "Seen?" counts as much as "Add +", so the pair "Add + / Seen?" is two filled pills, and so is "Seen?" next to "Added" or "Remove".
 - **Second choice:** the same pill, outlined with a 1 px ink border on a transparent background. Used for "Remove" and "Unfollow".
-- **Done, press to undo:** an outlined pill whose label leads with a gold ✓. Used where the done state is a button: "Added" and "Seen ✔" in the movie details modal, and "Seen ✔" on the Watchlist Seen tab.
-- **Done, just a label:** plain muted text with a leading gold ✓, no border and no pill. Used where the action list marks it `kind: 'status'`: "Following", and "Added" / "Seen ✔" in search and Suggested results.
-- "Seen ✔" shows as "✓ Seen" (the gold check leads, like the other done states). Keep accessible names and test-visible labels as they are unless changing them is deliberate and the tests are updated with it.
+- **Done, press to undo:** an outlined pill whose label ends with a gold ✓. Used where the done state is a button: "Added" and "Seen ✔" in the movie details modal, and "Seen ✔" on the Watchlist Seen tab.
+- **Done, just a label:** plain muted text ending with a gold ✓, no border and no pill. Used where the action list marks it `kind: 'status'`: "Following", and "Added" / "Seen ✔" in search and Suggested results.
+- **Owner decision:** the check goes at the end of every done state: "Following ✓", "Added ✓", "Seen ✓". Today's "Seen ✔" becomes "Seen ✓" (the lighter check, in gold) in visible text, accessible names and tests alike. Update the tests that look for "Seen ✔".
 - One shared component (or a small family of them) serves row actions (`RevealActionRow`) and the modal's actions, so these four kinds look the same everywhere.
 
 ### Fields
