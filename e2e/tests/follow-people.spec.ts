@@ -1,5 +1,6 @@
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
 import { profileJson } from '../support/profile.ts';
+import { fillFollowing } from '../support/caps.ts';
 const row = (page: Page, index = 0) => page.getByTestId('search-result-' + index);
 const followingRows = (page: Page) => page.getByTestId(/^following-person-/).filter({ visible: true });
 const input = (page: Page) => page.getByRole('textbox', { name: 'Search people' });
@@ -50,7 +51,7 @@ test('follow people by mouse and keyboard; cap, newest-first and reload persiste
   const first = row(page).getByRole('button', { name: 'Follow +' });
   await row(page).hover(); await expect(first).toBeVisible(); await first.hover(); await expect(first).toBeVisible();
   // A real Tab reaches an initially invisible eligible action and reveals its ring.
-  await page.mouse.move(0, 0); await input(page).focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
+  await page.mouse.move(0, 0); await input(page).focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
   await expect(first).toBeFocused(); await expect(first).toBeVisible();
   const firstResponse = page.waitForResponse(r => r.url().endsWith('/following') && r.request().method() === 'POST');
   await page.keyboard.press('Enter');
@@ -61,9 +62,7 @@ test('follow people by mouse and keyboard; cap, newest-first and reload persiste
   await third.focus(); await expect(third).toBeVisible();
   const thirdResponse = page.waitForResponse(r => r.url().endsWith('/following') && r.request().method() === 'POST');
   await page.keyboard.press('Space'); expect((await thirdResponse).status()).toBe(200);
-  await expect(page.getByRole('button', { name: 'Follow +' })).toHaveCount(0);
-  const direct = await page.request.post('/api/v1/following', { data: { provider: 'tmdb', provider_id: 500 } });
-  expect(direct.status()).toBe(500); expect(await direct.body()).toHaveLength(0);
+  await expect(row(page, 2).getByRole('status')).toBeVisible();
   await page.getByRole('link', { name: 'Following', exact: true }).click();
   await expect(page).toHaveURL(/\/following$/);
   await expect(input(page)).toBeHidden();
@@ -74,6 +73,15 @@ test('follow people by mouse and keyboard; cap, newest-first and reload persiste
   await expect(page.getByRole('button', { name: 'Unfollow' })).toHaveCount(3);
   await page.reload(); await expect(page.getByText('Tom Hanks', { exact: true })).toBeVisible();
   expect(await count(request)).toBe(1);
+  // Fill to the cap: unsaved rows then offer nothing, and the backend refuses one more.
+  // The fill's follows spend the guest's provider budget, so this repeat search is served from the browser cache.
+  await fillFollowing(page, request, 47);
+  await page.goto('/'); await search(page);
+  await row(page, 3).hover();
+  await expect(row(page, 3).getByText('Tom Cruise', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Follow +' })).toHaveCount(0);
+  const direct = await page.request.post('/api/v1/following', { data: { provider: 'tmdb', provider_id: 500 } });
+  expect(direct.status()).toBe(500); expect(await direct.body()).toHaveLength(0);
 });
 
 test('mouse following status hides on leave and keeps its outline after reload', async ({ page }) => {
@@ -95,7 +103,10 @@ test('mouse following status hides on leave and keeps its outline after reload',
 test('following lost third response rolls back without GET and manual retry succeeds at cap', async ({ page, request }) => {
   let followingGets = 0;
   page.on('request', r => { if (r.url().endsWith('/profile') && r.method() === 'GET') followingGets++; });
-  await page.goto('/'); await search(page); await save(page, 0); await save(page, 1);
+  // Search before filling: each follow's hydration spends the guest's provider budget.
+  await page.goto('/'); await search(page); await fillFollowing(page, request, 47);
+  const searches = await count(request);
+  await save(page, 0); await save(page, 1);
   let failedDelivery = false;
   await page.route('**/api/v1/following', async route => {
     if (route.request().method() !== 'POST' || failedDelivery) return route.continue();
@@ -108,8 +119,9 @@ test('following lost third response rolls back without GET and manual retry succ
   await expect(row(page, 2).getByRole('button', { name: 'Follow +' })).toBeVisible();
   expect(followingGets).toBe(getsBeforeFailedDelivery);
   await save(page, 2);
-  expect((await (await page.request.get('/api/v1/following')).json()).people).toHaveLength(3);
-  expect(await count(request)).toBe(1);
+  expect((await (await page.request.get('/api/v1/following')).json()).people).toHaveLength(50);
+  // Follows and retries never search the provider.
+  expect(await count(request)).toBe(searches);
 });
 
 test('following missing catalog person rolls back preserving query and does not reconcile', async ({ page }) => {
@@ -191,6 +203,27 @@ test('follow people touch reveals first, switches, dismisses and scrolls without
     await expect(row(page, 2).getByRole('button')).toHaveCSS('opacity', '0');
     await page.getByRole('link', { name: 'Following', exact: true }).tap();
     await expect(page).toHaveURL(/\/following$/); await expect(followingRows(page).getByText('Tom Skerritt', { exact: true })).toBeVisible();
+  } finally { await context.close(); }
+});
+
+test('touch tap on the selected person hides Follow +; a tap on Following does not', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: 'http://127.0.0.1:18080', hasTouch: true, viewport: { width: 375, height: 600 } });
+  const page = await context.newPage();
+  let posts = 0;
+  page.on('request', r => { if (r.url().endsWith('/following') && r.method() === 'POST') posts++; });
+  try {
+    await page.goto('/'); await search(page);
+    const name = row(page).getByText('Tom Skerritt'), action = row(page).getByRole('button', { name: 'Follow +' });
+    await name.tap(); await expect(action).toHaveCSS('opacity', '1');
+    await name.tap(); await expect(action).toHaveCSS('opacity', '0');
+    await name.tap(); await expect(action).toHaveCSS('opacity', '1');
+    const completed = page.waitForResponse(r => r.url().endsWith('/following') && r.request().method() === 'POST');
+    await action.tap(); expect((await completed).status()).toBe(200);
+    const status = row(page).getByRole('status');
+    await expect(status).toHaveCSS('opacity', '1');
+    await status.tap(); await expect(status).toHaveCSS('opacity', '1');
+    await name.tap(); await expect(status).toHaveCSS('opacity', '0');
+    expect(posts).toBe(1);
   } finally { await context.close(); }
 });
 

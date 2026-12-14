@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from lumiere.application.use_cases.following import (
+    GUEST_FOLLOW_LIMIT,
     FollowPerson,
     ListFollowing,
     UnfollowPerson,
@@ -16,6 +17,10 @@ from lumiere.domain.people import CatalogProvider
 from tests.fakes.following import MemoryFollowing, MemoryFollowingTransaction
 from tests.fakes.hydration import RecordingFilmographyQueue
 from tests.fakes.search import sample_person
+
+# The people that fill the list to the cap; OVER is one past it.
+FULL = (4139, *range(2, GUEST_FOLLOW_LIMIT + 1))
+OVER = GUEST_FOLLOW_LIMIT + 1
 
 
 @pytest.fixture
@@ -32,7 +37,7 @@ def queue() -> RecordingFilmographyQueue:
 def store(context: GuestContext) -> MemoryFollowing:
     store = MemoryFollowing()
     store.profiles.add(context.profile_id)
-    for i in (4139, 2, 3, 4):
+    for i in (4139, *range(2, GUEST_FOLLOW_LIMIT + 2)):
         store.people[i] = sample_person(i)
     return store
 
@@ -45,7 +50,7 @@ async def test_follow_records_matching_person_before_success(
     store: MemoryFollowing, context: GuestContext, queue: RecordingFilmographyQueue
 ) -> None:
     result = await FollowPerson(store, queue).execute(identity(), context)
-    assert result.limit == 3
+    assert result.limit == GUEST_FOLLOW_LIMIT == 50
     assert [p.provider_id for p in result.people] == [4139]
     assert store.commits == 1
     assert store.operations.index("lock_profile") < store.operations.index("add")
@@ -73,33 +78,33 @@ async def test_missing_profile_is_rejected(
     assert store.operations == ["enter", "lock_profile", "rollback"]
 
 
-async def test_existing_follow_succeeds_at_three_without_changing_timestamp(
+async def test_existing_follow_succeeds_at_the_limit_without_changing_timestamp(
     store: MemoryFollowing, context: GuestContext, queue: RecordingFilmographyQueue
 ) -> None:
     follow = FollowPerson(store, queue)
-    for i in (4139, 2, 3):
+    for i in FULL:
         await follow.execute(identity(i), context)
     before = dict(store.memberships)
     store.operations.clear()
     result = await follow.execute(identity(), context)
     assert store.memberships == before
-    assert [p.provider_id for p in result.people] == [3, 2, 4139]
+    assert [p.provider_id for p in result.people] == list(reversed(FULL))
     assert store.operations == ["enter", "lock_profile", "add", "list_people", "commit"]
-    assert queue.enqueued == [(identity(i), context) for i in (4139, 2, 3, 4139)]
+    assert queue.enqueued == [(identity(i), context) for i in (*FULL, 4139)]
 
 
-async def test_fourth_distinct_follow_is_rejected(
+async def test_follow_past_the_limit_is_rejected(
     store: MemoryFollowing, context: GuestContext, queue: RecordingFilmographyQueue
 ) -> None:
     follow = FollowPerson(store, queue)
-    for i in (4139, 2, 3):
+    for i in FULL:
         await follow.execute(identity(i), context)
     before = dict(store.memberships)
     store.operations.clear()
     with pytest.raises(FollowingFailed, match="follow_limit"):
-        await follow.execute(identity(4), context)
+        await follow.execute(identity(OVER), context)
     assert store.memberships == before
-    assert store.commits == 3
+    assert store.commits == GUEST_FOLLOW_LIMIT
     assert store.operations == [
         "enter",
         "lock_profile",
@@ -107,7 +112,7 @@ async def test_fourth_distinct_follow_is_rejected(
         "list_people",
         "rollback",
     ]
-    assert queue.enqueued == [(identity(i), context) for i in (4139, 2, 3, 4)]
+    assert queue.enqueued == [(identity(i), context) for i in (*FULL, OVER)]
 
 
 @pytest.mark.parametrize("use_case", [FollowPerson, UnfollowPerson])
@@ -153,7 +158,7 @@ async def test_list_is_owned_by_requesting_profile(
     store.operations.clear()
     result = await ListFollowing(store).execute(other)
     assert result.people == ()
-    assert result.limit == 3
+    assert result.limit == GUEST_FOLLOW_LIMIT
     assert store.operations == ["enter", "list_people", "rollback"]
 
 
@@ -281,7 +286,7 @@ async def test_on_committed_runs_once_after_the_follow_commits(
 
 @pytest.mark.parametrize(
     ("provider_id", "fails_with"),
-    [(999, "missing_person"), (4, "follow_limit")],
+    [(999, "missing_person"), (OVER, "follow_limit")],
 )
 async def test_on_committed_is_skipped_when_the_follow_rolls_back(
     store: MemoryFollowing,
@@ -290,7 +295,7 @@ async def test_on_committed_is_skipped_when_the_follow_rolls_back(
     provider_id: int,
     fails_with: str,
 ) -> None:
-    for i in (4139, 2, 3):
+    for i in FULL:
         await FollowPerson(store, queue).execute(identity(i), context)
     committed: list[None] = []
     follow = FollowPerson(store, queue, on_committed=lambda: committed.append(None))

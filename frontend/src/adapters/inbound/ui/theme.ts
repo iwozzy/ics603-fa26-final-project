@@ -10,6 +10,8 @@ const light = {
   secondary: '#59616b',
   muted: '#6c737c',
   hint: '#737b85',
+  // Empty-list placeholders: fainter than hint.
+  emptyHint: '#c2c7cd',
   placeholder: '#9299a2',
   border: '#c3c7cc',
   divider: '#e1e4e8',
@@ -32,6 +34,7 @@ const dark: ThemeColors = {
   secondary: '#b4becb',
   muted: '#aab4c1',
   hint: '#aab4c1',
+  emptyHint: '#4b5462',
   placeholder: '#9aa5b3',
   border: '#596575',
   divider: '#343d49',

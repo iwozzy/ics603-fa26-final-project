@@ -130,3 +130,20 @@ test('test_people_tab_departure_clears_touch_and_action_focus', async () => {
 });
 
 jest.mock('expo-router', () => ({ useFocusEffect: (effect: () => void) => { const React = jest.requireActual<typeof import('react')>('react'); React.useEffect(effect, [effect]); } }));
+
+test('a second tap on the selected person hides Follow +; a tap on Following does not', async () => {
+  const { fake, store, unmount } = await setup([1]);
+  const action = () => within(screen.getByTestId('search-result-0')).getByRole('button');
+  await tap('Person 1'); expect(action()).toHaveStyle({ opacity: 1 });
+  await tap('Person 1'); expect(action()).toHaveStyle({ opacity: 0 });
+  await tap('Person 1');
+  const button = action();
+  await fireEvent(button, 'pointerDown', pointer()); await fireEvent(button, 'pointerUp', pointer()); await fireEvent.press(button);
+  await act(flush); expect(fake.followCalls).toHaveLength(1);
+  const status = within(screen.getByTestId('search-result-0')).getByRole('status');
+  expect(status).toHaveStyle({ opacity: 1 });
+  await fireEvent(status, 'pointerDown', pointer()); await fireEvent(status, 'pointerUp', pointer());
+  expect(status).toHaveStyle({ opacity: 1 });
+  await unmount(); store.stop();
+});
+

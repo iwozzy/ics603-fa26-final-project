@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { controlMovies as control, openMovies as open, saveFromSearch as save, searchInput as input, searchRow as row, watchlistResponse } from '../support/movies.ts';
 import { gate } from '../support/timeline.ts';
+import { fillWatchlist } from '../support/caps.ts';
 
 const ABOUT_TIME = 122906, LAST_OF_FIRST_SEARCH = 1624269;
 async function search(page: Page, query = 'About Time') {
@@ -31,7 +32,7 @@ test('add then seen by mouse survives reload and is read through the profile', a
   await page.reload(); await page.getByRole('tab', { name: 'Movies' }).click();
   const profile = await (await reloaded).json();
   expect(profile.watchlist.movies).toEqual([expect.objectContaining({ provider: 'tmdb', provider_id: ABOUT_TIME, title: 'About Time', seen: true })]);
-  expect(profile.watchlist.limit).toBe(10);
+  expect(profile.watchlist.limit).toBe(100);
   await search(page);
   await expect.poll(() => statuses(page, 0)).toEqual(['Added', 'Seen ✔']);
   await expect(row(page, 1).getByRole('button', { name: 'Add +' })).toHaveCount(1);
@@ -56,7 +57,8 @@ test('keyboard Tab reaches both actions and Enter saves', async ({ page }) => {
   await open(page); await search(page); await persisted(page);
   await page.mouse.move(0, 0); await input(page).focus();
   const add = row(page).getByRole('button', { name: 'Add +' });
-  await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
+  // Input → Clear search → Search → the first row's action.
+  await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
   await expect(add).toBeFocused(); await expect(add).toBeVisible();
   await expect(row(page).getByRole('button', { name: 'Seen?' })).toBeVisible();
   let completed = watchlistResponse(page, 'POST');
@@ -92,6 +94,33 @@ test('touch first tap reveals and second tap saves', async ({ browser }) => {
   } finally { await context.close(); }
 });
 
+test('touch tap on the selected movie hides its actions; taps on its actions do not', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: 'http://127.0.0.1:18080', hasTouch: true, viewport: { width: 375, height: 700 } });
+  const page = await context.newPage();
+  let count = 0;
+  page.on('request', r => { if (r.url().endsWith('/api/v1/watchlist') && r.method() === 'POST') count++; });
+  try {
+    await open(page); await search(page); await persisted(page);
+    const before = count;
+    const add = row(page).getByRole('button', { name: 'Add +' }), seen = row(page).getByRole('button', { name: 'Seen?' });
+    const box = await row(page).boundingBox(); expect(box).not.toBeNull();
+    const tapRow = () => page.touchscreen.tap(box!.x + 20, box!.y + 20);
+    await tapRow(); await expect(add).toHaveCSS('opacity', '1');
+    await tapRow(); await expect(add).toHaveCSS('opacity', '0');
+    await tapRow(); await expect(add).toHaveCSS('opacity', '1');
+    const completed = watchlistResponse(page, 'POST');
+    await add.tap(); expect((await completed).status()).toBe(200);
+    const status = row(page).getByRole('status');
+    await expect(status).toHaveText('Added'); await expect(seen).toHaveCSS('opacity', '1');
+    await status.tap(); await expect(seen).toHaveCSS('opacity', '1');
+    // The fade beside the buttons passes taps through to the row.
+    const backdrop = await row(page).getByTestId('action-backdrop').boundingBox(); expect(backdrop).not.toBeNull();
+    await page.touchscreen.tap(backdrop!.x + 10, backdrop!.y + backdrop!.height / 2);
+    await expect(seen).toHaveCSS('opacity', '0');
+    expect(count).toBe(before + 1);
+  } finally { await context.close(); }
+});
+
 test('missing movie rolls back without a profile read', async ({ page }) => {
   let reads = 0;
   page.on('request', r => { if (r.url().endsWith('/api/v1/profile') && r.method() === 'GET') reads++; });
@@ -112,29 +141,23 @@ test('missing movie rolls back without a profile read', async ({ page }) => {
 });
 
 test('at the cap unsaved rows offer nothing and a saved unseen row still offers Seen?', async ({ page, request }) => {
-  const extra = Array.from({ length: 4 }, (_, i) => ({ id: 910001 + i, title: 'Cap Film ' + (i + 1), release_date: '2001-01-0' + (i + 1), overview: null, poster_path: null }));
-  await control(request, { 'Cap films': { results: extra } });
   await open(page); await search(page); await persisted(page);
-  await search(page, 'Cap films'); await persisted(page, 910004);
-  const ids = [122906, 593954, 22494, 1839678, 763957, 1360882, 1624269, 910001, 910002, 910004];
-  for (const id of ids) {
-    const response = await page.request.post('/api/v1/watchlist', { data: { provider: 'tmdb', provider_id: id, seen: false } });
-    expect(response.status()).toBe(200);
-  }
-  const over = await page.request.post('/api/v1/watchlist', { data: { provider: 'tmdb', provider_id: 910003, seen: false } });
+  await fillWatchlist(page, request, 99);
+  // About Time is catalogued with the first search, so only the cap can refuse it.
+  const over = await page.request.post('/api/v1/watchlist', { data: { provider: 'tmdb', provider_id: ABOUT_TIME, seen: false } });
   expect(over.status()).toBe(500);
   // The search results already rendered still reflect the old profile; a fresh load reads the cap.
-  await open(page); await search(page, 'Cap films');
-  await row(page, 2).hover();
-  await expect(row(page, 2).getByText('Cap Film 3')).toBeVisible();
-  await expect(row(page, 2).getByRole('button')).toHaveCount(0);
-  await expect(row(page, 2).getByRole('status')).toHaveCount(0);
-  await row(page, 1).hover();
-  await expect(row(page, 1).getByRole('status')).toHaveText('Added');
+  await open(page); await search(page);
+  await row(page, 0).hover();
+  await expect(row(page, 0).getByText('About Time')).toBeVisible();
+  await expect(row(page, 0).getByRole('button')).toHaveCount(0);
+  await expect(row(page, 0).getByRole('status')).toHaveCount(0);
+  await row(page, 6).hover();
+  await expect(row(page, 6).getByRole('status')).toHaveText('Added');
   const completed = watchlistResponse(page, 'POST');
-  await row(page, 1).getByRole('button', { name: 'Seen?' }).click();
+  await row(page, 6).getByRole('button', { name: 'Seen?' }).click();
   expect((await completed).status()).toBe(200);
-  await expect(row(page, 1).getByRole('status')).toHaveText(['Added', 'Seen ✔']);
+  await expect(row(page, 6).getByRole('status')).toHaveText(['Added', 'Seen ✔']);
 });
 
 test('startup reads the profile exactly once and never GETs following', async ({ page }) => {

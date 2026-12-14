@@ -93,3 +93,17 @@ test('Unicode input is preserved once and code-point bounds apply', async ({ pag
   await expect(page.getByText('Tom Skerritt', {exact:true})).toHaveCount(0);
   expect(await count(request)).toBe(2);
 });
+
+test('examples are secretly tappable: they search the name, look like text and stay out of the tab order', async ({ page }) => {
+  await page.goto('/');
+  const example = page.getByText('Angelina LookingGlass (Actress)', { exact: true });
+  expect(await example.evaluate(node => getComputedStyle(node).cursor)).not.toBe('pointer');
+  expect(await example.evaluate(node => getComputedStyle(node.parentElement!).cursor)).not.toBe('pointer');
+  await input(page).focus(); await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeFocused();
+  const finished = page.waitForResponse(r => r.url().includes('/people/search?'));
+  await example.click();
+  const response = await finished;
+  expect(new URL(response.url()).search).toContain('query=Angelina%20LookingGlass');
+  await expect(input(page)).toHaveValue('Angelina LookingGlass');
+});

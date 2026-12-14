@@ -20,5 +20,5 @@ class FollowedPersonResponse(PersonResponse):
 
 class FollowingResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True, hide_input_in_errors=True)
-    people: Annotated[list[FollowedPersonResponse], Field(max_length=3)]
-    limit: Literal[3]
+    people: Annotated[list[FollowedPersonResponse], Field(max_length=50)]
+    limit: Literal[50]

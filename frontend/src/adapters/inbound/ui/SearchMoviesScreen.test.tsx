@@ -1,5 +1,6 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { TextInput } from 'react-native';
 import { DeferredMovieRepository, movieResult } from '../../../test-utils/fakes/movie-search';
 import { renderMovieSearch } from '../../../test-utils/renderMovieSearch';
 import SearchMoviesScreen from './SearchMoviesScreen';
@@ -8,14 +9,15 @@ test('movie copy, explicit submission, composition and loading action', async ()
   const repository = new DeferredMovieRepository();
   await renderMovieSearch(<SearchMoviesScreen />, repository);
   expect(screen.getByText('Example searches:')).toBeTruthy();
-  expect(screen.getByText('Type a movie title')).toBeTruthy();
+  expect(screen.getByText('The Breakfast Club')).toBeTruthy();
+  expect(screen.queryByText('Type a movie title')).toBeNull();
   expect(screen.getByText('Paste your movie list note')).toBeTruthy();
   expect(screen.getByText('Attach a photo or screenshot of your movie collection')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Attach image' })).toBeTruthy();
   expect(screen.queryByLabelText('Attached image')).toBeNull();
   expect(screen.queryByText(/Add|Seen|Play|Details/)).toBeNull();
   const input = screen.getByLabelText('Search movies');
-  expect(input.props.placeholder).toBe('Search for movie titles');
+  expect(input.props.placeholder).toBe('Search for movies to add');
   await fireEvent.changeText(input, 'A');
   expect(repository.calls).toHaveLength(0);
   for (const nativeEvent of [{ isComposing: true }, { keyCode: 229 }]) await fireEvent(input, 'submitEditing', { nativeEvent });
@@ -48,6 +50,9 @@ test.each(['empty', 'error'])('movie %s is silent and blank', async kind => {
 jest.mock('expo-router', () => ({ useFocusEffect: (effect: () => void) => { const React = jest.requireActual<typeof import('react')>('react'); React.useEffect(effect, [effect]); } }));
 
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
+// Captures the screen's paste handler; the listener itself is tested in usePastedNote.test.
+let mockOnNote: ((note: string) => void) | undefined;
+jest.mock('./usePastedNote', () => ({ usePastedNote: (_input: unknown, onNote: (note: string) => void) => { mockOnNote = onNote; } }));
 const launch = ImagePicker.launchImageLibraryAsync as jest.Mock;
 const jpegFile = () => new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], 'a.jpg', { type: 'image/jpeg' });
 
@@ -61,6 +66,48 @@ const key = (input: ReturnType<typeof screen.getByLabelText>, name: string) => f
 const caret = (input: ReturnType<typeof screen.getByLabelText>, start: number, end = start) => fireEvent(input, 'selectionChange', { nativeEvent: { selection: { start, end } } });
 
 beforeEach(() => { launch.mockReset(); });
+
+// The pressable that wraps an example's text.
+const exampleTarget = (label: string) => {
+  let node = screen.getByText(label).parent;
+  while (node && node.props.tabIndex === undefined) node = node.parent;
+  return node;
+};
+
+test('tapping The Breakfast Club fills the field and searches it', async () => {
+  const repository = new DeferredMovieRepository();
+  await renderMovieSearch(<SearchMoviesScreen />, repository);
+  await fireEvent.press(screen.getByText('The Breakfast Club'));
+  expect(repository.calls).toHaveLength(1);
+  expect(repository.calls[0].query).toBe('The Breakfast Club');
+  expect(screen.getByLabelText('Search movies').props.value).toBe('The Breakfast Club');
+});
+
+test('examples ignore taps while a search runs', async () => {
+  const repository = new DeferredMovieRepository();
+  await renderMovieSearch(<SearchMoviesScreen />, repository);
+  const input = screen.getByLabelText('Search movies');
+  await fireEvent.changeText(input, 'A');
+  await fireEvent(input, 'submitEditing', { nativeEvent: {} });
+  await fireEvent.press(screen.getByText('The Breakfast Club'));
+  expect(repository.calls).toHaveLength(1);
+  expect(screen.getByLabelText('Search movies').props.value).toBe('A');
+});
+
+test('an example replaces an attached chip', async () => {
+  const { repository } = await renderWithChip();
+  await fireEvent.press(screen.getByText('The Breakfast Club'));
+  expect(repository.calls.map(call => call.query)).toEqual(['The Breakfast Club']);
+  expect(repository.photoCalls).toHaveLength(0);
+  expect(screen.queryByLabelText('Attached image')).toBeNull();
+});
+
+test('the movie example stays out of the tab order and the other examples stay plain text', async () => {
+  await renderMovieSearch(<SearchMoviesScreen />, new DeferredMovieRepository());
+  expect(exampleTarget('The Breakfast Club')?.props.tabIndex).toBe(-1);
+  expect(exampleTarget('Paste your movie list note')).toBeNull();
+  expect(exampleTarget('Attach a photo or screenshot of your movie collection')).toBeNull();
+});
 
 test('attach image picks one image and shows chip', async () => {
   const repository = new DeferredMovieRepository();
@@ -172,4 +219,63 @@ test('a picker failure is treated like a cancel', async () => {
   launch.mockResolvedValueOnce({ canceled: false, assets: [{ file: jpegFile() }] });
   await fireEvent.press(screen.getByRole('button', { name: 'Attach image' }));
   expect(screen.getByLabelText('Attached image')).toBeTruthy();
+});
+
+test('clear removes text and chip', async () => {
+  const { input } = await renderWithChip();
+  await fireEvent.changeText(input, 'x');
+  const focus = jest.spyOn(TextInput.prototype, 'focus');
+  try {
+    await fireEvent.press(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.queryByLabelText('Attached image')).toBeNull();
+    expect(screen.getByLabelText('Search movies').props.value).toBe('');
+    expect(screen.getByText('Example searches:')).toBeTruthy();
+    expect(focus).toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+  } finally { focus.mockRestore(); }
+});
+
+test('clear shows for a chip alone and for text alone', async () => {
+  await renderWithChip();
+  expect(screen.getByLabelText('Search movies').props.value).toBe('');
+  expect(screen.getByRole('button', { name: 'Clear search' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Clear search' }));
+  expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+  await fireEvent.changeText(screen.getByLabelText('Search movies'), 'Heat');
+  expect(screen.getByRole('button', { name: 'Clear search' })).toBeTruthy();
+});
+
+const longNote = 'x'.repeat(40);
+async function renderWithNote(repository = new DeferredMovieRepository()) {
+  await renderMovieSearch(<SearchMoviesScreen />, repository);
+  await act(() => mockOnNote!(longNote));
+  return { repository, input: screen.getByLabelText('Search movies') };
+}
+
+test('a pasted note shows its chip and searches the note', async () => {
+  const { repository, input } = await renderWithNote();
+  expect(screen.getByLabelText('Pasted note')).toBeTruthy();
+  expect(input.props.value).toBe('');
+  await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
+  expect(repository.calls.map(call => call.query)).toEqual([longNote]);
+  expect(screen.getByRole('button', { name: 'Search' })).toBeDisabled();
+});
+
+test('backspace at the start removes the note chip', async () => {
+  const { input } = await renderWithNote();
+  await key(input, 'Backspace');
+  expect(screen.queryByLabelText('Pasted note')).toBeNull();
+});
+
+test('clear removes the note chip', async () => {
+  await renderWithNote();
+  await fireEvent.press(screen.getByRole('button', { name: 'Clear search' }));
+  expect(screen.queryByLabelText('Pasted note')).toBeNull();
+  expect(screen.getByText('Example searches:')).toBeTruthy();
+});
+
+test('the clear button keeps 6 px from the search icon', async () => {
+  await renderMovieSearch(<SearchMoviesScreen />, new DeferredMovieRepository());
+  await fireEvent.changeText(screen.getByLabelText('Search movies'), 'Heat');
+  expect(screen.getByRole('button', { name: 'Clear search' })).toHaveStyle({ marginRight: 6 });
 });

@@ -34,7 +34,7 @@ for (const kind of ['empty', 'failure']) test('movie silent ' + kind, async ({ p
   await open(page); await input(page).fill(kind);
   const finished = page.waitForResponse(r => r.url().includes('/movies/search?'));
   await input(page).press('Enter');
-  await expect(page.getByText('Type a movie title')).toBeVisible();
+  await expect(page.getByText('The Breakfast Club')).toBeVisible();
   const response = await finished; expect(response.status()).toBe(kind === 'empty' ? 200 : 500);
   expect(response.headers()['cache-control']).toBe(kind === 'empty' ? 'private, max-age=300' : 'no-store');
   await expect(page.getByRole('button', { name: 'Search', exact: true })).toHaveAttribute('aria-busy', 'false');
@@ -53,7 +53,7 @@ test('movie overlapping submissions and clear ignore late completion', async ({ 
   await expect(row(page)).toContainText('B About Time');
   await input(page).fill('C'); await input(page).press('Enter');
   await expect.poll(async () => (await counts(request)).movieTotal).toBe(3);
-  await input(page).fill(''); await expect(page.getByText('Type a movie title')).toBeVisible();
+  await input(page).fill(''); await expect(page.getByText('The Breakfast Club')).toBeVisible();
   await expect.poll(async () => (await counts(request)).movieCompleted).toBe(3);
   await expect(row(page)).toHaveCount(0);
 });

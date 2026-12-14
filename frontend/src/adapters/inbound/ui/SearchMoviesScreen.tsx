@@ -1,7 +1,10 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ClearSearchButton } from './ClearSearchButton';
+import { ExampleSearch } from './ExampleSearch';
 import { MovieSearchResults } from './MovieSearchResults';
+import { usePastedNote } from './usePastedNote';
 import { resultSetKey, useSearchMovies } from './useSearchMovies';
 import { useThemedStyles, type ThemeColors, useTheme } from './theme';
 
@@ -15,9 +18,14 @@ export default function SearchMoviesScreen({ active = true }: { active?: boolean
   const [attachFocused, setAttachFocused] = useState(false);
   const selection = useRef({ start: 0, end: 0 });
   const busy = state.phase === 'loading';
-  const currentKey = state.attachment ? resultSetKey({ submittedAttachmentId: state.attachment.id, submittedQuery: '' }) : state.draft.trim();
+  usePastedNote(input, state.attachNote);
+  // What Search would submit now: the photo, the note's text (already trimmed), or the typed text.
+  const currentKey = state.attachment?.kind === 'image' ? resultSetKey({ submittedAttachmentId: state.attachment.id, submittedQuery: '' })
+    : state.attachment?.kind === 'note' ? state.attachment.text : state.draft.trim();
   const duplicate = busy && currentKey === resultSetKey(state);
   const submit = () => { void state.submit(); if (active) input.current?.focus(); };
+  const clear = () => { state.reset(); input.current?.focus(); };
+  const searchFor = (query: string) => { void state.searchFor(query); if (active) input.current?.focus(); };
   const attachImage = async () => {
     try {
       const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: false });
@@ -41,16 +49,19 @@ export default function SearchMoviesScreen({ active = true }: { active?: boolean
     if ((key === 'Backspace' && atStart) || (key === 'Delete' && state.draft === '')) state.removeAttachment();
   };
   const imageIcon = <View accessible={false} style={styles.imageIcon}><View style={styles.imageSun} /><View style={styles.imageHill} /></View>;
+  const noteIcon = <View accessible={false} style={styles.noteIcon}><View style={styles.noteLine} /><View style={[styles.noteLine, styles.noteLineShort]} /></View>;
+  const chipLabel = state.attachment?.kind === 'note' ? 'Pasted note' : 'Attached image';
   return <ScrollView style={{ backgroundColor: colors.background }} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
     <View style={styles.content}>
       <View style={[styles.field, focused && styles.focused]}>
-        {state.attachment ? <View accessible accessibilityLabel="Attached image" focusable={false} style={styles.chip}>
-          <Text style={styles.chipText} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">Attached image</Text>{imageIcon}
+        {state.attachment ? <View accessible accessibilityLabel={chipLabel} focusable={false} style={styles.chip}>
+          <Text style={styles.chipText} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{chipLabel}</Text>{state.attachment.kind === 'note' ? noteIcon : imageIcon}
         </View> : null}
-        <TextInput ref={input} onKeyPress={event => onKeyPress(event.nativeEvent.key, event.target)} onSelectionChange={event => { selection.current = event.nativeEvent.selection; }} accessibilityLabel="Search movies" placeholder="Search for movie titles" placeholderTextColor={colors.placeholder} value={state.draft} onChangeText={state.setDraft} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={styles.input} returnKeyType="search" blurOnSubmit={false} autoCapitalize="none" onSubmitEditing={event => {
+        <TextInput ref={input} onKeyPress={event => onKeyPress(event.nativeEvent.key, event.target)} onSelectionChange={event => { selection.current = event.nativeEvent.selection; }} accessibilityLabel="Search movies" placeholder="Search for movies to add" placeholderTextColor={colors.placeholder} value={state.draft} onChangeText={state.setDraft} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={styles.input} returnKeyType="search" blurOnSubmit={false} autoCapitalize="none" onSubmitEditing={event => {
           const native = event.nativeEvent as { isComposing?: boolean; keyCode?: number };
           if (!native.isComposing && native.keyCode !== 229) submit();
         }} />
+        {state.draft !== '' || state.attachment !== null ? <ClearSearchButton onPress={clear} style={styles.clear} /> : null}
         <Pressable accessibilityRole="button" accessibilityLabel="Search" aria-busy={busy} accessibilityState={{ busy, disabled: duplicate }} disabled={duplicate} onPress={submit} onFocus={() => setButtonFocused(true)} onBlur={() => setButtonFocused(false)} style={[styles.search, buttonFocused && styles.buttonFocused]}>
           {duplicate ? <ActivityIndicator color={colors.spinner} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" /> : <View accessible={false} style={styles.icon}><View style={styles.lens} /><View style={styles.handle} /></View>}
         </Pressable>
@@ -62,7 +73,7 @@ export default function SearchMoviesScreen({ active = true }: { active?: boolean
             <Text style={styles.attachText}>Attach image</Text>{imageIcon}
           </Pressable>
         </View>
-        <Text style={styles.example}>Type a movie title</Text>
+        <ExampleSearch label="The Breakfast Club" style={styles.example} onPress={() => searchFor('The Breakfast Club')} />
         <Text style={styles.example}>Paste your movie list note</Text>
         <Text style={styles.example}>Attach a photo or screenshot of your movie collection</Text>
       </View> : <View style={styles.results}><MovieSearchResults active={active} movies={state.movies} resultSetKey={resultSetKey(state)} /></View>}
@@ -82,8 +93,13 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   imageIcon: { width: 16, height: 14, borderWidth: 1.5, borderColor: colors.icon, borderRadius: 3, overflow: 'hidden' },
   imageSun: { position: 'absolute', width: 4, height: 4, borderRadius: 2, backgroundColor: colors.icon, top: 2, right: 2 },
   imageHill: { position: 'absolute', width: 9, height: 9, borderWidth: 1.5, borderColor: colors.icon, left: 1, top: 7, transform: [{ rotate: '45deg' }] },
+  noteIcon: { width: 12, height: 15, borderWidth: 1.5, borderColor: colors.icon, borderRadius: 2, paddingTop: 3, paddingHorizontal: 2, gap: 2 },
+  noteLine: { height: 1.5, backgroundColor: colors.icon },
+  noteLineShort: { width: '60%' },
   examplesHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   attach: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 2, borderColor: 'transparent' },
   attachText: { color: colors.secondary, fontSize: 17 },
+  // Keeps the × clear of the search icon.
+  clear: { marginRight: 6 },
   examples: { marginTop: 24, paddingHorizontal: 12, gap: 10 }, examplesTitle: { color: colors.hint, fontSize: 15 }, example: { color: colors.hint, fontSize: 15, lineHeight: 23 }, results: { marginTop: 24, paddingHorizontal: 8 },
 });

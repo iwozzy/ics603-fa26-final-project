@@ -27,8 +27,8 @@ async def test_empty_profile_exact_shape(api: Api) -> None:
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     assert response.json() == {
-        "following": {"people": [], "limit": 3},
-        "watchlist": {"movies": [], "limit": 10},
+        "following": {"people": [], "limit": 50},
+        "watchlist": {"movies": [], "limit": 100},
     }
     assert (
         not api.catalog.queries
@@ -53,7 +53,7 @@ async def test_populated_profile_returns_both_lists(api: Api) -> None:
     response = await api.client.get("/api/v1/profile")
     assert response.json() == {
         "following": {
-            "limit": 3,
+            "limit": 50,
             "people": [
                 {
                     "id": 4139,
@@ -67,7 +67,7 @@ async def test_populated_profile_returns_both_lists(api: Api) -> None:
             ],
         },
         "watchlist": {
-            "limit": 10,
+            "limit": 100,
             "movies": [
                 {
                     "id": 1,
@@ -125,4 +125,4 @@ async def test_following_get_is_unchanged(api: Api) -> None:
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     assert set(response.json()) == {"people", "limit"}
-    assert response.json()["limit"] == 3 and len(response.json()["people"]) == 1
+    assert response.json()["limit"] == 50 and len(response.json()["people"]) == 1

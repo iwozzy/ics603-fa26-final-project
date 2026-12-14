@@ -45,12 +45,32 @@ async function loaded(saved: WatchlistSnapshot) {
 beforeEach(() => { jest.replaceProperty(Platform, 'OS', 'web'); mockFocus.focused = true; });
 afterEach(() => { jest.restoreAllMocks(); });
 
-test.each(['loading', 'empty', 'failed'])('Watchlist content remains blank during %s', async kind => {
+const savedHint = "A list of movies you've saved", seenHint = "A list of movies you've marked as seen";
+
+test('empty Saved and Seen tabs show their faint hints', async () => {
+  const h = await loaded(watchlist());
+  expect(panel().getByText(savedHint)).toBeTruthy();
+  await selectTab('Seen');
+  expect(panel().getByText(seenHint)).toBeTruthy();
+  await selectTab('Suggested');
+  expect(panel().queryByText(savedHint)).toBeNull(); expect(panel().queryByText(seenHint)).toBeNull();
+  await h.unmount(); h.store.stop();
+});
+
+test('one saved, unseen movie: Saved has no hint and Seen does', async () => {
+  const h = await loaded(watchlist(1));
+  expect(panel().queryByText(savedHint)).toBeNull();
+  await selectTab('Seen');
+  expect(panel().getByText(seenHint)).toBeTruthy();
+  await h.unmount(); h.store.stop();
+});
+
+test.each(['loading', 'failed'])('Watchlist content remains blank during %s', async kind => {
   const fake = new DeferredFollowing();
   const store = profileStoreFor(fake);
   store.start();
   const view = await render(<ProfileContext.Provider value={store}><Suggestions><WatchlistScreen /></Suggestions></ProfileContext.Provider>);
-  if (kind !== 'loading') await act(() => { const call = fake.profileCalls.at(-1)!; if (kind === 'empty') call.resolve(profile()); else call.reject(new Error('offline')); });
+  if (kind !== 'loading') await act(() => { fake.profileCalls.at(-1)!.reject(new Error('offline')); });
   expect(panel().queryByText(/./)).toBeNull();
   expect(screen.queryByRole('button')).toBeNull();
   await view.unmount(); store.stop();
@@ -197,13 +217,21 @@ test('Suggested panel is reachable', async () => {
   await h.unmount(); h.store.stop();
 });
 
-test('removing the last movie leaves a blank screen', async () => {
+test('removing the last movie shows the hint', async () => {
   const h = await loaded(watchlist(1));
   await press(1, 'Remove');
-  expect(panel().queryByText(/./)).toBeNull();
+  expect(titles()).toEqual([]); expect(panel().getByText(savedHint)).toBeTruthy();
   expect(screen.queryByRole('button')).toBeNull();
   await act(flush); await act(() => { h.fake.removeCalls[0].resolve(); }); await act(flush);
-  expect(panel().queryByText(/./)).toBeNull();
+  expect(titles()).toEqual([]); expect(panel().getByText(savedHint)).toBeTruthy();
+  await h.unmount(); h.store.stop();
+});
+
+test('the action backdrop of a row shows only while its actions are revealed', async () => {
+  const h = await loaded(watchlist(1));
+  expect(row(1).getByTestId('action-backdrop')).toHaveStyle({ opacity: 0, pointerEvents: 'none' });
+  await fireEvent(screen.getByText('Movie 1'), 'pointerEnter', pointer('mouse'));
+  expect(row(1).getByTestId('action-backdrop')).toHaveStyle({ opacity: 1 });
   await h.unmount(); h.store.stop();
 });
 

@@ -32,7 +32,7 @@ def context() -> GuestContext:
 def store(context: GuestContext) -> MemoryWatchlist:
     store = MemoryWatchlist()
     store.profiles.add(context.profile_id)
-    for i in range(1, 13):
+    for i in range(1, GUEST_WATCHLIST_LIMIT + 3):
         store.movies[i] = sample_movie(i)
     return store
 
@@ -62,9 +62,9 @@ async def test_add_saves_unseen_and_returns_snapshot(
                 1,
             ),
         ),
-        limit=10,
+        limit=GUEST_WATCHLIST_LIMIT,
     )
-    assert GUEST_WATCHLIST_LIMIT == 10
+    assert GUEST_WATCHLIST_LIMIT == 100
     assert store.commits == 1
     assert (
         store.operations.index("lock_profile")
@@ -144,28 +144,28 @@ async def test_missing_movie_fails_and_rolls_back(
     assert not store.memberships
 
 
-async def test_eleventh_movie_rolls_back(
+async def test_save_past_the_limit_rolls_back(
     store: MemoryWatchlist, context: GuestContext
 ) -> None:
     use_case = SaveMovie(store)
-    for i in range(1, 11):
+    for i in range(1, GUEST_WATCHLIST_LIMIT + 1):
         await use_case.execute(identity(i), False, context)
-    assert store.commits == 10
+    assert store.commits == GUEST_WATCHLIST_LIMIT
     with pytest.raises(WatchlistFailed, match="watchlist_limit"):
-        await use_case.execute(identity(11), False, context)
-    assert store.commits == 10
-    assert len(store.memberships) == 10
+        await use_case.execute(identity(GUEST_WATCHLIST_LIMIT + 1), False, context)
+    assert store.commits == GUEST_WATCHLIST_LIMIT
+    assert len(store.memberships) == GUEST_WATCHLIST_LIMIT
 
 
 async def test_mark_seen_at_cap_succeeds(
     store: MemoryWatchlist, context: GuestContext
 ) -> None:
     use_case = SaveMovie(store)
-    for i in range(1, 11):
+    for i in range(1, GUEST_WATCHLIST_LIMIT + 1):
         await use_case.execute(identity(i), False, context)
     result = await use_case.execute(identity(5), True, context)
-    assert store.commits == 11
-    assert len(result.movies) == 10
+    assert store.commits == GUEST_WATCHLIST_LIMIT + 1
+    assert len(result.movies) == GUEST_WATCHLIST_LIMIT
     assert (5, True) in ids(result)
 
 
@@ -258,7 +258,7 @@ async def test_on_committed_runs_once_after_each_save_commits(
 
 @pytest.mark.parametrize(
     ("provider_id", "fails_with"),
-    [(999, "missing_movie"), (11, "watchlist_limit")],
+    [(999, "missing_movie"), (GUEST_WATCHLIST_LIMIT + 1, "watchlist_limit")],
 )
 async def test_on_committed_is_skipped_when_the_save_rolls_back(
     store: MemoryWatchlist, context: GuestContext, provider_id: int, fails_with: str

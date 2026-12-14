@@ -48,5 +48,5 @@ class WatchlistMovieResponse(BaseModel):
 
 class WatchlistResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True, hide_input_in_errors=True)
-    movies: Annotated[list[WatchlistMovieResponse], Field(max_length=10)]
-    limit: Literal[10]
+    movies: Annotated[list[WatchlistMovieResponse], Field(max_length=100)]
+    limit: Literal[100]

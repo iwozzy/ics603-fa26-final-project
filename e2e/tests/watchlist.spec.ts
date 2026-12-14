@@ -233,3 +233,27 @@ test('removing the last movie leaves the blank screen with focus on the list', a
   await expect(page.getByRole('tab', { name: 'Seen', exact: true })).toBeVisible();
   await page.reload(); await expect(rows(page)).toHaveCount(0);
 });
+
+test('revealed actions overlay a row without resizing it or blocking the text beneath their fade', async ({ page }) => {
+  const errors: Error[] = [];
+  page.on('pageerror', error => errors.push(error));
+  const [movie] = await seed(page, [0]);
+  const row = watchRow(page, movie.provider_id);
+  await page.mouse.move(0, 0);
+  const before = (await row.boundingBox())!.height;
+  await row.hover();
+  const seen = row.getByRole('button', { name: 'Seen?' });
+  await expect(seen).toBeVisible();
+  expect((await row.boundingBox())!.height).toBe(before);
+  // The metadata line runs under the fade; a click there must land on the text, not the backdrop.
+  const backdrop = (await row.getByTestId('action-backdrop').boundingBox())!;
+  const metadata = row.getByTestId('movie-search-metadata');
+  const text = (await metadata.boundingBox())!;
+  expect(text.x + text.width).toBeGreaterThan(backdrop.x + 10);
+  await metadata.click({ position: { x: backdrop.x - text.x + 10, y: text.height / 2 } });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const completed = watchlistResponse(page, 'PATCH');
+  await seen.click();
+  expect((await completed).status()).toBe(204);
+  expect(errors).toEqual([]);
+});

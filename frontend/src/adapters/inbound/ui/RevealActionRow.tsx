@@ -12,10 +12,10 @@ interface Props {
   actions: readonly RevealAction[];
   touchSelected: boolean;
   onTouchSelect(rowId: string): void;
-  /** Renders the row content around the revealed action group. */
-  children(actionGroup: ReactNode): ReactNode;
+  /** Renders the row content around the action group; revealed says whether its actions show. */
+  children(actionGroup: ReactNode, revealed: boolean): ReactNode;
 }
-/** A row whose actions reveal together on hover, keyboard focus, or a first touch. */
+/** A row whose actions reveal together on hover, keyboard focus, or a touch tap; a second tap on the row hides them. */
 export function RevealActionRow({ active = true, rowId, actions, touchSelected, onTouchSelect, children }: Props) {
   const styles = useThemedStyles(createStyles);
   const [hovered, setHovered] = useState(false);
@@ -25,6 +25,7 @@ export function RevealActionRow({ active = true, rowId, actions, touchSelected, 
   const modality = useRef<'mouse' | 'keyboard' | 'touch'>('keyboard');
   const gesture = useRef<{ x: number; y: number; id: number; moved: boolean } | null>(null);
   const touchActivation = useRef(false);
+  const actionTap = useRef(false);
   const actionRefs = useRef<(ComponentRef<typeof Pressable> | null)[]>([]);
   const shape = actions.map(action => action.kind + ':' + action.label).join('|');
   useLayoutEffect(() => {
@@ -46,6 +47,8 @@ export function RevealActionRow({ active = true, rowId, actions, touchSelected, 
   }, [active]);
   const revealed = active && (hovered || focused || touchSelected);
   const revealStyle = { opacity: revealed ? 1 : 0, pointerEvents: revealed ? 'auto' as const : 'none' as const };
+  // A revealed action marks the pointer-up as its own, so the row does not treat it as a tap on the row.
+  const markActionTap = revealed ? () => { actionTap.current = true; } : undefined;
   const focusHandlers = (index: number) => ({
     onFocus: () => setFocusedIndex(modality.current === 'keyboard' ? index : null),
     onBlur: () => setFocusedIndex(current => current === index ? null : current),
@@ -54,9 +57,9 @@ export function RevealActionRow({ active = true, rowId, actions, touchSelected, 
     const ref = (node: ComponentRef<typeof Pressable> | null) => { actionRefs.current[index] = node; };
     const outlined = focusedIndex === index && styles.focused;
     if (action.kind === 'status') {
-      return <Pressable key={index} ref={ref} role="status" {...focusHandlers(index)} style={[styles.status, revealStyle, outlined]}><Text style={styles.statusText}>{action.label}</Text></Pressable>;
+      return <Pressable key={index} ref={ref} role="status" {...focusHandlers(index)} onPointerUp={markActionTap} style={[styles.status, revealStyle, outlined]}><Text style={styles.statusText}>{action.label}</Text></Pressable>;
     }
-    return <Pressable key={index} ref={ref} accessibilityRole="button" accessibilityLabel={action.label} {...focusHandlers(index)}
+    return <Pressable key={index} ref={ref} accessibilityRole="button" accessibilityLabel={action.label} {...focusHandlers(index)} onPointerUp={markActionTap}
       onPress={() => {
         if (!active) return;
         if (modality.current === 'touch' && !touchActivation.current) return;
@@ -64,9 +67,10 @@ export function RevealActionRow({ active = true, rowId, actions, touchSelected, 
         action.onActivate();
       }} style={[styles.action, revealStyle, outlined]}><Text style={styles.actionText}>{action.label}</Text></Pressable>;
   })}</View>;
-  const content = children(group);
+  const content = children(group, revealed);
   if (Platform.OS !== 'web') return <Pressable onPress={() => onTouchSelect(rowId)}>{content}</Pressable>;
   const down = (event: ReactPointerEvent<HTMLDivElement>) => {
+    actionTap.current = false;
     if (!active) return;
     modality.current = (event.pointerType === 'touch' || event.pointerType === 'pen') ? 'touch' : 'mouse';
     setFocusedIndex(null);
@@ -87,7 +91,8 @@ export function RevealActionRow({ active = true, rowId, actions, touchSelected, 
     onPointerUp={event => {
       if (!active) return;
       const current = gesture.current; gesture.current = null;
-      if ((event.pointerType === 'touch' || event.pointerType === 'pen') && current && current.id === event.pointerId && !current.moved) onTouchSelect(rowId);
+      const onAction = actionTap.current; actionTap.current = false;
+      if (!onAction && (event.pointerType === 'touch' || event.pointerType === 'pen') && current && current.id === event.pointerId && !current.moved) onTouchSelect(rowId);
     }}>{content}</div>;
 }
 const createStyles = (colors: ThemeColors) => StyleSheet.create({

@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { TextInput } from 'react-native';
 import { DeferredRepository, result } from '../../../test-utils/fakes/people-search';
 import { renderWithPorts } from '../../../test-utils/renderWithPorts';
 import SearchPeopleScreen from './SearchPeopleScreen';
@@ -54,10 +55,41 @@ test('entering and returning to Search uses local follows without another list r
   } finally { store.stop(); }
 });
 
+// The pressable that wraps an example's text.
+const exampleTarget = (label: string) => {
+  let node = screen.getByText(label).parent;
+  while (node && node.props.tabIndex === undefined) node = node.parent;
+  return node;
+};
+
+test.each([
+  ['Angelina LookingGlass (Actress)', 'Angelina LookingGlass'],
+  ['Hayao Miyazaki (Director, Writer)', 'Hayao Miyazaki'],
+  ['Autumn Durald Arkapaw (Cinematographer)', 'Autumn Durald Arkapaw'],
+])('tapping %s searches the name only', async (label, name) => {
+  const repository = new DeferredRepository();
+  await renderWithPorts(<SearchPeopleScreen />, repository);
+  expect(exampleTarget(label)?.props.tabIndex).toBe(-1);
+  await fireEvent.press(screen.getByText(label));
+  expect(repository.calls.map(call => call.query)).toEqual([name]);
+  expect(screen.getByPlaceholderText(placeholder).props.value).toBe(name);
+});
+
+test('examples ignore taps while a search runs', async () => {
+  const repository = new DeferredRepository();
+  await renderWithPorts(<SearchPeopleScreen />, repository);
+  const input = screen.getByPlaceholderText(placeholder);
+  await fireEvent.changeText(input, 'A');
+  await fireEvent(input, 'submitEditing', { nativeEvent: {} });
+  await fireEvent.press(screen.getByText('Hayao Miyazaki (Director, Writer)'));
+  expect(repository.calls).toHaveLength(1);
+  expect(screen.getByPlaceholderText(placeholder).props.value).toBe('A');
+});
+
 test('wireframe copy and keyboard/pointer submission without typing dispatch', async () => {
   const repository = new DeferredRepository();
   await renderWithPorts(<SearchPeopleScreen />, repository);
-  for (const text of ['Example searches:', 'Timothée Chalamet (Actor)', 'Hayao Miyazaki (Director, Writer)', 'Autumn Durald Arkapaw (Cinematographer)']) expect(screen.queryByText(text)).not.toBeNull();
+  for (const text of ['Example searches:', 'Angelina LookingGlass (Actress)', 'Hayao Miyazaki (Director, Writer)', 'Autumn Durald Arkapaw (Cinematographer)']) expect(screen.queryByText(text)).not.toBeNull();
   expect(screen.queryByText('Movies')).toBeNull(); expect(screen.queryByText(/Follow/)).toBeNull();
   const input = screen.getByPlaceholderText(placeholder);
   await fireEvent.changeText(input, 'A');
@@ -106,3 +138,28 @@ jest.mock('expo-router', () => ({ useFocusEffect: (effect: () => void | (() => v
   const focused = mockFocused;
   React.useEffect(() => { if (focused) return effect(); }, [effect, focused]);
 } }));
+
+test('clear empties the field and restores examples', async () => {
+  const repository = new DeferredRepository();
+  await renderWithPorts(<SearchPeopleScreen />, repository);
+  expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+  const input = screen.getByPlaceholderText(placeholder);
+  await fireEvent.changeText(input, 'Tom');
+  await fireEvent(input, 'submitEditing', { nativeEvent: {} });
+  await act(() => repository.calls[0].resolve(result('Tom')));
+  expect(screen.queryByText('Example searches:')).toBeNull();
+  const focus = jest.spyOn(TextInput.prototype, 'focus');
+  try {
+    await fireEvent.press(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.getByPlaceholderText(placeholder).props.value).toBe('');
+    expect(screen.getByText('Example searches:')).toBeTruthy();
+    expect(focus).toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+  } finally { focus.mockRestore(); }
+});
+
+test('the clear button keeps 6 px from the search icon', async () => {
+  await renderWithPorts(<SearchPeopleScreen />, new DeferredRepository());
+  await fireEvent.changeText(screen.getByPlaceholderText(placeholder), 'Tom');
+  expect(screen.getByRole('button', { name: 'Clear search' })).toHaveStyle({ marginRight: 6 });
+});

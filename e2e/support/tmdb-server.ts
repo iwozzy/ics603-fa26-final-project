@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
-interface Scenario { delayMs?: number; empty?: boolean; status?: number; prefix?: string; personIds?: number[] }
+interface Scenario { delayMs?: number; empty?: boolean; status?: number; prefix?: string; personIds?: number[]; results?: object[] }
 interface MovieScenario { delayMs?: number; empty?: boolean; status?: number; prefix?: string; results?: object[] }
 interface Filmography { body?: object; status?: number; delayMs?: number; retryAfter?: string }
 interface MovieDetails { body?: object; status?: number; delayMs?: number }
@@ -160,7 +160,7 @@ createServer(async (request, response) => {
   if (scenario.delayMs) await new Promise(resolve => setTimeout(resolve, scenario.delayMs));
   current.completed++;
   response.statusCode = scenario.status ?? 200;
-  const selected = scenario.personIds ? fixture.results.filter(person => scenario.personIds!.includes(Number(person.id))) : fixture.results;
-  const results = scenario.empty ? [] : selected.map(person => ({ ...person, name: (scenario.prefix ?? '') + person.name }));
+  const selected = scenario.results ?? (scenario.personIds ? fixture.results.filter(person => scenario.personIds!.includes(Number(person.id))) : fixture.results);
+  const results = scenario.empty ? [] : selected.map(person => ({ ...person, ...('name' in person && typeof person.name === 'string' ? { name: (scenario.prefix ?? '') + person.name } : {}) }));
   response.end(JSON.stringify({ ...fixture, results }));
 }).listen(9000, '0.0.0.0');

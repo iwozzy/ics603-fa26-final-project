@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import type { MovieSearchCandidate } from '../../../domain/movie-search';
+import { ActionBackdrop } from './ActionBackdrop';
 import { useThemedStyles, type ThemeColors } from './theme';
 
-export function MovieSearchRow({ movie, actionGroup }: { movie: Pick<MovieSearchCandidate, 'title' | 'releaseDate' | 'posterImageUrl' | 'overview'>; actionGroup?: ReactNode }) {
+export function MovieSearchRow({ movie, actionGroup, actionsRevealed }: { movie: Pick<MovieSearchCandidate, 'title' | 'releaseDate' | 'posterImageUrl' | 'overview'>; actionGroup?: ReactNode; actionsRevealed?: boolean }) {
   const styles = useThemedStyles(createStyles);
   const [failed, setFailed] = useState(false);
   const overview = movie.overview?.replace(/\s+/g, ' ').trim();
@@ -16,7 +17,8 @@ export function MovieSearchRow({ movie, actionGroup }: { movie: Pick<MovieSearch
       <Text style={styles.title}>{movie.title}</Text>
       {metadata ? <Text testID="movie-search-metadata" numberOfLines={1} ellipsizeMode="tail" style={styles.metadata}>{metadata}</Text> : null}
     </View>
-    {actionGroup ? <View style={styles.actions}>{actionGroup}</View> : null}
+    {/* Overlaid at the right edge rather than reserving a column, so the details use the full width. */}
+    {actionGroup ? <ActionBackdrop revealed={actionsRevealed ?? false}>{actionGroup}</ActionBackdrop> : null}
   </View>;
 }
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
@@ -24,7 +26,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   poster: { width: 46, height: 69, borderRadius: 4, flexShrink: 0 },
   placeholder: { backgroundColor: colors.surface },
   details: { flex: 1, minWidth: 0, gap: 6 },
-  actions: { alignSelf: 'center', flexShrink: 0 },
   title: { fontSize: 21, fontWeight: '600', color: colors.text },
   metadata: { fontSize: 15, color: colors.muted, lineHeight: 22 },
 });

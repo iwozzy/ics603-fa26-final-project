@@ -19,3 +19,9 @@ playwright-report/
 test-results/
 expo-env.d.ts
 .import_linter_cache/
+
+# Superpowers
+
+.superpowers
+# Brainstorming visual companion mockups
+.superpowers/

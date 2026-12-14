@@ -2,6 +2,8 @@ import { useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, use
 import { FlatList, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import type { TimelineViewState } from '../../../application/timeline-store';
 import type { MovieSummary, TimelineAnchor } from '../../../domain/timeline';
+import { EmptyListHint } from './EmptyListHint';
+import { useNarrowLayout } from './layout';
 import { MovieRow } from './MovieRow';
 import { createTimelineGestures, type TimelineDirection } from './timeline-gestures';
 import { useTimelineViewport } from './useTimelineViewport';
@@ -27,6 +29,14 @@ const ROW_BUTTON = { cursor: 'auto' } as const;
 
 export function TimelineList({ ref, state, active, onAnchor, onScrollSettled, onLoad, onOpenMovie }: Props) {
   const styles = useThemedStyles(createStyles);
+  const narrow = useNarrowLayout();
+  // Once the unfiltered timeline is known to be empty, its hint holds through tab-return
+  // reloads and failed refreshes; a failed first load stays blank.
+  const unfiltered = state.activeQuery === null && !state.searching;
+  const [knownEmpty, setKnownEmpty] = useState(false);
+  if (!knownEmpty && state.phase === 'ready' && state.items.length === 0 && unfiltered) setKnownEmpty(true);
+  if (knownEmpty && (state.items.length > 0 || state.activeQuery !== null)) setKnownEmpty(false);
+  const showHint = state.items.length === 0 && unfiltered && (state.phase === 'ready' || knownEmpty);
   const viewport = useTimelineViewport(state.items, state.restoration, active);
   const [initialWindow] = useState(() => ({
     revision: state.restoration?.revision, index: state.items.findIndex(movie => movie.id === state.restoration?.anchor?.id),
@@ -141,8 +151,15 @@ export function TimelineList({ ref, state, active, onAnchor, onScrollSettled, on
       onViewableItemsChanged={layout} onScrollToIndexFailed={viewport.onScrollToIndexFailed}
       onStartReached={() => requestEdge('newer')} onEndReached={() => requestEdge('older')}
       onStartReachedThreshold={edgeThreshold} onEndReachedThreshold={edgeThreshold}
+      ListEmptyComponent={showHint ? <EmptyListHint text="A timeline of movies from the cast & crew you follow" style={[styles.hint, narrow && styles.narrowHint]} /> : undefined}
       ListFooterComponent={viewport.footerHeight ? <View style={{ height: viewport.footerHeight }} /> : undefined} />
   </View>;
 }
 
-const createStyles = (colors: ThemeColors) => StyleSheet.create({ region: { flex: 1, minHeight: 0, backgroundColor: colors.background } });
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
+  region: { flex: 1, minHeight: 0, backgroundColor: colors.background },
+  // Inset like MovieRow's content.
+  hint: { width: '100%', maxWidth: 880, alignSelf: 'center', paddingVertical: 16, paddingHorizontal: 20 },
+  // Clears the floating search button (12 above, 48 tall, 8 below).
+  narrowHint: { paddingTop: 68 },
+});
