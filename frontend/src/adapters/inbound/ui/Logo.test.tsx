@@ -45,3 +45,8 @@ test('the gold copy sits in a box as wide as the word, so the web never squeezes
   expect(box).toMatchObject({ position: 'absolute' });
   expect(box.width as number).toBeGreaterThanOrEqual(5 * 42);
 });
+
+test('the wordmark ignores the OS text size, so the clip box stays on the accent on native', async () => {
+  await render(<Logo narrow={false} />);
+  for (const word of screen.getAllByText('Lumière', { includeHiddenElements: true })) expect(word.props.allowFontScaling).toBe(false);
+});

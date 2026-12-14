@@ -20,12 +20,13 @@ export function Logo({ narrow }: { narrow: boolean }) {
   const style = narrow ? type.logoNarrow : type.logo;
   const em = style.fontSize as number;
   return <View testID="logo" style={{ alignSelf: 'flex-start' }}>
-    <Text style={[style, { color: colors.text }]}>Lumière</Text>
+    {/* A wordmark: pinned against the OS text size, which would scale the glyphs but not the clip box. */}
+    <Text allowFontScaling={false} style={[style, { color: colors.text }]}>Lumière</Text>
     <View testID="logo-accent" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       style={{ position: 'absolute', overflow: 'hidden', pointerEvents: 'none', left: ACCENT.left * em, top: ACCENT.top * em, width: ACCENT.width * em, height: ACCENT.height * em }}>
       {/* A View, not the Text, carries the width: the web caps a one-line Text at its parent's width. */}
       <View style={{ position: 'absolute', left: -ACCENT.left * em, top: -ACCENT.top * em, width: WORD_WIDTH * em }}>
-        <Text style={[style, { color: colors.accent, userSelect: 'none' }]}>Lumière</Text>
+        <Text allowFontScaling={false} style={[style, { color: colors.accent, userSelect: 'none' }]}>Lumière</Text>
       </View>
     </View>
   </View>;
