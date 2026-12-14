@@ -1,6 +1,11 @@
-import { render, screen } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { render, screen, within } from '@testing-library/react-native';
+import { StyleSheet, Text } from 'react-native';
 import { AppShell } from './AppShell';
+import { light } from './theme';
+import { fonts } from './typography';
+let mockNarrow = false;
+jest.mock('./layout', () => ({ ...jest.requireActual('./layout'), useNarrowLayout: () => mockNarrow }));
+beforeEach(() => { mockNarrow = false; });
 jest.mock('expo-router', () => ({
   usePathname: () => '/timeline',
   Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => {
@@ -19,4 +24,29 @@ test('shell always renders four navigation destinations in order and highlights 
   expect(screen.getByRole('link', { name: 'Following' }).props['aria-current']).toBeUndefined();
   expect(screen.getByRole('link', { name: 'Watchlist' }).props['aria-current']).toBeUndefined();
   expect(screen.getByText('Content')).toBeTruthy();
+});
+
+const mark = (label: string) => within(screen.getByTestId(`nav-${label}`)).queryByTestId('selection-mark', { includeHiddenElements: true });
+test.each([[false, { left: 0, width: 12 }], [true, { bottom: 0, width: 12 }]])('only the current link carries the gold mark, in medium ink (narrow: %s)', async (narrow, placement) => {
+  mockNarrow = narrow;
+  await render(<AppShell><Text>Content</Text></AppShell>);
+  expect(StyleSheet.flatten(mark('Timeline')!.props.style)).toMatchObject(placement);
+  const current = StyleSheet.flatten(screen.getByRole('link', { name: 'Timeline' }).props.style);
+  expect(current).toMatchObject({ fontFamily: fonts.sansMedium, color: light.text });
+  expect(current.backgroundColor).toBeUndefined();
+  expect(current.fontWeight).toBeUndefined();
+  for (const label of ['Search', 'Following', 'Watchlist']) {
+    expect(mark(label)).toBeNull();
+    expect(StyleSheet.flatten(screen.getByRole('link', { name: label }).props.style)).toMatchObject({ fontFamily: fonts.sans, color: light.muted });
+  }
+});
+test('the brand is the gold-accent logo, read once', async () => {
+  await render(<AppShell><Text>Content</Text></AppShell>);
+  expect(screen.getAllByText('Lumière')).toHaveLength(1);
+  expect(screen.getByTestId('logo-accent', { includeHiddenElements: true })).toBeTruthy();
+});
+test.each([false, true])('every link keeps a 44px hit area (narrow: %s)', async narrow => {
+  mockNarrow = narrow;
+  await render(<AppShell><Text>Content</Text></AppShell>);
+  for (const link of screen.getAllByRole('link')) expect(StyleSheet.flatten(link.props.style).minHeight).toBeGreaterThanOrEqual(44);
 });
