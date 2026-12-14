@@ -1,5 +1,7 @@
 # Cool neutral paper for the light theme
 
+Status: approved by owner, 2026-12-14. Branch: `style/theme`.
+
 **Intent:** the minimal gold theme's light mode reads too warm. The owner likes the rest of the theme but wants the paper more neutral, a little more muted and cooler. They compared five papers in the browser (today's warm paper, Linen, Neutral, Mist, Stone), then two blends between Neutral and Mist, and picked **B1, Cool neutral**: a third of the way from Neutral to Mist.
 
 **Scope:** the light palette only. This revises the minimal gold theme spec (`2026-12-13-minimal-gold-theme-design.md`): its light colours change, and its "no cool greys" rule now holds for dark mode only.
