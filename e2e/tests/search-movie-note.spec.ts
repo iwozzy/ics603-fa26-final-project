@@ -58,7 +58,7 @@ test('pasted note shows validated rows with actions', async ({ page, request }) 
   const saved = watchlistResponse(page, 'POST');
   await searchRow(page, 0).getByRole('button', { name: 'Add +' }).click();
   expect((await saved).status()).toBe(200);
-  await expect(searchRow(page, 0).getByRole('status').first()).toHaveText('Added');
+  await expect(searchRow(page, 0).getByRole('status').first()).toHaveText('Added ✓');
   const seen = await counts(request);
   expect(seen).toMatchObject({ llmTotal: 1, movieTotal: 7, llmLastUserContent: note });
   expect(seen.moviesByQuery['Prisoners']).toBeUndefined();

@@ -83,9 +83,9 @@ test('Add + from Suggested lands on Saved; Seen? lands on Seen', async ({ page }
   await saveFromSuggestion(page, 0, 'Add +');
   await saveFromSuggestion(page, 1, 'Seen?');
   await suggestionRow(page, 0).hover();
-  await expect(suggestionRow(page, 0).getByRole('status')).toHaveText('Added');
+  await expect(suggestionRow(page, 0).getByRole('status')).toHaveText('Added ✓');
   await suggestionRow(page, 1).hover();
-  await expect(suggestionRow(page, 1).getByRole('status')).toHaveText(['Added', 'Seen ✔']);
+  await expect(suggestionRow(page, 1).getByRole('status')).toHaveText(['Added ✓', 'Seen ✓']);
   await expect(suggestions(page)).toHaveCount(3);
   await tab(page, 'Saved').click();
   await expect(watchRows(page)).toHaveCount(1); await expect(watchRows(page)).toContainText('Arrival');

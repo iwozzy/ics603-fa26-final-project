@@ -50,3 +50,8 @@ test.each([false, true])('every link keeps a 44px hit area (narrow: %s)', async 
   await render(<AppShell><Text>Content</Text></AppShell>);
   for (const link of screen.getAllByRole('link')) expect(StyleSheet.flatten(link.props.style).minHeight).toBeGreaterThanOrEqual(44);
 });
+test('narrow links drop the room for the side dash, so four fit beside the logo', async () => {
+  mockNarrow = true;
+  await render(<AppShell><Text>Content</Text></AppShell>);
+  for (const link of screen.getAllByRole('link')) expect(StyleSheet.flatten(link.props.style)).toMatchObject({ paddingLeft: 4, paddingRight: 4 });
+});

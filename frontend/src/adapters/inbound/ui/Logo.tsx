@@ -19,7 +19,7 @@ export function Logo({ narrow }: { narrow: boolean }) {
   const colors = useTheme();
   const style = narrow ? type.logoNarrow : type.logo;
   const em = style.fontSize as number;
-  return <View style={{ alignSelf: 'flex-start' }}>
+  return <View testID="logo" style={{ alignSelf: 'flex-start' }}>
     <Text style={[style, { color: colors.text }]}>Lumière</Text>
     <View testID="logo-accent" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       style={{ position: 'absolute', overflow: 'hidden', pointerEvents: 'none', left: ACCENT.left * em, top: ACCENT.top * em, width: ACCENT.width * em, height: ACCENT.height * em }}>

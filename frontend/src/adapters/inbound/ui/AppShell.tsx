@@ -37,6 +37,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   // The left padding leaves room for the 12px selection dash.
   link: { ...type.navLink, minHeight: 44, lineHeight: 20, paddingVertical: 12, paddingRight: 12, paddingLeft: 24, color: colors.muted }, current: { ...type.navLinkCurrent, color: colors.text },
   // Four destinations must fit a 375px top bar beside the brand.
-  compactLink: { ...type.navLinkNarrow, paddingHorizontal: 4, paddingVertical: 12 },
+  compactLink: { ...type.navLinkNarrow, paddingLeft: 4, paddingRight: 4 },
   content: { flex: 1, minWidth: 0, minHeight: 0 },
 });

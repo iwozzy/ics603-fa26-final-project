@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { SearchResults } from './SearchResults';
 import { ProfileContext } from './ProfileContext';
 import { DeferredFollowing, person, profileStoreFor, snapshot } from '../../../test-utils/fakes/following';
@@ -24,9 +24,10 @@ test('keyboard focus reveals action and following status after activation', asyn
   const action = within(row).getByRole('button', { name: 'Follow +' });
   expect(action).toHaveStyle({ opacity: 0, pointerEvents: 'none' });
   await fireEvent(action, 'focus');
-  expect(action).toHaveStyle({ opacity: 1, borderColor: '#a97b26' });
+  expect(action).toHaveStyle({ opacity: 1 });
+  expect(within(action).getByTestId('pill')).toHaveStyle({ borderColor: '#a97b26' });
   await fireEvent.press(action);
-  expect(within(row).getByText('Following')).toBeTruthy();
+  expect(within(row).getByText('Following ✓')).toBeTruthy();
   await act(flush);
   expect(fake.followCalls).toHaveLength(1);
   await unmount(); store.stop();
@@ -48,17 +49,19 @@ test('mouse follow hides its pending and saved status when leaving the row', asy
     await act(async () => { fake.followCalls[0].resolve(snapshot(1)); });
     expect(row.getByRole('status')).toHaveStyle({ opacity: 0 });
     await fireEvent(name, 'pointerEnter', pointer('mouse'));
-    expect(row.getByRole('status')).toHaveStyle({ opacity: 1, borderColor: '#d9d0c3' });
+    expect(row.getByRole('status')).toHaveStyle({ opacity: 1 });
   } finally { await unmount(); store.stop(); }
 });
 
-test('previously followed person reveals an outlined status on hover', async () => {
+test('previously followed person reveals a plain Following ✓ status on hover', async () => {
   const { store, unmount } = await setup([1], [1]);
   try {
     const status = screen.getByRole('status');
     expect(status).toHaveStyle({ opacity: 0 });
     await fireEvent(screen.getByText('Person 1'), 'pointerEnter', pointer('mouse'));
-    expect(status).toHaveStyle({ opacity: 1, borderWidth: 2, borderColor: '#d9d0c3' });
+    expect(status).toHaveStyle({ opacity: 1 });
+    expect(status.props.accessibilityLabel).toBe('Following ✓');
+    expect(StyleSheet.flatten(within(status).getByTestId('pill').props.style).borderWidth).toBeUndefined();
     await fireEvent(screen.getByText('Person 1'), 'pointerLeave', pointer('mouse'));
     expect(status).toHaveStyle({ opacity: 0 });
   } finally { await unmount(); store.stop(); }
@@ -76,7 +79,7 @@ test('touch first tap reveals only its row; second action tap submits and duplic
   const button = within(screen.getByTestId('search-result-0')).getByRole('button');
   await fireEvent(button, 'pointerDown', pointer()); await fireEvent(button, 'pointerUp', pointer()); await fireEvent.press(button);
   await act(flush); expect(fake.followCalls).toHaveLength(1);
-  expect(screen.getAllByText('Following')).toHaveLength(2);
+  expect(screen.getAllByText('Following ✓')).toHaveLength(2);
   await unmount(); store.stop();
 });
 

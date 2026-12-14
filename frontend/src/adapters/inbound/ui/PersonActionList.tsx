@@ -18,8 +18,8 @@ interface Props {
 export function PersonActionList({ people, actionFor, onActivate, ...props }: Props) {
   const actionsFor = (person: PersonSummary): readonly RevealAction[] => {
     switch (actionFor(person)) {
-      case 'follow': return [{ kind: 'button', label: 'Follow +', onActivate: () => onActivate(person) }];
-      case 'unfollow': return [{ kind: 'button', label: 'Unfollow', onActivate: () => onActivate(person) }];
+      case 'follow': return [{ kind: 'button', label: 'Follow +', tone: 'primary', onActivate: () => onActivate(person) }];
+      case 'unfollow': return [{ kind: 'button', label: 'Unfollow', tone: 'secondary', onActivate: () => onActivate(person) }];
       case 'following': return [{ kind: 'status', label: 'Following' }];
       case 'hidden': return [];
     }

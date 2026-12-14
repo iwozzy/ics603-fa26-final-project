@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
-import { AccessibilityInfo, Platform } from 'react-native';
+import { AccessibilityInfo, Platform, StyleSheet } from 'react-native';
 import { SuggestMovies } from '../../../application/use-cases/suggest-movies';
 import { DeferredFollowing, movie, profile, profileStoreFor, snapshot, watchlist } from '../../../test-utils/fakes/following';
 import { DeferredSuggestionRepository } from '../../../test-utils/fakes/movie-suggestions';
@@ -85,7 +85,9 @@ test('rows act like search results', async () => {
   const row = within(screen.getByTestId('movie-suggestion-0'));
   await fireEvent(row.getByText('Movie 1'), 'pointerEnter', pointer());
   await fireEvent.press(row.getByRole('button', { name: 'Add +' }));
-  expect(row.getByText('Added')).toBeTruthy();
+  expect(row.getByText('Added ✓')).toBeTruthy();
+  expect(row.getByRole('status').props.accessibilityLabel).toBe('Added ✓');
+  expect(StyleSheet.flatten(within(row.getByRole('status')).getByTestId('pill').props.style).borderWidth).toBeUndefined();
   expect(row.getByRole('button', { name: 'Seen?' })).toBeTruthy();
   await act(flush);
   expect(h.fake.saveCalls.map(c => [c.identity.providerId, c.seen])).toEqual([[1, false]]);

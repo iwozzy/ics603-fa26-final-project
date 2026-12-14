@@ -31,3 +31,8 @@ test('the clip box scales with the font size', async () => {
   expect((wide.left as number) / 42).toBeCloseTo((narrow.left as number) / 28, 5);
   expect((wide.width as number) / 42).toBeCloseTo((narrow.width as number) / 28, 5);
 });
+
+test('the logo is one tappable target, since its text appears twice in the DOM', async () => {
+  await render(<Logo narrow={false} />);
+  expect(screen.getByTestId('logo')).toBeTruthy();
+});

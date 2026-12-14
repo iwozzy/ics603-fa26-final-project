@@ -47,7 +47,7 @@ test('unfollow mouse reveal, durable empty 204, no GET and final blank row', asy
   const row = followingRow(page, 'Tom Skerritt'); const action = row.getByRole('button', { name: 'Unfollow' });
   await page.mouse.move(0, 0); await expect(action).toHaveCSS('opacity', '0'); await expect(action).toHaveCSS('pointer-events', 'none');
   await row.hover(); await action.hover(); await expect(action).toHaveCSS('opacity', '1');
-  await expect(action).toHaveCSS('border-color', 'rgb(195, 199, 204)');
+  await expect(action.getByTestId('pill')).toHaveCSS('border-color', 'rgb(30, 26, 22)');
   await page.mouse.move(0, 0); await expect(action).toHaveCSS('opacity', '0');
   const before = gets, completed = deletes(page);
   await row.hover(); await action.click(); const response = await completed;
@@ -179,7 +179,7 @@ test('unfollow real touch reveals, switches, dismisses, cancels and navigates wi
     await expect(button).toHaveCSS('opacity', '1'); expect(removals).toBe(0);
     const other = followingRow(page, 'Tom Holland'); await other.getByText('Tom Holland', { exact: true }).tap();
     await expect(button).toHaveCSS('opacity', '0'); await expect(other.getByRole('button')).toHaveCSS('opacity', '1');
-    await page.getByText('Lumière', { exact: true }).tap(); await expect(other.getByRole('button')).toHaveCSS('opacity', '0');
+    await page.getByTestId('logo').tap(); await expect(other.getByRole('button')).toHaveCSS('opacity', '0');
     const session = await context.newCDPSession(page);
     const rowBounds = await first.boundingBox(); const x = rowBounds!.x + 20, y = rowBounds!.y + 20;
     for (const cancel of [false, true]) {
@@ -227,7 +227,7 @@ test('unfollow pen taps reveal and submit once, and outside pen dismisses', asyn
   const pen = { pointerType: 'pen', pointerId: 1, clientX: 20, clientY: 20, isPrimary: true, button: 0, buttons: 1 };
   await name.dispatchEvent('pointerdown', pen); await name.dispatchEvent('pointerup', { ...pen, buttons: 0 });
   await expect(action).toHaveCSS('opacity', '1'); expect(removals).toBe(0);
-  await page.getByText('Lumière', { exact: true }).dispatchEvent('pointerdown', pen);
+  await page.getByTestId('logo').dispatchEvent('pointerdown', pen);
   await expect(action).toHaveCSS('opacity', '0');
   await name.dispatchEvent('pointerdown', pen); await name.dispatchEvent('pointerup', { ...pen, buttons: 0 });
   await expect(action).toHaveCSS('opacity', '1');
