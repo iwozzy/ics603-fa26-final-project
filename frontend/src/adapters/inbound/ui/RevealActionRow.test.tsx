@@ -35,8 +35,8 @@ test.each(['Add +', 'Seen?'])('keyboard focus of %s reveals both and outlines on
   const focused = screen.getByRole('button', { name: label });
   const other = screen.getByRole('button', { name: label === 'Add +' ? 'Seen?' : 'Add +' });
   await fireEvent(focused, 'focus');
-  expect(focused).toHaveStyle({ opacity: 1, borderColor: '#4279b2' });
-  expect(other).toHaveStyle({ opacity: 1, borderColor: '#c3c7cc' });
+  expect(focused).toHaveStyle({ opacity: 1, borderColor: '#a97b26' });
+  expect(other).toHaveStyle({ opacity: 1, borderColor: '#d9d0c3' });
   await fireEvent(focused, 'blur');
   expect(other).toHaveStyle({ opacity: 0 });
 });

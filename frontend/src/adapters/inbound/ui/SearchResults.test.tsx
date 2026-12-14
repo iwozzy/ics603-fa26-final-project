@@ -24,7 +24,7 @@ test('keyboard focus reveals action and following status after activation', asyn
   const action = within(row).getByRole('button', { name: 'Follow +' });
   expect(action).toHaveStyle({ opacity: 0, pointerEvents: 'none' });
   await fireEvent(action, 'focus');
-  expect(action).toHaveStyle({ opacity: 1, borderColor: '#4279b2' });
+  expect(action).toHaveStyle({ opacity: 1, borderColor: '#a97b26' });
   await fireEvent.press(action);
   expect(within(row).getByText('Following')).toBeTruthy();
   await act(flush);
@@ -48,7 +48,7 @@ test('mouse follow hides its pending and saved status when leaving the row', asy
     await act(async () => { fake.followCalls[0].resolve(snapshot(1)); });
     expect(row.getByRole('status')).toHaveStyle({ opacity: 0 });
     await fireEvent(name, 'pointerEnter', pointer('mouse'));
-    expect(row.getByRole('status')).toHaveStyle({ opacity: 1, borderColor: '#c3c7cc' });
+    expect(row.getByRole('status')).toHaveStyle({ opacity: 1, borderColor: '#d9d0c3' });
   } finally { await unmount(); store.stop(); }
 });
 
@@ -58,7 +58,7 @@ test('previously followed person reveals an outlined status on hover', async () 
     const status = screen.getByRole('status');
     expect(status).toHaveStyle({ opacity: 0 });
     await fireEvent(screen.getByText('Person 1'), 'pointerEnter', pointer('mouse'));
-    expect(status).toHaveStyle({ opacity: 1, borderWidth: 2, borderColor: '#c3c7cc' });
+    expect(status).toHaveStyle({ opacity: 1, borderWidth: 2, borderColor: '#d9d0c3' });
     await fireEvent(screen.getByText('Person 1'), 'pointerLeave', pointer('mouse'));
     expect(status).toHaveStyle({ opacity: 0 });
   } finally { await unmount(); store.stop(); }
