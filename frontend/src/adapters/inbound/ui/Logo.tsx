@@ -5,7 +5,7 @@ import { type } from './typography';
 // The box around the grave accent of "è", in fractions of the font size,
 // measured from the start of the word and the top of the line box. It must
 // hold the accent and none of the e's bowl or the i's dot.
-const ACCENT = { left: 1.92, top: 0, width: 0.42, height: 0.45 };
+const ACCENT = { left: 2.02, top: 0, width: 0.38, height: 0.4 };
 // Wide enough that the clipped copy never wraps inside its narrow box.
 const WORD_WIDTH = 6;
 
@@ -23,7 +23,10 @@ export function Logo({ narrow }: { narrow: boolean }) {
     <Text style={[style, { color: colors.text }]}>Lumière</Text>
     <View testID="logo-accent" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       style={{ position: 'absolute', overflow: 'hidden', pointerEvents: 'none', left: ACCENT.left * em, top: ACCENT.top * em, width: ACCENT.width * em, height: ACCENT.height * em }}>
-      <Text numberOfLines={1} style={[style, { color: colors.accent, position: 'absolute', left: -ACCENT.left * em, top: -ACCENT.top * em, width: WORD_WIDTH * em, userSelect: 'none' }]}>Lumière</Text>
+      {/* A View, not the Text, carries the width: the web caps a one-line Text at its parent's width. */}
+      <View style={{ position: 'absolute', left: -ACCENT.left * em, top: -ACCENT.top * em, width: WORD_WIDTH * em }}>
+        <Text style={[style, { color: colors.accent, userSelect: 'none' }]}>Lumière</Text>
+      </View>
     </View>
   </View>;
 }

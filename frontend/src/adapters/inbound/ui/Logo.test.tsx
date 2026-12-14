@@ -36,3 +36,12 @@ test('the logo is one tappable target, since its text appears twice in the DOM',
   await render(<Logo narrow={false} />);
   expect(screen.getByTestId('logo')).toBeTruthy();
 });
+
+test('the gold copy sits in a box as wide as the word, so the web never squeezes it into the clip', async () => {
+  await render(<Logo narrow={false} />);
+  const gold = within(screen.getByTestId('logo-accent', { includeHiddenElements: true })).getByText('Lumière', { includeHiddenElements: true });
+  expect(gold.props.numberOfLines).toBeUndefined();
+  const box = StyleSheet.flatten(gold.parent!.props.style);
+  expect(box).toMatchObject({ position: 'absolute' });
+  expect(box.width as number).toBeGreaterThanOrEqual(5 * 42);
+});
