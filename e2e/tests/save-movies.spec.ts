@@ -94,6 +94,33 @@ test('touch first tap reveals and second tap saves', async ({ browser }) => {
   } finally { await context.close(); }
 });
 
+test('touch tap on the selected movie hides its actions; taps on its actions do not', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: 'http://127.0.0.1:18080', hasTouch: true, viewport: { width: 375, height: 700 } });
+  const page = await context.newPage();
+  let count = 0;
+  page.on('request', r => { if (r.url().endsWith('/api/v1/watchlist') && r.method() === 'POST') count++; });
+  try {
+    await open(page); await search(page); await persisted(page);
+    const before = count;
+    const add = row(page).getByRole('button', { name: 'Add +' }), seen = row(page).getByRole('button', { name: 'Seen?' });
+    const box = await row(page).boundingBox(); expect(box).not.toBeNull();
+    const tapRow = () => page.touchscreen.tap(box!.x + 20, box!.y + 20);
+    await tapRow(); await expect(add).toHaveCSS('opacity', '1');
+    await tapRow(); await expect(add).toHaveCSS('opacity', '0');
+    await tapRow(); await expect(add).toHaveCSS('opacity', '1');
+    const completed = watchlistResponse(page, 'POST');
+    await add.tap(); expect((await completed).status()).toBe(200);
+    const status = row(page).getByRole('status');
+    await expect(status).toHaveText('Added'); await expect(seen).toHaveCSS('opacity', '1');
+    await status.tap(); await expect(seen).toHaveCSS('opacity', '1');
+    // The fade beside the buttons passes taps through to the row.
+    const backdrop = await row(page).getByTestId('action-backdrop').boundingBox(); expect(backdrop).not.toBeNull();
+    await page.touchscreen.tap(backdrop!.x + 10, backdrop!.y + backdrop!.height / 2);
+    await expect(seen).toHaveCSS('opacity', '0');
+    expect(count).toBe(before + 1);
+  } finally { await context.close(); }
+});
+
 test('missing movie rolls back without a profile read', async ({ page }) => {
   let reads = 0;
   page.on('request', r => { if (r.url().endsWith('/api/v1/profile') && r.method() === 'GET') reads++; });

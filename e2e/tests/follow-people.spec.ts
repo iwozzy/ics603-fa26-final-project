@@ -206,6 +206,27 @@ test('follow people touch reveals first, switches, dismisses and scrolls without
   } finally { await context.close(); }
 });
 
+test('touch tap on the selected person hides Follow +; a tap on Following does not', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: 'http://127.0.0.1:18080', hasTouch: true, viewport: { width: 375, height: 600 } });
+  const page = await context.newPage();
+  let posts = 0;
+  page.on('request', r => { if (r.url().endsWith('/following') && r.method() === 'POST') posts++; });
+  try {
+    await page.goto('/'); await search(page);
+    const name = row(page).getByText('Tom Skerritt'), action = row(page).getByRole('button', { name: 'Follow +' });
+    await name.tap(); await expect(action).toHaveCSS('opacity', '1');
+    await name.tap(); await expect(action).toHaveCSS('opacity', '0');
+    await name.tap(); await expect(action).toHaveCSS('opacity', '1');
+    const completed = page.waitForResponse(r => r.url().endsWith('/following') && r.request().method() === 'POST');
+    await action.tap(); expect((await completed).status()).toBe(200);
+    const status = row(page).getByRole('status');
+    await expect(status).toHaveCSS('opacity', '1');
+    await status.tap(); await expect(status).toHaveCSS('opacity', '1');
+    await name.tap(); await expect(status).toHaveCSS('opacity', '0');
+    expect(posts).toBe(1);
+  } finally { await context.close(); }
+});
+
 for (const moveAway of [false, true]) test(`following keyboard rollback preserves real focus and respects user movement ${moveAway}`, async ({ page }) => {
   await page.goto('/'); await search(page); await save(page, 0);
   let release!: () => void;
