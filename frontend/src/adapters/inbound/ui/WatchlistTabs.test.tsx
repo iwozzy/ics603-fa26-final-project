@@ -1,11 +1,12 @@
 import { act, render, screen } from '@testing-library/react-native';
 import { Dimensions, StyleSheet } from 'react-native';
 import { SearchTabs } from './SearchTabs';
-import { WatchlistTabs } from './WatchlistTabs';
+import { type } from './typography';
+import { SMALLER_FONT_SIZE, WatchlistTabs } from './WatchlistTabs';
 
 const labelStyle = (name: string) => StyleSheet.flatten(screen.getByText(name).props.style);
 
-test.each([[1000, 28], [400, 28], [375, 28], [360, 28], [359, 24], [320, 24]])('at %i px the labels keep the large Search style at %i px', async (width, fontSize) => {
+test.each([[1000, type.tabLarge.fontSize], [600, type.tabLarge.fontSize], [599, type.tabLargeNarrow.fontSize], [375, type.tabLargeNarrow.fontSize], [360, type.tabLargeNarrow.fontSize], [359, SMALLER_FONT_SIZE], [320, SMALLER_FONT_SIZE]])('at %i px the labels keep the large Search style at %i px', async (width, fontSize) => {
   const window = Dimensions.get('window');
   const screenSize = Dimensions.get('screen');
   try {
@@ -17,6 +18,7 @@ test.each([[1000, 28], [400, 28], [375, 28], [360, 28], [359, 24], [320, 24]])('
     const search = { selected: labelStyle('Cast & Crew'), unselected: labelStyle('Movies') };
     expect(selected).toEqual({ ...search.selected, fontSize });
     expect(unselected).toEqual({ ...search.unselected, fontSize });
+    if (width >= 360) expect(search.selected.fontSize).toBe(fontSize);
     expect(selected.textTransform).toBeUndefined();
   } finally {
     await act(() => Dimensions.set({ window, screen: screenSize }));
