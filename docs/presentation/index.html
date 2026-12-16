@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f7f8">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23f7f7f8'/%3E%3Ctext x='18' y='48' font-family='Georgia' font-style='italic' font-size='49' fill='%23a97b26'%3EL%3C/text%3E%3C/svg%3E">
+  <title>Lumière — Follow the people behind the films you love</title>
+  <style>
+    :root { color-scheme: light; --paper:#f7f7f8; --ink:#1a1b1b; --muted:#636667; --line:#d9dbdd; --gold:#a97b26; --soft:#ecedee; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--paper); color:var(--ink); font-family:Arial,Helvetica,sans-serif; overflow:hidden; }
+    button { font:inherit; cursor:pointer; }
+    button:focus-visible, a:focus-visible { outline:3px solid var(--gold); outline-offset:5px; }
+    [hidden] { display:none !important; }
+    .viewport { position:relative; height:100dvh; overflow:hidden; touch-action:pinch-zoom; }
+    .viewport:focus { outline:none; }
+    .frame { position:absolute; left:50%; top:50%; width:1440px; height:900px; }
+    .slide { position:absolute; inset:0; padding:58px 76px 68px; background:var(--paper); overflow:hidden; display:flex; flex-direction:column; }
+    .slide.active { animation:arrive .3s ease both; }
+    @keyframes arrive { from { opacity:0; } to { opacity:1; } }
+    .masthead { display:flex; align-items:center; justify-content:space-between; padding-bottom:21px; border-bottom:1px solid var(--line); margin-bottom:43px; }
+    .wordmark { font:italic 30px Georgia,serif; letter-spacing:-1.5px; }
+    .wordmark span { color:var(--gold); }
+    .eyebrow, .section-tag, .small-label { font-size:12px; line-height:1.5; letter-spacing:2px; text-transform:uppercase; font-weight:600; }
+    .eyebrow { color:var(--muted); }
+    .section-tag { color:var(--gold); margin:0 0 18px; }
+    h1,h2,h3,p { margin:0; }
+    h1,h2 { font-family:Georgia,'Times New Roman',serif; font-weight:400; letter-spacing:-3px; line-height:1.06; }
+    h1 { font-size:102px; }
+    h2 { font-size:66px; }
+    h3 { font-size:23px; font-weight:500; letter-spacing:-.5px; }
+    em { font-weight:400; color:var(--gold); }
+    .subtitle { font-size:21px; color:var(--muted); line-height:1.5; margin-top:21px; }
+    .bottomline { margin-top:auto; padding-top:22px; border-top:1px solid var(--line); display:flex; justify-content:space-between; color:var(--muted); font-size:14px; }
+    .folio { font-variant-numeric:tabular-nums; color:var(--gold); }
+    .split { display:grid; grid-template-columns:1.05fr 1fr; gap:70px; align-items:center; flex:1; }
+    .title-slide .split { grid-template-columns:1.2fr 1fr; gap:20px; }
+    .title-slide h1 { margin-bottom:32px; }
+    .title-slide .subtitle { max-width:480px; }
+    .title-slide .section-tag { margin-bottom:35px; }
+    .orbit { position:relative; height:530px; }
+    .orbit-ring { position:absolute; width:440px; height:440px; border:1px solid #d5d6d8; border-radius:50%; left:42px; top:40px; }
+    .orbit-ring:after { content:''; position:absolute; inset:55px; border:1px dashed #d5d6d8; border-radius:50%; }
+    .orbit-center { position:absolute; left:105px; top:205px; z-index:2; background:var(--paper); padding:10px 20px; font:italic 52px Georgia,serif; letter-spacing:-3px; }
+    .tile { position:absolute; width:178px; height:220px; padding:18px; border:1px solid var(--line); box-shadow:0 15px 35px #0000000b; display:flex; flex-direction:column; justify-content:space-between; }
+    .tile b { font:25px Georgia,serif; line-height:1.12; letter-spacing:-1px; }
+    .tile .small-label { font-size:9px; letter-spacing:1.5px; }
+    .tile.one { left:42px; top:-20px; transform:rotate(-9deg); background:#e6e8eb; }
+    .tile.two { right:-10px; top:120px; transform:rotate(10deg); background:#e2d7c3; }
+    .tile.three { left:90px; bottom:8px; transform:rotate(-5deg); background:#e6e9e4; color:var(--ink); }
+    .tile-symbol { font:44px Georgia,serif; color:var(--gold); }
+    .quote { font:39px/1.3 Georgia,serif; max-width:520px; margin:25px 0 30px; letter-spacing:-1px; }
+    .steps { display:flex; gap:25px; margin-top:38px; }
+    .step { flex:1; padding-top:17px; border-top:1px solid var(--line); }
+    .step .num { display:block; color:var(--gold); font:18px Georgia,serif; margin-bottom:13px; }
+    .step p { margin-top:8px; color:var(--muted); font-size:17px; line-height:1.45; }
+    .mock { border:1px solid #cdd0d2; background:#fff; box-shadow:0 20px 70px #00000009; }
+    .mock-top { display:flex; align-items:center; gap:7px; padding:14px 18px; background:#f0f1f2; border-bottom:1px solid var(--line); }
+    .dot { width:6px; height:6px; background:#b5b7b9; border-radius:50%; }
+    .mock-top small { margin:auto; color:#76797b; font-size:10px; letter-spacing:1px; text-transform:uppercase; }
+    .mock-body { padding:30px; }
+    .mock-nav { display:flex; justify-content:space-between; align-items:center; margin-bottom:35px; }
+    .mock-nav .wordmark { font-size:25px; }
+    .mock-nav small { color:var(--gold); font-size:11px; }
+    .mock-input { border-bottom:1px solid #a8aaac; padding-bottom:13px; color:var(--muted); font-size:16px; }
+    .note-chip { display:inline-block; background:#eceef0; padding:7px 11px; font-size:12px; color:var(--ink); margin-bottom:13px; }
+    .movie-row { display:flex; align-items:center; gap:16px; border-bottom:1px solid #e8e9eb; padding:17px 0; }
+    .poster { width:38px; height:55px; flex:none; background:#ddd; display:grid; place-items:center; font:23px Georgia,serif; color:#fff; }
+    .poster.a { background:#596b72; } .poster.b { background:#a08870; } .poster.c { background:#55594e; }
+    .movie-row b { display:block; font:21px Georgia,serif; margin-bottom:5px; }
+    .movie-row small { color:var(--muted); font-size:12px; }
+    .movie-row .add { margin-left:auto; font-size:12px; color:var(--gold); }
+    .caption { color:var(--muted); font-size:12px; line-height:1.5; margin-top:13px; }
+    .diagram { width:100%; display:block; overflow:visible; }
+    svg text { font-family:Arial,Helvetica,sans-serif; fill:var(--ink); }
+    svg .label { font-size:20px; }
+    svg .detail { font-size:15px; fill:var(--muted); }
+    svg .tiny { font-size:12px; fill:var(--muted); letter-spacing:1px; }
+    svg .box { fill:#fff; stroke:#cdd0d2; }
+    svg .accent-box { fill:#f1eadf; stroke:#c5ad80; }
+    svg .wire { fill:none; stroke:#8c9092; stroke-width:1.5; }
+    svg .gold-wire { fill:none; stroke:var(--gold); stroke-width:1.7; }
+    .arch-diagram { margin:25px 0 18px; }
+    .inline-points { display:flex; gap:35px; margin-top:8px; font-size:17px; color:var(--muted); }
+    .inline-points span:before { content:'·'; color:var(--gold); margin-right:12px; }
+    .sequence { margin-top:24px; }
+    .sequence .label { font-size:17px; }
+    .sequence .detail { font-size:16px; }
+    .sequence .lifeline { stroke:#ced0d2; stroke-width:1; stroke-dasharray:5 6; }
+    .sequence .return { stroke-dasharray:5 4; }
+    .sequence .activation { fill:#eee4d1; stroke:#c6b188; }
+    .sequence .band { fill:#efeff0; }
+    .agent-grid { display:grid; grid-template-columns:1fr 1.1fr 1fr; gap:0; margin-top:45px; }
+    .agent-col { padding:0 30px; border-left:1px solid var(--line); }
+    .agent-col:first-child { padding-left:0; border:0; }
+    .agent-col:last-child { padding-right:0; }
+    .agent-col h3 { margin:17px 0 12px; }
+    .agent-col p { font-size:18px; line-height:1.5; color:var(--muted); }
+    .agent-col .small-label { color:var(--gold); }
+    .code { font:17px/1.7 'SFMono-Regular',Consolas,monospace; background:var(--soft); padding:18px 22px; margin-top:23px; white-space:pre-wrap; }
+    .agent-note { margin-top:30px; font-size:17px; line-height:1.5; color:var(--muted); }
+    .callout { margin-top:34px; padding:21px 25px; border-left:3px solid var(--gold); font-size:20px; background:#eeeff0; line-height:1.45; }
+    .demo-content { display:grid; grid-template-columns:1.4fr 1fr; gap:80px; align-items:center; flex:1; }
+    .demo-number { font:italic 250px/.9 Georgia,serif; color:#302e28; letter-spacing:-18px; text-align:right; padding-right:30px; }
+    .demo-cues { display:flex; gap:24px; margin-top:44px; color:var(--ink); font-size:18px; align-items:center; }
+    .demo-cues i { font-style:normal; color:var(--gold); }
+    .live { display:inline-flex; align-items:center; gap:10px; color:var(--gold); font-size:12px; letter-spacing:2px; margin-bottom:34px; }
+    .live:before { content:''; width:7px; height:7px; border-radius:50%; background:var(--gold); }
+    .challenge-flow { display:grid; grid-template-columns:1fr 50px 1.1fr 50px 1fr; align-items:center; margin-top:50px; }
+    .challenge-card { min-height:223px; padding:27px; border:1px solid var(--line); background:white; }
+    .challenge-card.middle { border-color:#c5ad80; background:#f1eadf; }
+    .challenge-card .small-label { color:var(--gold); margin-bottom:28px; }
+    .challenge-card p { font:29px/1.25 Georgia,serif; }
+    .challenge-card small { display:block; font-size:15px; color:var(--muted); margin-top:17px; line-height:1.5; }
+    .arrow { text-align:center; color:var(--gold); font-size:28px; }
+    .challenge-points { display:flex; gap:45px; margin-top:34px; font-size:17px; color:var(--muted); }
+    .eval-compare { margin-top:27px; display:flex; gap:18px; align-items:center; }
+    .eval-mode { border:1px solid var(--line); padding:17px 20px; min-width:140px; color:var(--ink); }
+    .eval-mode strong { display:block; font:27px Georgia,serif; }
+    .eval-mode small { display:block; color:var(--muted); margin-top:6px; font-size:12px; }
+    .eval-board { border-top:1px solid var(--gold); padding-top:24px; }
+    .eval-board .small-label { color:var(--gold); margin-bottom:25px; }
+    .eval-stat { display:flex; justify-content:space-between; padding:18px 0; border-bottom:1px solid var(--line); font-size:20px; }
+    .eval-stat span { color:var(--muted); }
+    .eval-board .caption { margin-top:22px; font-size:14px; }
+    .future { display:grid; grid-template-columns:1fr 1fr; gap:80px; margin-top:54px; }
+    .future-card { padding:32px; border:1px solid var(--line); }
+    .future-card.next { border-color:#c5ad80; background:#f1eadf; }
+    .future-card .small-label { color:var(--gold); }
+    .future-card h3 { font:38px Georgia,serif; margin:23px 0; }
+    .future-card p { font-size:20px; line-height:1.6; color:var(--muted); }
+    .bridge { text-align:center; margin-top:33px; color:var(--muted); font-size:17px; }
+    .bridge span { margin:0 18px; color:var(--gold); }
+
+    .title-slide h1 { font-size:78px; }
+    .title-slide .subtitle { font-size:23px; max-width:600px; }
+    .title-slide .bottomline, .slide:last-child .bottomline { font-size:12px; letter-spacing:.5px; }
+    .workflow-list { margin-top:36px; }
+    .workflow-list > div { display:flex; gap:22px; align-items:center; padding:23px 0; border-top:1px solid var(--line); }
+    .workflow-list span { color:var(--gold); font:20px Georgia,serif; }
+    .workflow-list h3 { font-size:24px; }
+    .stack-grid { display:grid; grid-template-columns:1fr 1.1fr .8fr 1.5fr; gap:30px; margin-top:43px; }
+    .stack-col { border-top:1px solid var(--line); padding-top:20px; }
+    .stack-col .small-label { color:var(--gold); }
+    .stack-col h3 { font:25px Georgia,serif; margin:18px 0; }
+    .stack-col p { font-size:20px; line-height:1.65; color:var(--muted); }
+    .stack-col small { font-size:13px; display:block; line-height:1.5; }
+    .stack-callout { font-size:18px; margin-top:30px; padding:17px 24px; }
+    .stack-callout span { color:var(--gold); margin:0 20px; }
+    .ports-diagram { margin:30px 0 20px; }
+    .port-implementation { stroke-dasharray:5 3; }
+    .demo-simple { flex:1; display:flex; flex-direction:column; justify-content:center; }
+    .demo-simple h2 { font-size:170px; letter-spacing:-7px; }
+    .demo-route { display:flex; gap:26px; align-items:center; margin-top:58px; font-size:23px; }
+    .demo-route i { font-style:normal; color:var(--gold); }
+    .evaluation-slide h2 { font-size:110px; }
+    .evaluation-slide .subtitle { font-size:24px; }
+    .profiling-grid { display:grid; grid-template-columns:repeat(3,1fr); margin-top:43px; }
+    .profiling-stat { padding:0 28px; border-left:1px solid var(--line); }
+    .profiling-stat:first-child { padding-left:0; border:0; }
+    .profiling-stat .small-label { color:var(--gold); }
+    .profiling-stat strong { display:block; font:76px Georgia,serif; letter-spacing:-3px; margin:20px 0 13px; }
+    .profiling-stat strong small { font-size:35px; letter-spacing:-1px; }
+    .profiling-stat strong i { font:44px Arial,sans-serif; color:var(--gold); vertical-align:10px; }
+    .profiling-stat p { font-size:19px; color:var(--muted); }
+    .profiling-fixes { display:flex; justify-content:space-between; padding-top:25px; margin-top:30px; border-top:1px solid var(--line); color:var(--muted); font-size:18px; }
+    .thank-you { padding:0; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; }
+    .thank-you h2 { font-size:150px; letter-spacing:-6px; }
+    .thank-you .subtitle { font-size:26px; }
+    .thank-you-rule { width:70px; height:2px; background:var(--gold); margin:32px 0 0; }
+    .presenter { font-size:21px; }
+    .progress { position:fixed; left:0; bottom:0; height:2px; background:var(--gold); z-index:6; transition:width .25s; }
+    .overview { position:fixed; inset:0; background:#e3e4e5; z-index:7; overflow:auto; padding:45px; }
+    .overview h2 { font-size:37px; letter-spacing:-1px; margin-bottom:28px; }
+    .overview-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; }
+    .overview-grid button { text-align:left; border:1px solid #c8cbce; padding:25px; min-height:150px; background:var(--paper); }
+    .overview-grid button[aria-current="true"] { border:2px solid var(--gold); }
+    .overview-grid button span { display:block; color:var(--gold); font-size:12px; margin-bottom:20px; }
+    .overview-grid button strong { font:26px Georgia,serif; font-weight:400; }
+    .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+    @media (max-width:650px) { .overview { padding:24px; } .overview-grid { grid-template-columns:1fr 1fr; } .overview-grid button { padding:18px; } .overview-grid button strong { font-size:21px; } }
+    @media (prefers-reduced-motion:reduce) { *, *:before,*:after { animation:none!important; transition:none!important; } }
+    @page { size:landscape; margin:0; }
+    @media print { body { background:white; overflow:visible; } .viewport { display:block; height:auto; overflow:visible; } .frame { position:relative; left:auto; top:auto; width:100%!important; height:auto!important; transform:none!important; } .slide,.slide[hidden] { display:flex!important; position:relative; width:1440px; height:900px; zoom:.7; break-after:page; page-break-after:always; animation:none!important; print-color-adjust:exact; -webkit-print-color-adjust:exact; } .progress,.overview { display:none!important; } }
+  </style>
+</head>
+<body>
+  <main class="viewport" aria-label="Lumière presentation" tabindex="-1">
+    <div class="frame" id="frame">
+      <section class="slide title-slide" data-title="Meet Lumière" aria-labelledby="s1-title">
+        <header class="masthead"><div class="wordmark">Lumi<span>è</span>re</div><div class="eyebrow">01 / A movie discovery app</div></header>
+        <div class="split">
+          <div><p class="section-tag">Follow your taste</p><h1 id="s1-title">Follow the people<br>behind the films<br><em>you love.</em></h1><p class="subtitle">Discover movies and keep track<br>of what to watch next</p></div>
+          <div class="orbit" aria-label="Lumière connects movie notes, creative people, and a personal watchlist" role="img"><div class="orbit-ring"></div><div class="orbit-center">Lumière<span style="color:var(--gold)"> ✳</span></div><div class="tile one"><span class="small-label">01 / Capture</span><span class="tile-symbol">≋</span><b>That movie<br>someone<br>mentioned.</b></div><div class="tile two"><span class="small-label">02 / Follow</span><span class="tile-symbol">✳</span><b>The people<br>behind<br>the films.</b></div><div class="tile three"><span class="small-label">03 / Discover</span><span class="tile-symbol">↗</span><b>Something<br>worth<br>watching.</b></div></div>
+        </div>
+        <footer class="bottomline"><span>UNIVERSITY OF HAWAIʻI AT MĀNOA · ICS 603 · FA26 · FINAL PROJECT · IWO WOZNIAK</span><span class="folio">01 / 11</span></footer>
+      </section>
+
+      <section class="slide " data-title="Example workflow" aria-labelledby="s2-title" hidden>
+        <header class="masthead"><div class="wordmark">Lumi<span>è</span>re</div><div class="eyebrow">02 / Workflow</div></header>
+        
+        <div class="split">
+          <div><p class="section-tag">Example workflow</p><h2 id="s2-title">Find. Follow.<br><em>Keep track.</em></h2>
+            <div class="workflow-list">
+              <div><span>01</span><h3>Find a few cast &amp; crew</h3></div>
+              <div><span>02</span><h3>Find a movie</h3></div>
+              <div><span>03</span><h3>Import a movie tracking note</h3></div>
+            </div>
+          </div>
+          <div><div class="mock"><div class="mock-top"><span class="dot"></span><span class="dot"></span><span class="dot"></span><small>Illustrative workflow</small></div><div class="mock-body"><div class="mock-nav"><span class="wordmark">Lumière</span><small>Search / Movies</small></div><div class="note-chip">▤ &nbsp; Pasted note &nbsp; ×</div><div class="mock-input">Movie night ideas → movie matches</div><div class="movie-row"><div class="poster a">◒</div><div><b>Arrival</b><small>2016 · Science fiction</small></div><span class="add">Add +</span></div><div class="movie-row"><div class="poster b">◯</div><div><b>Past Lives</b><small>2023 · Drama</small></div><span class="add">Add +</span></div><div class="movie-row"><div class="poster c">△</div><div><b>Perfect Days</b><small>2023 · Drama</small></div><span class="add">Add +</span></div></div></div><p class="caption">Concept illustration · sample results, not a live app screenshot</p></div>
+        </div>
+        <footer class="bottomline"><span>From a few favorites to a personal movie list.</span><span class="folio">02 / 11</span></footer>
+      </section>
+
+      <section class="slide " data-title="Technology stack" aria-labelledby="s3-title" hidden>
+        <header class="masthead"><div class="wordmark">Lumi<span>è</span>re</div><div class="eyebrow">03 / Technology stack</div></header>
+        
+        <p class="section-tag">The deployed app</p><h2 id="s3-title">Single container. <em>Async web app.</em></h2>
+        <div class="stack-grid">
+          <div class="stack-col"><span class="small-label">Frontend</span><h3>One shared UI</h3><p>TypeScript<br>Expo<br>React Native<br>React Native Web<br>Expo Router</p></div>
+          <div class="stack-col"><span class="small-label">Backend</span><h3>Async throughout</h3><p>Python<br>FastAPI · Pydantic<br>Async SQLAlchemy<br>psycopg · Alembic<br>Postgres · Neon<br>Pydantic AI<br>Course Gateway<br>Logfire</p></div>
+          <div class="stack-col"><span class="small-label">Deployment</span><h3>One image</h3><p>Docker<br>Cloud Run</p></div>
+          <div class="stack-col"><span class="small-label">Development</span><h3>Checks at the boundaries</h3><p>pyrefly<br>Jest · jest-expo · RNTL<br>Zod · Hey API<br>eslint-plugin-boundaries<br>Playwright <small>separate package</small></p></div>
+        </div>
+        <div class="callout stack-callout">Browser <span>→</span> Cloud Run <span>→</span> Neon · TMDB · Course Gateway</div>
+        <footer class="bottomline"><span>The exported web frontend and FastAPI API share one container and one origin.</span><span class="folio">03 / 11</span></footer>
+      </section>
+
+      <section class="slide " data-title="Hexagonal architecture" aria-labelledby="s4-title" hidden>
+        <header class="masthead"><div class="wordmark">Lumi<span>è</span>re</div><div class="eyebrow">04 / Architecture</div></header>
+        
+        <p class="section-tag">Hexagonal · Ports &amp; Adapters</p><h2 id="s4-title">The core owns <em>the contracts.</em></h2>
+        <svg class="diagram ports-diagram" viewBox="0 0 1288 445" role="img" aria-labelledby="ports-title ports-desc">
+          <title id="ports-title">Frontend and backend ports and adapters</title><desc id="ports-desc">Frontend views and hooks invoke use cases and domain logic, which own search, profile, timeline, and suggestion repository ports. HTTP adapters implement those ports and call the backend's FastAPI inbound adapter. Backend use cases and domain logic own catalog, extraction, suggestion, unit of work, and persistence queue ports. TMDB, Pydantic AI, and SQLAlchemy adapters implement these contracts. Framework dependencies stay outside each core.</desc>
+          <defs><marker id="ports-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 10 5 0 10" fill="none" stroke="#8c9092" stroke-width="1.5"/></marker></defs>
+          <rect fill="#eeeff0" stroke="#cdd0d2" x="0" y="0" width="606" height="431" rx="5"/><text class="tiny" x="23" y="32">FRONTEND · TYPESCRIPT</text>
+          <rect class="box" x="23" y="102" width="135" height="100" rx="4"/><text class="label" x="42" y="141">Views</text><text class="detail" x="42" y="170">UI hooks</text><text class="tiny" x="25" y="232">INBOUND ADAPTER</text>
+          <path class="wire" d="M158 152H188" marker-end="url(#ports-arrow)"/>
+          <rect class="accent-box" x="193" y="73" width="388" height="246" rx="5"/><text class="label" x="216" y="112">Use cases + domain</text><text class="detail" x="216" y="140">Search · follow · save · timeline</text>
+          <rect class="box" x="213" y="170" width="347" height="128" rx="3"/><text class="tiny" x="231" y="198">PORTS · REPOSITORY CONTRACTS</text><text class="label" x="231" y="230">Search · Profile · Timeline</text><text class="label" x="231" y="261">Suggestions</text>
+          <path class="wire port-implementation" d="M387 345V299" marker-end="url(#ports-arrow)"/><text class="tiny" x="401" y="336">IMPLEMENTS</text>
+          <rect class="box" x="213" y="350" width="347" height="57" rx="3"/><text class="label" x="235" y="385">HTTP API adapters</text>
+          <rect fill="#eeeff0" stroke="#cdd0d2" x="651" y="0" width="635" height="431" rx="5"/>
+          <path class="gold-wire" d="M560 378H625V153H672" marker-end="url(#ports-arrow)"/><text class="tiny" x="615" y="85" transform="rotate(-90 615 85)">HTTP</text>
+          <rect class="box" x="677" y="102" width="142" height="100" rx="4"/><text class="label" x="696" y="141">FastAPI</text><text class="detail" x="696" y="170">Routes</text><text class="tiny" x="677" y="232">INBOUND ADAPTER</text>
+          <text class="tiny" x="674" y="32">BACKEND · PYTHON</text><path class="wire" d="M819 152H846" marker-end="url(#ports-arrow)"/>
+          <rect class="accent-box" x="851" y="73" width="411" height="246" rx="5"/><text class="label" x="874" y="112">Use cases + domain</text><text class="detail" x="874" y="140">Policies · orchestration · transactions</text>
+          <rect class="box" x="872" y="170" width="369" height="128" rx="3"/><text class="tiny" x="891" y="198">PORTS · CAPABILITY CONTRACTS</text><text class="label" x="891" y="230">Catalog · Extractor · Suggester</text><text class="label" x="891" y="261">Unit of work · Persistence queue</text>
+          <path class="wire port-implementation" d="M1057 345V299" marker-end="url(#ports-arrow)"/><text class="tiny" x="1071" y="336">IMPLEMENTS</text>
+          <rect class="box" x="872" y="350" width="369" height="57" rx="3"/><text class="label" x="890" y="385">TMDB · Pydantic AI · SQLAlchemy</text>
+        </svg>
+        <div class="inline-points"><span>Ports belong to the core</span><span>Adapters depend on those ports</span><span>Frameworks stay at the edge</span></div>
+        <footer class="bottomline"><span>High-level overview · representative ports and adapters on each side.</span><span class="folio">04 / 11</span></footer>
+      </section>
+
+      <section class="slide " data-title="Photo import, end to end" aria-labelledby="s5-title" hidden>
+        <header class="masthead"><div class="wordmark">Lumi<span>è</span>re</div><div class="eyebrow">05 / A request, end to end</div></header>
+        
+        <p class="section-tag">Movies → attach photo → search</p><h2 id="s5-title">From a photo to <em>movie matches.</em></h2>
+        <svg class="diagram sequence" viewBox="0 0 1288 460" role="img" aria-labelledby="seq-title seq-desc"><title id="seq-title">Photo movie import sequence</title><desc id="seq-desc">The browser uploads an attached photo to FastAPI on Cloud Run using multipart form data. The backend validates the guest and image, admits the model request, and passes image bytes through Pydantic AI to the course gateway. Returned titles are resolved concurrently on TMDB, up to seven. The backend queues catalog persistence, returns movie matches to the browser, and a background writer upserts records in Neon. Saving is a separate action; the photo is not stored.</desc>
+          <defs><marker id="seq-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 10 5 0 10" fill="none" stroke="#8c9092" stroke-width="1.5"/></marker></defs>
+          <rect class="box" x="3" y="0" width="180" height="51" rx="3"/><text class="label" x="93" y="32" text-anchor="middle">Browser</text>
+          <rect class="box" x="280" y="0" width="214" height="51" rx="3"/><text class="label" x="387" y="23" text-anchor="middle">FastAPI / Cloud Run</text><text class="tiny" x="387" y="41" text-anchor="middle">USE CASE + PHOTO AGENT</text>
+          <rect class="accent-box" x="568" y="0" width="202" height="51" rx="3"/><text class="label" x="669" y="32" text-anchor="middle">Course Gateway</text>
+          <rect class="box" x="860" y="0" width="170" height="51" rx="3"/><text class="label" x="945" y="32" text-anchor="middle">TMDB</text>
+          <rect class="box" x="1115" y="0" width="170" height="51" rx="3"/><text class="label" x="1200" y="32" text-anchor="middle">Neon DB</text>
+          <path class="lifeline" d="M93 51V460 M387 51V460 M669 51V460 M945 51V460 M1200 51V460"/>
+          <rect class="activation" x="381" y="84" width="12" height="329"/>
+          <path class="wire" d="M93 90H380" marker-end="url(#seq-arrow)"/><text class="detail" x="105" y="78">1. Upload attached photo · HTTPS</text>
+          <rect fill="#f1eadf" x="406" y="106" width="364" height="30" rx="3"/><text class="detail" x="420" y="127">Validate guest + image · admit model call</text>
+          <path class="gold-wire" d="M393 171H668" marker-end="url(#seq-arrow)"/><text class="detail" x="410" y="159">2. Pydantic AI → image bytes</text>
+          <path class="wire return" d="M669 211H394" marker-end="url(#seq-arrow)"/><text class="detail" x="445" y="200">Extracted title list</text>
+          <path class="wire" d="M393 260H944" marker-end="url(#seq-arrow)"/><text class="detail" x="410" y="248">3. Resolve up to 7 titles concurrently</text>
+          <path class="wire return" d="M945 300H394" marker-end="url(#seq-arrow)"/><text class="detail" x="530" y="289">IDs + posters + movie metadata</text>
+          <rect class="band" x="406" y="319" width="364" height="30" rx="3"/><text class="detail" x="420" y="340">4. Queue catalog persistence</text>
+          <path class="wire return" d="M381 389H94" marker-end="url(#seq-arrow)"/><text class="detail" x="105" y="377">5. Render movie matches · Add +</text>
+          <path class="wire return" d="M393 440H1199" marker-end="url(#seq-arrow)"/><text class="detail" x="630" y="429">Background writer → catalog upsert</text>
+        </svg>
+        <footer class="bottomline"><span>POST /api/v1/movies/search · Photo is transient; saving a movie is a separate action.</span><span class="folio">05 / 11</span></footer>
+      </section>
+
+      <section class="slide" data-title="What the agent does" aria-labelledby="s6-title" hidden>
+        <header class="masthead"><div class="wordmark">Lumi<span>è</span>re</div><div class="eyebrow">06 / Agent Role</div></header>
+        <p class="section-tag">From context to movie titles</p><h2 id="s6-title">A small, typed job for the model.</h2>
+        <div class="agent-grid">
+          <div class="agent-col"><span class="small-label">01 / Reads</span><h3>Notes &amp; photos</h3><p>Extract the movie titles<br>the user supplies.</p><h3 style="margin-top:27px">Taste from the profile</h3><p>Followed names.<br>Saved and seen titles.</p></div>
+          <div class="agent-col"><span class="small-label">02 / Produces</span><h3>A validated title list</h3><p>Pydantic AI manages the model call and validates its output shape.</p><div class="code">PromptedOutput(list[str])<br><span style="color:var(--gold)">["Arrival", "Past Lives", …]</span></div><p class="caption">Illustrative output</p></div>
+          <div class="agent-col"><span class="small-label">03 / The app handles</span><h3>Catalog &amp; storage</h3><p>TMDB resolves the titles.<br>The app queues catalog writes.</p><h3 style="margin-top:27px">What the user sees</h3><p>Movie rows with posters.<br><span style="color:var(--gold)">Add +</span> or <span style="color:var(--gold)">Seen?</span> to save.</p></div>
+        </div>
+        <div class="callout">The agent receives prepared input and returns titles.<br>Database reads, catalog calls, and writes belong to the application.</div>
+        <footer class="bottomline"><span>Extraction and suggestions use separate agents with the same typed output.</span><span class="folio">06 / 11</span></footer>
+      </section>
+
+      <section class="slide " data-title="Live app demo" aria-labelledby="s7-title" hidden>
+        <header class="masthead"><div class="wordmark">Lumi<span>è</span>re</div><div class="eyebrow">07 / Demo</div></header>
+        
+        <div class="demo-simple"><p class="section-tag">Live app</p><h2 id="s7-title">Demo<span style="color:var(--gold)">.</span></h2>
+          <div class="demo-route"><span>Search cast &amp; crew / movies</span><i>→</i><span>Follow / Add</span><i>→</i><span>Suggested</span><i>→</i><span>Timeline</span></div>
+        </div>
+        <footer class="bottomline"><span>Lumière · live demo</span><span class="folio">07 / 11</span></footer>
+      </section>
+
+      <section class="slide " data-title="Database profiling" aria-labelledby="s8-title" hidden>
+        <header class="masthead"><div class="wordmark">Lumi<span>è</span>re</div><div class="eyebrow">08 / A building challenge</div></header>
+        
+        <p class="section-tag">Database profiling · GET /api/v1/profile</p><h2 id="s8-title">Count the trips.<br><em>Check the payload.</em></h2>
+        <div class="profiling-grid">
+          <div class="profiling-stat"><span class="small-label">Network</span><strong>~75 <small>ms</small></strong><p>per database round trip</p></div>
+          <div class="profiling-stat"><span class="small-label">Round trips</span><strong>6 <i>→</i> 5</strong><p>Set isolation in BEGIN</p></div>
+          <div class="profiling-stat"><span class="small-label">Unused payload</span><strong>~19 <small>KB</small></strong><p>per movie embedding omitted</p></div>
+        </div>
+        <div class="profiling-fixes"><span>Defer embedding reads</span><span>Reuse the warmest connection</span><span>Keep one consistent snapshot</span></div>
+        <div class="callout">On the remote database link, extra trips and bytes dominated the request.</div>
+        <footer class="bottomline"><span>Profile round trips and watchlist payload · design dated December 11, 2026.</span><span class="folio">08 / 11</span></footer>
+      </section>
+
+      <section class="slide evaluation-slide" data-title="Pydantic Evals demo" aria-labelledby="s9-title" hidden>
+        <header class="masthead"><div class="wordmark">Lumi<span>è</span>re</div><div class="eyebrow">09 / Live evaluation demo</div></header>
+        <div class="demo-content"><div><div class="live">SWITCH TO PYDANTIC EVALS</div><h2 id="s9-title">Measure.<br><em>Then choose.</em></h2><p class="subtitle">Same model. Same notes. Different output modes.</p><div class="eval-compare"><div class="eval-mode"><strong>Prompted</strong><small>JSON in the response</small></div><span style="color:var(--gold)">vs.</span><div class="eval-mode"><strong>Tool</strong><small>Structured output call</small></div></div></div><div class="eval-board"><div class="small-label">What to look at</div><div class="eval-stat"><strong>Title recall</strong><span>Did it find the titles?</span></div><div class="eval-stat"><strong>Reliability</strong><span>Did the run succeed?</span></div><div class="eval-stat"><strong>Latency &amp; cost</strong><span>What did it take?</span></div><p class="caption">8 notes × 10 repeats × 2 variants<br>Recall counts expected titles found; extra titles have no penalty.</p></div></div>
+        <footer class="bottomline"><span>Live evaluation demo · inspect the results, then the trace</span><span class="folio">09 / 11</span></footer>
+      </section>
+
+      <section class="slide" data-title="Next: user accounts" aria-labelledby="s10-title" hidden>
+        <header class="masthead"><div class="wordmark">Lumi<span>è</span>re</div><div class="eyebrow">10 / What’s next</div></header>
+        <p class="section-tag">User accounts · proposed next step</p><h2 id="s10-title">Make it yours.<br><em>Take it with you.</em></h2>
+        <div class="future"><div class="future-card"><div class="small-label">Today</div><h3>A guest profile</h3><p>Start exploring immediately.<br>Lists live in the database.<br>A browser cookie connects you.</p></div><div class="future-card next"><div class="small-label">Next</div><h3>A personal account</h3><p>Keep your existing lists.<br>Return on another device.<br>Recover access when needed.</p></div></div>
+        <div class="bridge">Guest profile <span>→</span> Link an account <span>→</span> Keep following. Keep discovering.</div>
+        <footer class="bottomline"><span>Keep your profile. Continue on another device.</span><span class="folio">10 / 11</span></footer>
+      </section>
+
+      <section class="slide thank-you" data-title="Thank you" aria-labelledby="s11-title" hidden>
+        <h2 id="s11-title">Thank you</h2>
+        <div class="thank-you-rule" aria-hidden="true"></div>
+      </section>
+    </div>
+  </main>
+  <div class="progress" id="progress" aria-hidden="true"></div>
+  <div class="overview" id="overview" role="dialog" aria-modal="true" aria-label="Slide overview" hidden><h2>Choose a slide <span style="font:14px Arial,sans-serif;color:var(--muted)">· O or Esc to return</span></h2><div class="overview-grid" id="overview-grid"></div></div>
+  <div class="sr-only" id="status" aria-live="polite" aria-atomic="true"></div>
+  <script>
+    (() => {
+      const slides = [...document.querySelectorAll('.slide')];
+      const byId = id => document.getElementById(id);
+      const viewport = document.querySelector('main');
+      slides.forEach((slide, i) => {
+        const folio = slide.querySelector('.folio');
+        if (folio) folio.textContent = `${String(i + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
+      });
+      let current = 0;
+      let overviewReturnFocus;
+      let wheelTotal = 0;
+      let lastWheelAt = -Infinity;
+      let wheelDirection = 0;
+      let lastWheelStepAt = -Infinity;
+      let swipeStart = null;
+      const parseHash = () => {
+        const match = location.hash.match(/^#slide-(\d+)$/);
+        return match ? Number(match[1]) - 1 : 0;
+      };
+      function fit() {
+        const scale = Math.min(innerWidth / 1440, Math.max(1, innerHeight) / 900);
+        byId('frame').style.transform = `translate(-50%, -50%) scale(${scale})`;
+        byId('frame').style.transformOrigin = 'center';
+      }
+      function show(index, updateHash = true) {
+        current = Math.min(slides.length - 1, Math.max(0, index));
+        slides.forEach((slide, i) => {
+          slide.hidden = i !== current;
+          slide.classList.toggle('active', i === current);
+        });
+        byId('progress').style.width = `${(current + 1) / slides.length * 100}%`;
+        byId('status').textContent = `Slide ${current + 1} of ${slides.length}: ${slides[current].dataset.title}`;
+        document.title = `Lumière — ${slides[current].dataset.title}`;
+        [...byId('overview-grid').children].forEach((button, i) => button.setAttribute('aria-current', String(i === current)));
+        if (updateHash && location.hash !== `#slide-${current + 1}`) location.hash = `slide-${current + 1}`;
+      }
+      function toggleOverview(force) {
+        const opening = force ?? byId('overview').hidden;
+        if (opening === !byId('overview').hidden) return;
+        if (opening) overviewReturnFocus = document.activeElement;
+        byId('overview').hidden = !opening;
+        viewport.inert = opening;
+        swipeStart = null;
+        wheelTotal = 0;
+        wheelDirection = 0;
+        lastWheelAt = -Infinity;
+        lastWheelStepAt = -Infinity;
+        if (opening) byId('overview-grid').children[current].focus();
+        else (overviewReturnFocus instanceof HTMLElement && overviewReturnFocus !== document.body ? overviewReturnFocus : viewport).focus({ preventScroll: true });
+      }
+      slides.forEach((slide, i) => {
+        const button = document.createElement('button');
+        const number = document.createElement('span');
+        number.textContent = String(i + 1).padStart(2, '0');
+        const title = document.createElement('strong');
+        title.textContent = slide.dataset.title;
+        button.append(number, title);
+        button.addEventListener('click', () => { toggleOverview(false); show(i); });
+        byId('overview-grid').append(button);
+      });
+      addEventListener('hashchange', () => show(parseHash(), false));
+      addEventListener('resize', fit);
+      addEventListener('keydown', event => {
+        if (event.altKey || event.ctrlKey || event.metaKey || /INPUT|TEXTAREA|SELECT/.test(event.target.tagName) || event.target.isContentEditable) return;
+        const key = event.key.toLowerCase();
+        if (key === 'escape') { toggleOverview(false); return; }
+        if (key === 'o') { event.preventDefault(); if (!event.repeat) toggleOverview(); return; }
+        if (!byId('overview').hidden) {
+          if (key === 'tab') {
+            const buttons = [...byId('overview-grid').children];
+            const next = (buttons.indexOf(document.activeElement) + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length;
+            event.preventDefault(); buttons[next].focus();
+          }
+          return;
+        }
+        if (['arrowright','arrowdown','pagedown'].includes(key) || (key === ' ' && event.target.tagName !== 'BUTTON')) { event.preventDefault(); show(current + 1); }
+        if (['arrowleft','arrowup','pageup'].includes(key)) { event.preventDefault(); show(current - 1); }
+        if (key === 'home') { event.preventDefault(); show(0); }
+        if (key === 'end') { event.preventDefault(); show(slides.length - 1); }
+      });
+      addEventListener('wheel', event => {
+        // Leave pinch-to-zoom and the overview's own scrolling to the browser.
+        if (event.ctrlKey || event.metaKey || !byId('overview').hidden || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+        event.preventDefault();
+        const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1;
+        const delta = event.deltaY * unit;
+        if (!delta) return;
+        const now = performance.now();
+        const direction = Math.sign(delta);
+        const reversed = wheelDirection !== 0 && direction !== wheelDirection;
+        if (reversed || now - lastWheelAt > 160) wheelTotal = 0;
+        if (reversed) lastWheelStepAt = -Infinity;
+        lastWheelAt = now;
+        wheelDirection = direction;
+        // Limit rapid repeats, without requiring scrolling to stop before rearming.
+        // A reversal starts a new movement immediately.
+        if (now - lastWheelStepAt < 260) return;
+        wheelTotal += delta;
+        if (Math.abs(wheelTotal) < 24) return;
+        show(current + direction);
+        lastWheelStepAt = now;
+        wheelTotal = 0;
+      }, { passive: false });
+      viewport.addEventListener('pointerdown', event => {
+        if (event.pointerType !== 'touch') return;
+        swipeStart = event.isPrimary ? { x: event.clientX, y: event.clientY, id: event.pointerId } : null;
+      });
+      viewport.addEventListener('pointerup', event => {
+        if (!swipeStart || event.pointerId !== swipeStart.id) return;
+        const dy = swipeStart.y - event.clientY;
+        const dx = swipeStart.x - event.clientX;
+        swipeStart = null;
+        if (Math.abs(dy) >= 50 && Math.abs(dy) > Math.abs(dx)) show(current + Math.sign(dy));
+      });
+      viewport.addEventListener('pointercancel', () => { swipeStart = null; });
+      fit(); show(parseHash(), false);
+    })();
+  </script>
+</body>
+</html>
