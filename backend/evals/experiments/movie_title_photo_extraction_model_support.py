@@ -83,7 +83,7 @@ async def main() -> int:
         experiment="movie_title_photo_extraction_model_support",
         repeat=1,
         max_concurrency=10,
-        case_timeout=60.0,
+        case_timeout=30.0,
         task=TASK,
     )
     return int(reports_failed(reports))
