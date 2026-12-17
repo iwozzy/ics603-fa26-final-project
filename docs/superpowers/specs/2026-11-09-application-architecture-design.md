@@ -24,7 +24,7 @@ Lumiere helps people discover movies through actors, directors, and other creati
 
 This document establishes the boundaries, technology direction, data ownership, and operational rules that later feature designs must preserve. It is not an implementation plan or a complete feature specification. Ports described here are responsibilities, not final interface signatures.
 
-The [proposal](../../proposal/proposal.md), its five [wireframes](../../proposal/wireframes/), and two [workflows](../../proposal/workflows/) supply the product context. This design supersedes the proposal's development ordering and narrow note-extraction increment: **the first increment is searching for people and following them**. Old note limits and model choices are not architecture commitments; the relevant feature sessions will revisit them.
+The [proposal](../../proposal.md), its five [wireframes](../../proposal/wireframes/), and two [workflows](../../proposal/workflows/) supply the product context. This design supersedes the proposal's development ordering and narrow note-extraction increment: **the first increment is searching for people and following them**. Old note limits and model choices are not architecture commitments; the relevant feature sessions will revisit them.
 
 Decisions labeled **agreed** come from the architecture discussion. Decisions labeled **proposed** identify architectural calls made while drafting; these were accepted with the document's approval on 2026-11-09. Both form the approved architecture baseline. Items explicitly deferred or described as candidates remain open for later feature designs. Individual feature planning and implementation remain separate work.
 
