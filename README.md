@@ -1,8 +1,89 @@
 # Lumiere
 
+Live app: https://ics603-fa26-final-project-889898446950.us-west1.run.app  
+
+Recorded demo: [docs/demo.mp4](docs/demo.mp4)  
+
+
+
 Search for movies by title, or actors, directors, and creative contributors. Submit with Enter or the search icon; typing never sends a request. Cast & Crew returns up to seven valid people from the provider’s first page in provider order, with up to three movie/TV recognition titles. Movies returns up to seven provider-ordered title matches with optional year, thumbnail poster, and a one-line overview; no details, Add/Seen, or Watchlist actions. Both tabs retain independent state across tab/sidebar visits, allow pending completion while hidden, and reset on reload.
 
 Movie-title model comparisons use separate [optional evaluation tooling](backend/evals/README.md), with offline tests and an explicit live baseline command.
+
+## System overview
+
+Cloud Run hosts one container: FastAPI serves the exported Expo/React web app and the API, and runs the Pydantic AI agents and background workers in the same process. Neon is the persistent Postgres database; pgvector stores movie overview embeddings in that same database. The Course Gateway provides model inference and embeddings.
+
+```mermaid
+flowchart TB
+    Browser["Browser<br/>Expo / React web app<br/>Guest cookie and HTTP cache"]
+
+    subgraph CloudRun["Google Cloud Run · one container / process"]
+        API["FastAPI<br/>Static web app + API routes"]
+        App["Application use cases<br/>Search, following, watchlist, timeline"]
+        Agent["Pydantic AI agents<br/>Note / photo title extraction and suggestions"]
+        Embedder["Pydantic AI embedder<br/>Storyline queries and movie overviews"]
+        Memory[("In-memory stores<br/>Guest / query caches, quotas and work queues")]
+        Workers["Background workers<br/>Usage, catalog, filmographies and embeddings"]
+        API --> App
+        App --> Agent
+        App --> Embedder
+        App <--> Memory
+        App -.->|Queue work| Workers
+        Workers --> Embedder
+    end
+
+    Neon[("Neon · Postgres + pgvector<br/>Guest profiles, following, watchlist, usage<br/>People, movies, credits and overview vectors")]
+    TMDB["TMDB API<br/>People, movie metadata and credits"]
+    Images["TMDB image CDN<br/>Posters and profile photos"]
+    Gateway["Course Gateway<br/>LLM / vision models and embeddings"]
+    Logfire["Logfire<br/>Optional telemetry"]
+
+    Browser <-->|HTTPS: web assets and API requests| API
+    Browser -->|Load images directly| Images
+    App <-->|Read / write| Neon
+    App <-->|Catalog lookups| TMDB
+    Agent <-->|Model requests / results| Gateway
+    Embedder <-->|Text / vectors| Gateway
+    Workers <-->|Read / write| Neon
+    Workers <-->|Filmography hydration| TMDB
+    App -.->|Spans when enabled| Logfire
+    Agent -.->|Model spans when enabled| Logfire
+    Workers -.->|Worker spans when enabled| Logfire
+```
+
+The agents return titles to the application; the application resolves those titles against TMDB and owns database access. In-memory stores are local to the running process and reset on restart. Background catalog writes are best effort and do not delay search responses.
+
+### Searching for movies using a photo
+
+Adapted from [presentation slide 5: Photo import, end to end](docs/presentation/index.html#slide-5). This shows a successful search after guest bootstrap; the photo agent runs inside the FastAPI process.
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant API as FastAPI / Cloud Run
+    participant Gateway as Course Gateway
+    participant TMDB
+    participant DB as Neon DB
+
+    Browser->>API: POST /api/v1/movies/search over HTTPS<br/>multipart/form-data, image attachment
+    API->>API: Validate origin, guest and image<br/>Admit and charge model request
+    API->>Gateway: Pydantic AI photo agent sends image bytes
+    Gateway-->>API: Extracted movie titles
+    Note over API,TMDB: Resolve the first seven titles concurrently<br/>Each lookup passes usage admission and provider gates
+    API->>TMDB: Search movie titles
+    TMDB-->>API: IDs, posters and movie metadata
+    API->>API: Queue catalog persistence
+    par Return search results
+        API-->>Browser: Movie matches (Cache-Control: no-store)
+        Browser->>Browser: Render matches with Add / Seen actions
+    and Background catalog write
+        API->>DB: Background writer upserts movie records
+    end
+    Note over Browser,DB: The photo is transient and is not stored by Lumiere.<br/>Saving a movie to the watchlist is a separate action.
+```
+
+The response does not wait for the background write, which may finish before or after the browser receives the matches. See [photo search architecture](docs/architecture/search-movies.md#photos) for upload limits and failure behavior.
 
 ## Local setup
 
