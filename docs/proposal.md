@@ -135,11 +135,11 @@ If the LLM image extraction fails, the user should see a helpful message, and ha
 
 ## Three acceptance criteria (include at least one failure case)
 
-1. Given the user follows Bashir Salahuddin and Emilia Clarke, when they navigate to their timeline, then they should see movies from both in chronological order.
+1. Given the user follows Bashir Salahuddin and Emilia Clarke, when they navigate to their timeline, then they should see movies from both in chronological order. [e2e/tests/timeline.spec.ts (line 25)](../e2e/tests/timeline.spec.ts#L25) [backend/tests/integration/persistence/test_timeline.py (line 141)](../backend/tests/integration/persistence/test_timeline.py#L141)
 
-2. Given the user successfully imports movies from a photo of their Harry Potter DVD collection, when they nativate to their timeline, then they’re able to see the Harry Potter movies interpolated in the timeline, even though they don’t follow any of the cast & crew from those movies.
+2. Given the user successfully imports movies from a photo of their Harry Potter DVD collection, when they nativate to their timeline, then they’re able to see the Harry Potter movies interpolated in the timeline, even though they don’t follow any of the cast & crew from those movies. [e2e/tests/search-movie-photo.spec.ts (line 24)](../e2e/tests/search-movie-photo.spec.ts#L24) [e2e/tests/timeline-watchlist.spec.ts (line 11)](../e2e/tests/timeline-watchlist.spec.ts#L11) [backend/tests/integration/persistence/test_timeline_watchlist.py (line 86)](../backend/tests/integration/persistence/test_timeline_watchlist.py#L86)
 
-3. Given that the app server crashes and is restarted, when the user returns to the app in their browser, then their session should be resumed without having to log in again.
+3. Given that the app server crashes and is restarted, when the user returns to the app in their browser, then their session should be resumed without having to log in again. [backend/tests/unit/application/test_durable_guest.py (line 18)](../backend/tests/unit/application/test_durable_guest.py#L18) [backend/tests/integration/persistence/test_sessions.py (line 19)](../backend/tests/integration/persistence/test_sessions.py#L19) [backend/tests/api/test_guest_persistence.py (line 10)](../backend/tests/api/test_guest_persistence.py#L10)
 
 ## Outside version one
 
