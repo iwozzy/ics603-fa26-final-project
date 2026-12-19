@@ -48,13 +48,21 @@ How the logo renders: bundle the SVG as an image asset shown with React Native's
 
 - **Wordmark:** `Logo` in `AppShell` is wrapped in a `Pressable` with `focusable={false}`,
   the default cursor, and no focus or pressed styling. Pressing it opens the dialog.
+  On web, react-native-web's `Pressable` ignores `focusable` and always sets
+  `tabIndex=0`, and it forces `cursor: pointer`; so the wrapper also takes
+  `tabIndex={-1}` and the style `cursor: 'auto'`, plus `outlineWidth: 0` so a click
+  never draws a ring, and `alignSelf: 'flex-start'` so the press area is only the word.
 - **`AboutModal`:** same `Modal` (transparent, fade), overlay, dimmed backdrop
   `Pressable` and card styling as `MovieDetailsModal`; dismissed by the backdrop or
   `onRequestClose`. Card about 320 px wide (capped to the window, as the details modal
   is), height fitting its content. Contents: the TMDB logo about 16 px tall, then the
   notice text in the muted body style.
-- **Asset:** `frontend/assets/tmdb-logo.svg`, copied from
-  `docs/samples/api/tmdb/tmdb-logo.svg`.
+- **Asset:** `frontend/src/adapters/inbound/ui/assets/tmdb-logo.svg`, copied from
+  `docs/samples/api/tmdb/tmdb-logo.svg`, loaded with `require(...)`. (Amended from
+  `frontend/assets/`: the ESLint boundaries rules check every UI dependency against the
+  known `src/` elements, and TypeScript has no module declaration for `.svg` imports. A
+  probe confirmed `require` from inside the UI folder passes both ESLint and `tsc`, while
+  `import` fails `tsc`.)
 - **Tests (Jest):** pressing the wordmark opens the dialog; the backdrop closes it; the
   notice text is exact.
 - **Browser check:** Tab skips the wordmark, clicking it shows no outline, and the cursor
