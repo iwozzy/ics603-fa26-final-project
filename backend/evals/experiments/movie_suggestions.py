@@ -82,9 +82,9 @@ async def main() -> int:
         VARIANTS,
         datasets=["movie_suggestions_mix"],
         experiment="movie_suggestions",
-        repeat=1,
+        repeat=3,
         max_concurrency=10,
-        case_timeout=60.0,
+        case_timeout=30.0,
         task=TASK,
     )
     return int(reports_failed(reports))

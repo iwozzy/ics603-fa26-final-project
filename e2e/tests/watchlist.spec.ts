@@ -190,7 +190,8 @@ test('real touch reveals, second tap activates, outside tap dismisses', async ({
     await page.touchscreen.tap(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2);
     await expect(remove).toHaveCSS('opacity', '1'); await expect(toggle).toHaveCSS('opacity', '1');
     expect(removals).toBe(0);
-    await page.getByTestId('logo').tap();
+    // A tap on or near the wordmark opens About, so the outside tap lands in empty space below the rows.
+    await page.touchscreen.tap(187, 660); await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(remove).toHaveCSS('opacity', '0');
     const box = await first.boundingBox();
     await page.touchscreen.tap(box!.x + 20, box!.y + 20); await expect(toggle).toHaveCSS('opacity', '1');
