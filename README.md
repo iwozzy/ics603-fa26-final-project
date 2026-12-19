@@ -1,10 +1,14 @@
 # Lumiere
 
+A web app that helps people discover movies from their favorite actors, directors and creative team. You can search for people, follow those whose work interests you, and browse their movies on a timeline. You can also search for movies using text or photos, find movies on the timeline by describing their storylines, and get movie suggestions.
+
+The watchlist helps you keep track of movies you want to see and those you’ve already seen. The app works without creating an account.
+
 Live app: https://ics603-fa26-final-project-889898446950.us-west1.run.app  
 
-Recorded demo: [docs/demo.mp4](docs/demo.mp4)  
+Recorded demo: [docs/demo.mp4](docs/demo.mp4) and [Google Drive](https://drive.google.com/file/d/1TwKtYaYbh5TGLAKePizNbL6G7fg_NTry/view?usp=share_link)  
 
-
+<br>
 
 Search for movies by title, or actors, directors, and creative contributors. Submit with Enter or the search icon; typing never sends a request. Cast & Crew returns up to seven valid people from the provider’s first page in provider order, with up to three movie/TV recognition titles. Movies returns up to seven provider-ordered title matches with optional year, thumbnail poster, and a one-line overview; no details, Add/Seen, or Watchlist actions. Both tabs retain independent state across tab/sidebar visits, allow pending completion while hidden, and reset on reload.
 
