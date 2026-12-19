@@ -179,7 +179,8 @@ test('unfollow real touch reveals, switches, dismisses, cancels and navigates wi
     await expect(button).toHaveCSS('opacity', '1'); expect(removals).toBe(0);
     const other = followingRow(page, 'Tom Holland'); await other.getByText('Tom Holland', { exact: true }).tap();
     await expect(button).toHaveCSS('opacity', '0'); await expect(other.getByRole('button')).toHaveCSS('opacity', '1');
-    await page.getByTestId('logo').tap(); await expect(other.getByRole('button')).toHaveCSS('opacity', '0');
+    // A tap on or near the wordmark opens About, so the outside tap lands in empty space below the rows.
+    await page.touchscreen.tap(187, 660); await expect(page.getByRole('dialog')).toHaveCount(0); await expect(other.getByRole('button')).toHaveCSS('opacity', '0');
     const session = await context.newCDPSession(page);
     const rowBounds = await first.boundingBox(); const x = rowBounds!.x + 20, y = rowBounds!.y + 20;
     for (const cancel of [false, true]) {
