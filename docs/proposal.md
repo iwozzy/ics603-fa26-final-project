@@ -59,7 +59,7 @@ Output: [search-photo-3-output.md](samples/application/search-photo-3-output.md)
 
 After a user follows a few of the cast & crew they’re interested in, they should be able to see a collated chronological timeline of movies from them. This combined timeline is currently not possible to achieve using existing tools or apps, and leaves the user individually browsing each of the cast & crew filmographies.
 
-After a user imports their existing movie watch list or DVD collection photo, they should be able to filter their timeline based on the movie watch status. Viewing the timeline based on these unseen, all, seen filters is valuable because it allows for better discovery.
+After a user imports their existing movie watch list or DVD collection photo, they can also see them interpolated in their timeline.
 
 ## Big-picture sketch
 
@@ -99,7 +99,7 @@ The model will be used to extract movie names from user’s pasted movie note an
 
 The first model-connected increment is note extraction: a user pastes a movie note and receives a deduplicated list of extracted titles to review and edit. This increment returns titles only and does not use retrieval, the TMDB API, or a database. Photo extraction, movie metadata and matching, saved imports, timeline integration, and suggestions remain later increments.
 
-Note extraction initially uses the gateway's `gpt-4.1-nano` model. Each note must contain non-whitespace text and be at most 20,000 characters before trimming. Each extraction allows one model request with a 30-second deadline and no automatic output-validation or provider retries; the user can retry explicitly. These per-request bounds do not implement a global gateway quota.
+Note extraction initially uses the gateway's `gpt-4.1-nano` model. Each note must contain non-whitespace text and be at most 20,00 Unicode code points after trimming. Each extraction allows one model request with a 20-second deadline and no automatic output-validation or provider retries; the user can retry explicitly. These per-request bounds do not implement a global gateway quota.
 
 The model will also be used for the suggest a movie feature, where it will receive a list of cast & crew they follow, as well as the movies they’ve already seen, and be asked to generate 3 suggested movies to watch.
 
@@ -121,29 +121,29 @@ A timeline might contain many movies. In order to help with more focused movie d
 
 ## Human review
 
-For the initial note-extraction increment, the page shows the extracted-title count, editable title fields, and initially selected keep checkboxes. Titles are not yet matched to movie records. The user can edit titles and deselect unwanted entries. These changes remain on the current page and are not saved or added to a watch list or timeline; reloading clears the list. A successful extraction replaces the previous review list, including clearing it when no titles are found. Sample search is separate and leaves the review list intact.
+For the initial note-extraction increment, titles are matched to movie records on best effort basis. The user can then see those, and confirm which they'd like to add or save. At the moment of the review the matched movies remain on the current page and are not saved or added to a watch list or timeline; reloading clears the list. A successful extraction replaces the previous review list, including clearing it when no titles are found. Sample searches also overwrites any current results.
 
 When the user searches for cast & crew to follow, their search may return multiple results. The user will need to confirm their choice from the list of returned results. The results list will contain additional information such as the portrait, role, and a few select movies, to help the user identify the correct result.
 
-When the user uploads their DVD collection photo, the application will present its best guess of the movies recognized based on what the LLM returned, and what was matched via the TMDB API. The list of movies will contain additional information such as the movie poster thumbnail, the release year, and the tagline to help users identify the correct results.
+When the user uploads their DVD collection photo, the application will present its best guess of the movies recognized based on what the LLM returned, and what was matched via the TMDB API. The list of movies will contain additional information such as the movie poster thumbnail, the release year, and an overview to help users identify the correct results.
 
 ## One failure case
 
-If note extraction fails, the user should see a helpful message and be able to retry. Their pasted note and any previous title edits and selections should remain available on the page. While an extraction is pending, the page announces loading and prevents duplicate submissions.
+If note extraction fails, the user's pasted note remains in the search field for possible retry. While an extraction is pending, the page announces loading and prevents duplicate submissions.
 
-If the LLM image extraction fails, the user should see a helpful message, and have the ability to retry. Their uploaded image should remain available. Their previous selections should be unaffected.
+If the LLM image extraction fails, the user's uploaded photo remains in the search field for possible retry.
+
 
 ## Three acceptance criteria (include at least one failure case)
 
 1. Given the user follows Bashir Salahuddin and Emilia Clarke, when they navigate to their timeline, then they should see movies from both in chronological order. [e2e/tests/timeline.spec.ts (line 25)](../e2e/tests/timeline.spec.ts#L25) [backend/tests/integration/persistence/test_timeline.py (line 141)](../backend/tests/integration/persistence/test_timeline.py#L141)
 
-2. Given the user successfully imports movies from a photo of their Harry Potter DVD collection, when they nativate to their timeline, then they’re able to see the Harry Potter movies interpolated in the timeline, even though they don’t follow any of the cast & crew from those movies. [e2e/tests/search-movie-photo.spec.ts (line 24)](../e2e/tests/search-movie-photo.spec.ts#L24) [e2e/tests/timeline-watchlist.spec.ts (line 11)](../e2e/tests/timeline-watchlist.spec.ts#L11) [backend/tests/integration/persistence/test_timeline_watchlist.py (line 86)](../backend/tests/integration/persistence/test_timeline_watchlist.py#L86)
+2. Given the user successfully imports movies from a photo of their Harry Potter DVD collection, when they navigate to their timeline, then they’re able to see the Harry Potter movies interpolated in the timeline, even though they don’t follow any of the cast & crew from those movies. [e2e/tests/search-movie-photo.spec.ts (line 24)](../e2e/tests/search-movie-photo.spec.ts#L24) [e2e/tests/timeline-watchlist.spec.ts (line 11)](../e2e/tests/timeline-watchlist.spec.ts#L11) [backend/tests/integration/persistence/test_timeline_watchlist.py (line 86)](../backend/tests/integration/persistence/test_timeline_watchlist.py#L86)
 
-3. Given that the app server crashes and is restarted, when the user returns to the app in their browser, then their session should be resumed without having to log in again. [backend/tests/unit/application/test_durable_guest.py (line 18)](../backend/tests/unit/application/test_durable_guest.py#L18) [backend/tests/integration/persistence/test_sessions.py (line 19)](../backend/tests/integration/persistence/test_sessions.py#L19) [backend/tests/api/test_guest_persistence.py (line 10)](../backend/tests/api/test_guest_persistence.py#L10)
+3. Given that the app server crashes and is restarted, when the user returns to the app in their browser, then their session should be resumed without losing their guest identity. [backend/tests/unit/application/test_durable_guest.py (line 18)](../backend/tests/unit/application/test_durable_guest.py#L18) [backend/tests/integration/persistence/test_sessions.py (line 19)](../backend/tests/integration/persistence/test_sessions.py#L19) [backend/tests/api/test_guest_persistence.py (line 10)](../backend/tests/api/test_guest_persistence.py#L10)
 
 ## Outside version one
 
-- Mobile viewport size styling
 - OAuth or email based authentication
 - Weekly email notification about the upcoming releases from user’s followed
 - Information about where the user can watch a particular movie
@@ -151,31 +151,31 @@ If the LLM image extraction fails, the user should see a helpful message, and ha
 - Suggestions for new cast & crew to follow based on movies they’ve seen
 - Shows support
 
-## Open questions
+## Questions
 
 ### Feasibility uncertainty
 
-- Will the LLM be able to extract movie titles from notes and photos, and how well will the extracted titles be directly searchable in the TMDB API? Will there typically only be one confident match?
+- Will the LLM be able to extract movie titles from notes and photos, and how well will the extracted titles be directly searchable in the TMDB API? Will there typically only be one confident match? *Yes*
 
 ### Decisions need to be made
 
-- Should the suggest a movie feature take any additional user input to influence the generation?
-- How should V1 of the app handle user accounts?
+- Should the suggest a movie feature take any additional user input to influence the generation? *Not at this time*
+- How should V1 of the app handle user accounts? *Guest identity only, cookie based*
 
 ### Technical details
 
-- Which model performs best for the text from image extraction?
-- How to practically and effectively enforce global LLM Gateway limits within the app to mitigate the risk of excessive usage?
-- How to adhere to TMDB API rate limits?
-- How to implement semantic storyline search?
+- Which model performs best for the text from image extraction? *qwen-3.8-27b*
+- How to practically and effectively enforce global LLM Gateway limits within the app to mitigate the risk of excessive usage? *Usage accounting in the app, plus limited budget gateway key*
+- How to adhere to TMDB API rate limits? *Gates with limiters*
+- How to implement semantic storyline search? *Embeddings, pgvector*
 
-For the feasibility uncertainty, I will need to investigate whether the movie title text returned by the model typically results in an exact or partial match in the TMDB API. This will inform me whether I can specify the interface to not show the rare partial match at all, or if the app needs to display partial matches. Having to display partial matches will make the UI and the interaction more complicated.
+For the feasibility uncertainty, I will need to investigate whether the movie title text returned by the model typically results in an exact or partial match in the TMDB API. This will inform me whether I can specify the interface to not show the rare partial match at all, or if the app needs to display partial matches. Having to display partial matches will make the UI and the interaction more complicated. *Displaying the top match works well*
 
 ## Next investigation
 
 **How well can a model extract titles from DVD collection images?**
 
-I will prepare a set of a few synthetic and organic DVD collection photos. Manually annotate them with all the movie titles present, with the labels matching how the movie title appears in TMDB API. Identify the vision models available via the LLM Gateway. Prepare a matrix of tests where each photo in the set is submitted to each of the models, using a few different prompt, temperature, top-p, and reasoning settings, and score how well the returned results match the annotations, how consistent the results are across multiple attempts, and what the costs and latency are for each.
+I will prepare a set of a few synthetic and organic DVD collection photos. Manually annotate them with all the movie titles present, with the labels matching how the movie title appears in TMDB API. Identify the vision models available via the LLM Gateway. Prepare a matrix of tests where each photo in the set is submitted to each of the models, using a few different prompt, temperature, top-p, and reasoning settings, and score how well the returned results match the annotations, how consistent the results are across multiple attempts, and what the costs and latency are for each. *The investigation was done through evaluations, however the generation settings weren't evaluated because default settings produced sufficiently good results*
 
 If there isn’t a model that can consistently and accurately identify movies in photos up to a certain useful threshold, the photo feature might need to be postponed until a satisfactory approach is available.
 
