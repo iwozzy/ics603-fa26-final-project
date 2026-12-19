@@ -64,3 +64,26 @@ test('a keyboard-focused link shows a gold outline instead of the browser ring',
   await fireEvent(screen.getByRole('link', { name: 'Following' }), 'blur');
   expect(link()).toMatchObject({ outlineWidth: 0 });
 });
+
+const wordmark = () => screen.getByRole('button', { name: 'About Lumière' });
+
+test.each([false, true])('pressing the wordmark opens About; the backdrop closes it; it reopens (narrow: %s)', async narrow => {
+  mockNarrow = narrow;
+  await render(<AppShell><Text>Content</Text></AppShell>);
+  expect(screen.queryByTestId('about')).toBeNull();
+  await fireEvent.press(wordmark());
+  expect(screen.getByTestId('about')).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('Close about', { includeHiddenElements: true }));
+  expect(screen.queryByTestId('about')).toBeNull();
+  await fireEvent.press(wordmark());
+  expect(screen.getByTestId('about')).toBeTruthy();
+});
+
+test('the wordmark is never a tab stop and looks exactly like the plain logo', async () => {
+  await render(<AppShell><Text>Content</Text></AppShell>);
+  expect(wordmark().props.tabIndex).toBe(-1);
+  expect(wordmark().props.focusable).toBe(false);
+  expect(StyleSheet.flatten(wordmark().props.style)).toEqual({ alignSelf: 'flex-start', cursor: 'auto', outlineWidth: 0 });
+  await fireEvent(wordmark(), 'focus');
+  expect(StyleSheet.flatten(wordmark().props.style)).toEqual({ alignSelf: 'flex-start', cursor: 'auto', outlineWidth: 0 });
+});
