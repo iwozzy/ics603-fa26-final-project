@@ -61,6 +61,8 @@ After a user follows a few of the cast & crew they’re interested in, they shou
 
 After a user imports their existing movie watch list or DVD collection photo, they can also see them interpolated in their timeline.
 
+We can observe how the app improves on today's approach by having the user find a few new movies from their favorite cast & crew and timing them. Without a workflow of their own, they might navigate to IMDB or Wikipedia for a person and look through their filmography, and then repeat this process for all the people. With the app, they simply go to the timeline and scroll through a clean, deduplicated, dedicated timeline. 
+
 ## Big-picture sketch
 
 ![Search for cast and crew](samples/wireframes/search-cast-crew.png)
@@ -86,6 +88,8 @@ After a user imports their existing movie watch list or DVD collection photo, th
 ## Data source and access
 
 The app will depend on the TMDB API access, which requires registering for a key but is otherwise readily available.
+
+The only sensitive data would be the user's personal notes or photos that they upload to the app when initiating a movie note or photo movie search. The app does doesn't store those.
 
 ## Up to three core features
 
@@ -136,11 +140,11 @@ If the LLM image extraction fails, the user's uploaded photo remains in the sear
 
 ## Three acceptance criteria (include at least one failure case)
 
-1. Given the user follows Bashir Salahuddin and Emilia Clarke, when they navigate to their timeline, then they should see movies from both in chronological order. [e2e/tests/timeline.spec.ts (line 25)](../e2e/tests/timeline.spec.ts#L25) [backend/tests/integration/persistence/test_timeline.py (line 141)](../backend/tests/integration/persistence/test_timeline.py#L141)
+1. Given the user follows two different people, when they navigate to their timeline, then they should see movies from both in chronological order. [e2e/tests/timeline.spec.ts (line 25)](../e2e/tests/timeline.spec.ts#L25) [backend/tests/integration/persistence/test_timeline.py (line 141)](../backend/tests/integration/persistence/test_timeline.py#L141)
 
-2. Given the user successfully imports movies from a photo of their Harry Potter DVD collection, when they navigate to their timeline, then they’re able to see the Harry Potter movies interpolated in the timeline, even though they don’t follow any of the cast & crew from those movies. [e2e/tests/search-movie-photo.spec.ts (line 24)](../e2e/tests/search-movie-photo.spec.ts#L24) [e2e/tests/timeline-watchlist.spec.ts (line 11)](../e2e/tests/timeline-watchlist.spec.ts#L11) [backend/tests/integration/persistence/test_timeline_watchlist.py (line 86)](../backend/tests/integration/persistence/test_timeline_watchlist.py#L86)
+2. Given the user successfully imports movies from a photo, when they navigate to their timeline, then they’re able to see those movies interpolated in the timeline, even if they don’t follow any of the cast & crew from those movies. [e2e/tests/search-movie-photo.spec.ts (line 24)](../e2e/tests/search-movie-photo.spec.ts#L24) [e2e/tests/timeline-watchlist.spec.ts (line 11)](../e2e/tests/timeline-watchlist.spec.ts#L11) [backend/tests/integration/persistence/test_timeline_watchlist.py (line 86)](../backend/tests/integration/persistence/test_timeline_watchlist.py#L86)
 
-3. Given that the app server crashes and is restarted, when the user returns to the app in their browser, then their session should be resumed without losing their guest identity. [backend/tests/unit/application/test_durable_guest.py (line 18)](../backend/tests/unit/application/test_durable_guest.py#L18) [backend/tests/integration/persistence/test_sessions.py (line 19)](../backend/tests/integration/persistence/test_sessions.py#L19) [backend/tests/api/test_guest_persistence.py (line 10)](../backend/tests/api/test_guest_persistence.py#L10)
+3. Given that the app server is restarted, when the user returns to the app in their browser, their session should be resumed without losing their guest identity (with which the people they follow and their watchlist is associated with). [backend/tests/unit/application/test_durable_guest.py (line 18)](../backend/tests/unit/application/test_durable_guest.py#L18) [backend/tests/integration/persistence/test_sessions.py (line 19)](../backend/tests/integration/persistence/test_sessions.py#L19) [backend/tests/api/test_guest_persistence.py (line 10)](../backend/tests/api/test_guest_persistence.py#L10)
 
 ## Outside version one
 
@@ -177,6 +181,6 @@ For the feasibility uncertainty, I will need to investigate whether the movie ti
 
 I will prepare a set of a few synthetic and organic DVD collection photos. Manually annotate them with all the movie titles present, with the labels matching how the movie title appears in TMDB API. Identify the vision models available via the LLM Gateway. Prepare a matrix of tests where each photo in the set is submitted to each of the models, using a few different prompt, temperature, top-p, and reasoning settings, and score how well the returned results match the annotations, how consistent the results are across multiple attempts, and what the costs and latency are for each. *The investigation was done through evaluations, however the generation settings weren't evaluated because default settings produced sufficiently good results*
 
-If there isn’t a model that can consistently and accurately identify movies in photos up to a certain useful threshold, the photo feature might need to be postponed until a satisfactory approach is available.
+If there isn’t a model that can consistently and accurately identify at least 80% of the movies in photos, the photo feature might need to be postponed until a satisfactory approach is available.
 
 If the model is able to extract movies from photos reliably, this might open up other future use cases in the app, such as identifying movies from user screenshots of their digital collections.
