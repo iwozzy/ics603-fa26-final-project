@@ -252,7 +252,7 @@ async def test_experiment_delegates_to_shared_runner(
         datasets=["movie_suggestions_mix"],
         experiment="movie_suggestions",
         task=movie_suggestions.TASK,
-        repeat=1,
+        repeat=3,
         max_concurrency=10,
-        case_timeout=60.0,
+        case_timeout=30.0,
     )
